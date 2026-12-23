@@ -476,7 +476,9 @@ function show(){
   const m=state.maintenance
   const hints=m.locked?'Your JDM launcher pins these folders. Changing them also requires moving the JDM installation.':'Stop VI:MP before saving. Select an existing paired installation of this build. The resources folder must belong to the data directory.'
   const channels='<div class="pad"><label>VI:MP release channel<select id="serverChannel"><option value="stable">Stable</option><option value="beta">Beta</option></select></label><p>Beta includes preview builds. Switching checks for newer versions without installing or downgrading.'+(m.locked?' The separate JDM startup updater follows server.cfg.':'')+'</p></div>'
-  html='<div class="stack settings">'+card('Software updates',channels+'<div id="versions"></div>',button('versions','Check now'))+
+  const remote=location.protocol==='https:'
+  const access=remote?item(location.origin+'/','TCP '+(location.port||443)+' · Use separate staff accounts. Check provider and router rules if access fails.',button('staffUrl','Copy staff URL')):item(location.origin+'/','Local only. To enable staff HTTPS, stop the game and panel, then run "Start BM Console.bat" setup. Opening a firewall port alone will not work.')
+  html='<div class="stack settings">'+card('Web access',access)+card('Software updates',channels+'<div id="versions"></div>',button('versions','Check now'))+
    card('Server folders','<form class="pad" id="paths"><div id="diagnostics"></div><p>'+hints+'</p>'+field('Server folder · vimp-server.exe','root','',m.root)+field('Data folder · server.cfg','data','',m.data)+field('Resources folder','resources','',m.resources)+(m.locked?'':'<button class="primary">Save paths</button>')+'</form>')+
    card('Update protection','<p class="pad">VI:MP updates replace only vimp-server.exe and record the previous build in server-updates. Your server.cfg, resources, database and keys stay in place. BM Console backups are stored in private/self-backups.</p>')+'</div>'
  }else if(page==='Schedule'){
@@ -637,6 +639,11 @@ document.addEventListener('click',async e=>{
   return modal('Assign staff group',choose('Player','ref',players)+choose('Group','group',groups)+'<p>Replaces the player’s BM Console permissions until removed. Other scripts keep their ACE permissions.</p>','Assign',f=>({op:'memberAssign',...f}))
  }
  if(op==='groupDelete'||op==='memberRemove')return modal(b.textContent,op==='groupDelete'?'Delete this empty group?':'Remove this assignment and restore the player’s ACE permissions?','Confirm',()=>({op,group:key,member:key}))
+ if(op==='staffUrl'&&!game&&location.protocol==='https:'){
+  try{await navigator.clipboard.writeText(location.origin+'/');toast('Staff URL copied')}
+  catch{toast('Copy the address shown under Web access')}
+  return
+ }
  if(op==='copyLicense'||op==='copyPrincipal'){
   const player=state.players.find(p=>p.ref===key)
   if(page!=='Players'||!can('licenses')||!player?.license)return toast('License unavailable')

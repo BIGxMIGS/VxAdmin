@@ -23,7 +23,7 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.2.0", Repo="BIGxMIGS/bm_console";
+ const string Version="0.2.1", Repo="BIGxMIGS/bm_console";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();
@@ -137,7 +137,7 @@ public static partial class BM {
   var data=mode=="setup"?Ask("Folder containing server.cfg >"):P(root,"server");
   Must(File.Exists(P(root,"vimp-server.exe"))&&File.Exists(P(data,"server.cfg")),"Check that the complete VI:MP folder includes server/server.cfg.");
   C=O("root",root,"cwd",data,"target",P(data,"resources","bm_console"),"exe",P(root,"vimp-server.exe"),"args",new L{"--cfg",P(data,"server.cfg")},"origin","http://127.0.0.1:40120","bind","127.0.0.1","bridgePort",40121,"key",Token(),"accounts",new L(),"recover",true,"console",O("hidePeriodicStats",true,"scriptColours",true),"allowedIPs",new L());
-  if(mode=="setup")Customize();
+  if(mode=="setup"||mode=="desktop")ChooseAccess();
   Resolve();
   string password=Token().Substring(0,32),user="admin-"+Token().Substring(0,12);
   C.A("accounts").Add(Account(user,password,"owner"));
@@ -153,7 +153,11 @@ public static partial class BM {
   else{
    C=Read(Config);Resolve();
    if(mode=="account"){ManageAccount();return;}
-   if(mode=="setup"){Customize();Backup(Config);Save(Config,C);Resolve();}
+   if(mode=="setup"){
+    if(!ChooseAccess()){Console.WriteLine("  No changes made.");return;}
+    Backup(Config);Save(Config,C);Resolve();
+    Console.WriteLine("  Saved. Launch Start BM Console.bat to use "+Origin+"/");
+   }
    if(mode=="remove"){Uninstall();return;}
    if(mode=="deploy"){Redeploy();return;}
    try{Install(false);}catch(Exception e){Console.WriteLine("Bridge needs attention. "+e.Message);}
@@ -175,10 +179,17 @@ public static partial class BM {
     Boot(mode);if(mode=="account"||mode=="remove"||mode=="deploy"||mode=="setup")return 0;
     Listen();
     Console.ForegroundColor=ConsoleColor.Magenta;Console.WriteLine("\n  BM CONSOLE     "+Origin+"/\n");Console.ResetColor();
+    if(Tls==null)Console.WriteLine("  Local only. Do not send this address to remote staff.");
+    else{
+     Console.WriteLine("  Staff HTTPS address: "+Origin+"/");
+     Console.WriteLine(C.B("managedFirewall")?"  Windows staff rule configured for TCP "+Url.Port+". Check provider and router rules separately.":"  Limit TCP "+Url.Port+" to staff IPs in your firewall.");
+     if(C.B("localCertificate"))PrintTrust(Tls);
+    }
+    Console.WriteLine("  Staff accounts and access instructions: BM Console Files\\README.md");
     var login=P(Priv,"first-login.txt");
     if(File.Exists(login))Console.WriteLine("  Your first login is in "+login);
     Console.WriteLine("  Keep this window open. Type /panel to open the browser.");
-    if(Desktop){Open();if(File.Exists(login))try{Process.Start(P(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"/select,\""+login+"\"");}catch{}}
+    if(Desktop){if(!C.B("localCertificate"))Open();else Console.WriteLine("  Trust the verified public certificate first, then type /panel.");if(File.Exists(login))try{Process.Start(P(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"/select,\""+login+"\"");}catch{}}
     Console.CancelKeyPress+=(s,e)=>{e.Cancel=true;Closing=true;};
     Background(Input);
     if(Manager==""){if(Desktop||mode=="start"||C.B("autoStart"))Start();}else MonitorManager();

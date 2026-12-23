@@ -64,14 +64,171 @@ public static partial class BM {
   }
   Install(false);Console.WriteLine("Bridge files deployed.");
  }
- static void Customize(){
-  string host=Ask("HTTPS hostname or IP (Enter for localhost) >");
-  if(host==""){C.Set("origin","http://127.0.0.1:40120").Set("bind","127.0.0.1");return;}
-  Must(Regex.IsMatch(host,@"^[a-zA-Z0-9.-]+$")&&Uri.CheckHostName(host)!=UriHostNameType.Unknown,"Invalid host");
-  C.Set("origin","https://"+host.ToLowerInvariant()+":40120").Set("bind","0.0.0.0").Set("thumbprint",Ask("TLS certificate thumbprint from Windows Personal certificate store >").Replace(" ",""));
-  Certificate(host);
+const int PanelPort=40120;
+ static bool Address(string s){
+  IPAddress ip;
+  return IPAddress.TryParse(s,out ip)&&ip.AddressFamily==AddressFamily.InterNetwork&&ip.ToString()==s&&
+   !IPAddress.IsLoopback(ip)&&ip.GetAddressBytes()[0]>0&&ip.GetAddressBytes()[0]<224;
  }
-static byte[] Pem(string pem,string kind){
+ static bool HostName(string s){
+  if(Address(s))return true;
+  IPAddress ignored;
+  return !IPAddress.TryParse(s,out ignored)&&s.Length<=253&&s.Contains(".")&&!s.EndsWith(".localhost")&&
+    s.Split('.').All(part=>Regex.IsMatch(part,@"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"))&&
+    Regex.IsMatch(s.Split('.').Last(),"[a-z]");
+ }
+ static string[] StaffIPs(string value){
+  var ips=value.Split(',').Select(x=>x.Trim()).Distinct().ToArray();
+  Must(ips.Length<=32&&ips.All(Address),"Enter individual IPv4 addresses separated by commas. No ranges or wildcards.");
+  return ips;
+ }
+ static string[] LocalAddresses(){
+  return System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+   .Where(n=>n.OperationalStatus==System.Net.NetworkInformation.OperationalStatus.Up)
+   .SelectMany(n=>n.GetIPProperties().UnicastAddresses).Select(x=>x.Address.ToString())
+   .Where(Address).Distinct().ToArray();
+ }
+ static string RuleId(){return "BMConsole-"+Hash(Path.GetFullPath(Home).ToLowerInvariant()).Substring(0,20);}
+ static string RuleScript(string[] ips){
+  bool remove=ips.Length==0;
+  Must(remove||ips.Length<=32&&ips.All(Address),"Invalid firewall scope");
+  // All dynamic values are generated hex or canonical IPv4 literals. No user-provided script paths.
+  string ps="$ErrorActionPreference='Stop';try {"+
+   "Import-Module (Join-Path $PSHOME 'Modules\\NetSecurity\\NetSecurity.psd1') -Force;"+
+   "$id='"+RuleId()+"';$label='BM Console staff HTTPS (TCP 40120)';"+
+   "$rule=Get-NetFirewallRule -PolicyStore PersistentStore -Name $id -ErrorAction SilentlyContinue;"+
+   "if($rule -and $rule.DisplayName -ne $label){throw 'Name in use'};";
+  if(remove)ps+="if($rule){Remove-NetFirewallRule -PolicyStore PersistentStore -Name $id};";
+  else ps+="$ips=@('"+String.Join("','",ips)+"');"+
+   "if($rule){Set-NetFirewallRule -PolicyStore PersistentStore -Name $id -Direction Inbound -Action Allow -Enabled True -Protocol TCP -LocalPort 40120 -RemoteAddress $ips -Profile Any | Out-Null}"+
+   "else{New-NetFirewallRule -PolicyStore PersistentStore -Name $id -DisplayName $label -Direction Inbound -Action Allow -Enabled True -Protocol TCP -LocalPort 40120 -RemoteAddress $ips -Profile Any | Out-Null};"+
+   "$check=Get-NetFirewallRule -PolicyStore ActiveStore -Name $id;"+
+   "$port=$check | Get-NetFirewallPortFilter;$scope=$check | Get-NetFirewallAddressFilter;"+
+   "if($check.Enabled -ne 'True' -or $check.Action -ne 'Allow' -or $check.Direction -ne 'Inbound' -or $port.Protocol -ne 'TCP' -or ($port.LocalPort -join ',') -ne '40120' -or (Compare-Object @($scope.RemoteAddress) $ips)){throw 'Rule check failed'};";
+  return ps+"exit 0 } catch {exit 1}";
+ }
+ static void Firewall(string[] ips){
+  string system=Environment.GetFolderPath(Environment.SpecialFolder.System);
+  var launch=new ProcessStartInfo(P(system,"WindowsPowerShell","v1.0","powershell.exe"),
+    "-NoLogo -NoProfile -NonInteractive -Command \""+RuleScript(ips)+"\""){
+    WorkingDirectory=system,UseShellExecute=true,Verb="runas",WindowStyle=ProcessWindowStyle.Hidden};
+  try{using(var proc=Process.Start(launch)){proc.WaitForExit();Must(proc.ExitCode==0,"Windows could not verify the staff rule. Check Windows Firewall with Advanced Security.");}}
+  catch(System.ComponentModel.Win32Exception){throw new Notice("Firewall approval was cancelled or unavailable.");}
+ }
+ static X509Certificate2 Trusted(string host){
+  foreach(var loc in new[]{StoreLocation.CurrentUser,StoreLocation.LocalMachine}){
+   using(var store=new X509Store(StoreName.My,loc)){
+    store.Open(OpenFlags.ReadOnly);
+    foreach(var cert in store.Certificates.Cast<X509Certificate2>().OrderByDescending(x=>x.NotAfter)){
+     if(!cert.HasPrivateKey||cert.NotAfter<=DateTime.Now.AddDays(1)||!MatchesHost(cert,host))continue;
+     try{
+      using(var chain=new X509Chain()){
+       chain.ChainPolicy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.1"));
+       chain.ChainPolicy.UrlRetrievalTimeout=TimeSpan.FromSeconds(5);
+       if(chain.Build(cert))return cert;
+      }
+     }catch(CryptographicException){}
+    }
+   }
+  }
+  return null;
+ }
+ static string CertFile(string host){return Safe(P(Priv,"https-"+Hash(host).Substring(0,24)+".bin"));}
+ static X509Certificate2 ReadLocal(string host){
+  var b=ProtectedData.Unprotect(File.ReadAllBytes(CertFile(host)),U.GetBytes(host),DataProtectionScope.CurrentUser);
+  try{
+   var cert=new X509Certificate2(b,"",X509KeyStorageFlags.UserKeySet);
+   Must(cert.HasPrivateKey&&MatchesHost(cert,host)&&cert.NotBefore<=DateTime.Now&&cert.NotAfter>DateTime.Now,"Certificate expired or invalid. Run setup again.");
+   return cert;
+  }finally{Array.Clear(b,0,b.Length);}
+ }
+ static X509Certificate2 LocalCertificate(string host){
+  Must(HostName(host),"Invalid server hostname");
+  var path=CertFile(host);
+  if(File.Exists(path)){
+   try{var prior=ReadLocal(host);if(prior.NotAfter>DateTime.Now.AddDays(30))return prior;prior.Dispose();}
+   catch(CryptographicException){throw new Notice("Use the Windows account that set up this certificate.");}
+   catch(Notice){}
+   Backup(path);
+  }
+  using(var key=new RSACng(3072)){
+   var req=new CertificateRequest("CN="+(host.Length<=64?host:"BM Console"),key,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
+   var names=new SubjectAlternativeNameBuilder();
+   if(Address(host))names.AddIpAddress(IPAddress.Parse(host));else names.AddDnsName(host);
+   req.CertificateExtensions.Add(names.Build());
+   req.CertificateExtensions.Add(new X509BasicConstraintsExtension(false,false,0,true));
+   req.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature|X509KeyUsageFlags.KeyEncipherment,true));
+   req.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection{new Oid("1.3.6.1.5.5.7.3.1")},false));
+   var t=DateTimeOffset.UtcNow;
+   using(var cert=req.CreateSelfSigned(t.AddMinutes(-10),t.AddDays(365))){
+    var b=cert.Export(X509ContentType.Pfx,"");
+    try{Write(path,ProtectedData.Protect(b,U.GetBytes(host),DataProtectionScope.CurrentUser));}
+    finally{Array.Clear(b,0,b.Length);}
+   }
+  }
+  return ReadLocal(host);
+ }
+ static void PrintTrust(X509Certificate2 cert){
+  Console.WriteLine("  Public certificate: "+P(Home,"Staff HTTPS.cer"));
+  Console.WriteLine("  SHA-256: "+Hash(cert.RawData));
+  Console.WriteLine("  Valid until "+cert.NotAfter.ToString("yyyy-MM-dd")+". Verify the fingerprint before trusting this certificate.");
+  Console.WriteLine("  Share only the .cer and URL. Never bypass browser security warnings.");
+ }
+ static bool ChooseAccess(){
+  bool existing=File.Exists(Config);
+  Console.WriteLine("\n  Who needs to open the web panel?");
+  Console.WriteLine("  1  This computer only. No open firewall port needed.");
+  Console.WriteLine("  2  Staff on other computers. Set up HTTPS and allow staff IPs through Windows Firewall.");
+  Console.WriteLine("     Uses TCP 40120. The private game bridge stays on this computer.");
+  Console.WriteLine("     Each staff member needs their own web login. Run setup later to change access.");
+  if(existing)Console.WriteLine("  Current address: "+C.S("origin"));
+  while(true){
+   var answer=Ask(existing?"  Choose 1 or 2 (Enter keeps current settings) >":"  Choose 1 or 2 (Enter for local only) >");
+   if(answer==""&&existing)return false;
+   if(answer=="1"||answer==""){
+    if(C.B("managedFirewall")){
+     Console.WriteLine("  Windows will request permission to remove this installation's staff rule.");
+     try{Firewall(new string[0]);}catch(Notice e){Console.WriteLine("  "+e.Message+" Remove the rule manually: "+RuleId());}
+    }
+    if(C.B("managedFirewall"))C["allowedIPs"]=new L();
+    C.Set("origin","http://127.0.0.1:40120").Set("bind","127.0.0.1").Set("managedFirewall",false).Set("localCertificate",false);
+    Console.WriteLine("  Local only. No firewall rule needed.");return true;
+   }
+   if(answer!="2"){Console.WriteLine("  Please type 1 or 2.");continue;}
+   string host=Ask("  Server IPv4 or DNS name staff will use (Enter to go back) >").ToLowerInvariant();
+   if(host=="")continue;
+   if(!HostName(host)){Console.WriteLine("  Use a reachable hostname or IPv4 address without https://, a port or a path.");continue;}
+   Console.WriteLine("  Enter staff public IPv4 addresses (or VPN addresses on a VPN), separated by commas.");
+   string scope=Ask("  Staff IPs, including your own if remote (Enter to go back) >");
+   if(scope=="")continue;
+   try{
+    var ips=StaffIPs(scope);
+    var candidate=(D)Parse(Json(C));
+    string url="https://"+host+":"+PanelPort;
+    using(var trusted=Trusted(host)){
+     Console.WriteLine("  Staff URL: "+url+"/");
+     Console.WriteLine("  Allow TCP 40120 from "+String.Join(", ",ips)+" only. Local access stays available.");
+     Console.WriteLine(trusted==null?"  No matching trusted certificate. Create one locally. Each staff device must verify and trust it once.":"  Using your Windows certificate for "+host+".");
+     Console.WriteLine("  Approve the Windows prompt to apply the firewall rule. Provider and router rules are separate.");
+     if(!Ask("  Set up staff access? [y/N] >").Equals("y",StringComparison.OrdinalIgnoreCase))continue;
+     using(var cert=trusted??LocalCertificate(host)){
+      var allowed=ips.Concat(LocalAddresses()).Concat(new[]{"127.0.0.1"}).Distinct().Cast<object>().ToList();
+      candidate.Set("origin",url).Set("bind","0.0.0.0").Set("thumbprint",cert.Thumbprint).Set("localCertificate",trusted==null).Set("allowedIPs",allowed).Set("managedFirewall",true);
+      if(trusted==null){Write(P(Home,"Staff HTTPS.cer"),cert.RawData);PrintTrust(cert);}
+      Firewall(ips);
+      C=candidate;
+      Console.WriteLine("  Staff rule verified. Use \"Start BM Console.bat\" account while stopped to create logins.");
+      return true;
+     }
+    }
+   }catch(Exception e){
+    Console.WriteLine("  Staff access was not saved. "+e.Message);
+    Console.WriteLine("  Check Windows Firewall for "+RuleId()+" before retrying. Choose 1 for local access.");
+   }
+  }
+ }
+
+ static byte[] Pem(string pem,string kind){
   var m=Regex.Match(pem,"-----BEGIN "+kind+"-----([A-Za-z0-9+/=\\r\\n ]+)-----END "+kind+"-----");
   Must(m.Success,"Expected "+kind+" in PEM format. Use setup for a Windows certificate.");
   return Convert.FromBase64String(m.Groups[1].Value);
@@ -114,9 +271,14 @@ static byte[] Pem(string pem,string kind){
   return false;
  }
 
- static X509Certificate2 Certificate(string host){
-  if(C.S("thumbprint")==""&&(C.S("bundle")!=""||C.S("tlsCert")!=""))return LoadBundle(host);
-  var thumb=C.S("thumbprint");Must(Regex.IsMatch(thumb,"^[a-fA-F0-9]{40}$"),"HTTPS needs a Windows certificate. Run setup to choose its thumbprint.");
+ static X509Certificate2 Certificate(string host,D candidate=null){
+  if(candidate==null&&C.B("localCertificate")){
+   var local=ReadLocal(host);
+   Must(local.Thumbprint==C.S("thumbprint"),"Certificate changed. Run setup again.");
+   return local;
+  }
+  if(candidate==null&&C.S("thumbprint")==""&&(C.S("bundle")!=""||C.S("tlsCert")!=""))return LoadBundle(host);
+  var thumb=(candidate??C).S("thumbprint");Must(Regex.IsMatch(thumb,"^[a-fA-F0-9]{40}$"),"HTTPS needs a Windows certificate. Run setup to choose its thumbprint.");
   foreach(var loc in new[]{StoreLocation.CurrentUser,StoreLocation.LocalMachine}){
    var store=new X509Store(StoreName.My,loc);
    try{
