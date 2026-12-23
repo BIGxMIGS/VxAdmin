@@ -182,7 +182,7 @@ function log(line){
   }
  }
  if(hidden(text,c))return
- const safe=/licensekey|mysql_connection|password|secret|token|webhook|api[_-]?key|authorization|:\/\/[^ ]+@/i.test(text)?'[sensitive line hidden]':text
+ const safe=/licensekey|mysql_connection|password|secret|token|webhook|api[_-]?key|authorization|:\/\/[^ ]+@/i.test(text)?'[sensitive line hidden]':text.replace(/(?:identifier\.)?license2?:[a-z0-9_-]+/gi,'[license hidden]')
  const {source,colour}=classify(safe)
  const level=/\b(?:errors?|failed|failure|fatal|exception|panic)\b/i.test(safe)?'error':/\b(?:warn|warning|warnings)\b/i.test(safe)?'warn':''
  const tint=c.console?.scriptColours===false?undefined:colour
@@ -247,18 +247,25 @@ function directStop(again=false){
  force=setTimeout(()=>{if(child){log('Grace period elapsed. Forcing exit.');child.kill('SIGKILL')}},30000)
 }
 const perms={
- owner:['view','moderate','ban','announce','resources','restart','power','schedule','logs','console','updates','audit'],
+ owner:['view','moderate','ban','announce','resources','restart','power','schedule','logs','console','updates','audit','licenses'],
  operator:['view','moderate','ban','announce','resources','restart','power','schedule','logs','audit'],
  moderator:['view','moderate','announce'],viewer:['view']
 }
 function status(who,rights,cursor,game=false,page){
  const live=fresh(),can=p=>rights.includes(p)
+ const reveal=page==='Players'&&can('licenses')
+ const players=live?snapshot.players.map(({id,name,ref,ping,since})=>{
+  const player={id,name,ref,ping,since}
+  const license=reveal&&snapshot.licenses?.[ref]
+  if(typeof license==='string'&&/^license:[a-z0-9]{1,120}$/i.test(license))player.license=license
+  return player
+ }):[]
  const maintenance=maintenanceUI.status()
  const history=events.filter(e=>e.kind!=='resource'||can('resources'))
  return {who,rights,live,phase:retry?'Recovering':stopping?'Stopping':c.manager&&!identity?'Checking':!child?'Offline':live?'Online':'Waiting for bridge',
   uptime:child?Math.max(1,Math.floor((now()-started)/1000)):0,
   host:game?null:{total:os.totalmem(),free:os.freemem(),cores:os.cpus().length},
-  players:live?snapshot.players:[],resources:live&&can('resources')?snapshot.resources:can('updates')?updates.inventory():[],
+  players,resources:live&&can('resources')?snapshot.resources:can('updates')?updates.inventory():[],
   bans:live&&can('ban')?snapshot.bans:[],max:live?snapshot.max:0,
   times:state.times,broadcasts:can('schedule')?state.broadcasts:[],
   audit:can('audit')&&(!page||page==='Activity')?state.audit.slice(0,120):[],
@@ -469,7 +476,7 @@ const bridge=http.createServer(async(req,res)=>{
   }
   if(a.rights&&!Array.isArray(a.rights)&&!Object.keys(a.rights).length)a.rights=[]
   requireOk(req.url==='/staff'&&Array.isArray(a.rights))
-  const rights=['view',...a.rights.filter(x=>['moderate','ban','announce','resources','restart'].includes(x))]
+  const rights=['view',...a.rights.filter(x=>['moderate','ban','announce','resources','restart','licenses'].includes(x))]
   reply(res,{data:await action('ACE '+valid(a.who,100),rights,a.request,true)})
  }catch(e){reply(res,{error:e.message},400)}
 })

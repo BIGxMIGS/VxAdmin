@@ -1,4 +1,4 @@
-# bm_console 0.1.0 for VI:MP / GTA VI
+# bm_console 0.1.1 for VI:MP / GTA VI
 
 The **manager** runs on the same computer as VI:MP and keeps the web panel online across game restarts. The **Lua resource** supplies live players, resource controls, moderation, staff UI and announcements. A game restart disconnects players. Web sessions last 24 hours and survive a manager restart.
 
@@ -144,7 +144,7 @@ The trusted source is [BIGxMIGS/bm_console](https://github.com/BIGxMIGS/bm_conso
 
 Only recognized package files are fetched from the selected commit. The updater checks the Git blob IDs, release version, installation paths and pairing. It leaves private/, deployed config.lua, bridge.json, server.cfg and unrelated resources alone. The packaged config template may change. Merge any new settings manually. Local edits to bundled source files can be replaced. Backups are under private/self-backups/<id>/manager and resource. With both processes stopped, copy those contents back over the corresponding directories to restore the previous code. Failed writes trigger a restore attempt. File checks do not independently authenticate the publisher. Protect the publishing GitHub account with MFA, review releases and use trusted networks.
 
-**Publishing a release** — Upload the contents of the clean ZIP at the repository root or under a single bm_console/ directory. The updater uses the Git tree at the published tag. Uploading a ZIP asset alone is insufficient. Keep all packaged files including tests and update-server.ps1. Set the same version in maintenance.mjs and resource/bm_console/fxmanifest.lua, then publish a stable GitHub release with a matching tag such as v0.1.0. Only versions newer than the installed copy are offered. Releases that change the required file layout may require manual upgrade. Never upload an installed directory containing secrets.
+**Publishing a release** — Upload the contents of the clean ZIP at the repository root or under a single bm_console/ directory. The updater uses the Git tree at the published tag. Uploading a ZIP asset alone is insufficient. Keep all packaged files including tests and update-server.ps1. Set the same version in maintenance.mjs and resource/bm_console/fxmanifest.lua, then publish a stable GitHub release with a matching tag such as v0.1.1. Only versions newer than the installed copy are offered. Releases that change the required file layout may require manual upgrade. Never upload an installed directory containing secrets.
 
 ## Accounts and access
 
@@ -153,7 +153,7 @@ Stop the companion before account maintenance. Run **node setup.mjs account** to
 - Viewer sees status, players and next restart.
 - Moderator adds warnings, kicks, messages and announcements.
 - Operator adds power, schedules, resource management, bans, activity and logs.
-- Owner adds the console command field and GitHub release installation.
+- Owner adds player license visibility, the console command field and GitHub release installation.
 
 The in-game UI checks bm_console.open on every request. Separate ACE grants control announce, moderate, ban, resources and restart. Remove individual grants from permissions.cfg or the active server.cfg as appropriate. VI:MP license bans use resource KVP in vimp.db and are separate from other ban systems. A duration of zero is permanent.
 
@@ -162,6 +162,18 @@ The in-game UI checks bm_console.open on every request. Separate ACE grants cont
 The console supports status, players, resources, refresh and start/stop/restart/ensure followed by a resource name. It does not expose a shell. Verify the reported resource state after each request. Runtime changes do not rewrite server.cfg. The last 800 filtered console lines are kept in memory. Logs can contain sensitive player or script information despite filtering.
 
 Daily schedules use UTC. Restart notices are sent 15, 10, 5, 3, 2 and 1 minute before the restart. Missed times are skipped. Manual restarts and managed updates are immediate. Announce maintenance first. The panel retains 500 activity records and shows the latest 120.
+
+## Player licenses
+
+Open **Players** as the web owner or in the full F11 panel. **Copy license** copies the exact VI:MP value, such as `license:…`, for scripts that check a player license. **Copy ACE ID** copies `identifier.license:…` for an ACE principal. Neither button grants a permission. Verify the player and the target script before granting access. If the game browser blocks clipboard access, select the displayed value and press Ctrl+C.
+
+Only the web owner and in-game staff with both **bm_console.open** and **bm_console.licenses** can view licenses. New installs grant both to group.admin by default. Upgrading preserves server.cfg. To enable this feature for an existing trusted staff group, add the following line in server.cfg and apply it at your next server startup.
+
+~~~text
+add_ace group.admin bm_console.licenses allow
+~~~
+
+Only connected players are listed. If a license is unavailable, do not substitute the temporary server ID. Treat licenses as private and avoid exposing them in screenshots or streams.
 
 ## Server.cfg editor
 

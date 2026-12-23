@@ -92,7 +92,7 @@ RegisterNetEvent('bm_console:request',function(request,n)
         return send({data='Revive sent to #'..target})
     end
     local session,rights=ref(id),{}
-    for _,p in ipairs({'moderate','ban','announce','resources','restart'}) do
+    for _,p in ipairs({'moderate','ban','announce','resources','restart','licenses'}) do
         if allowed(id,p) then rights[#rights+1]=p end
     end
     post('/staff',{rights=rights,who=GetPlayerName(id)..' #'..id,request=request},function(result)
@@ -136,20 +136,24 @@ local function execute(j)
 end
 local function sync()
     prune()
-    local resources,players,public={},{},{}
+    local resources,players,public,licenses={},{},{},{}
     for i=0,GetNumResources()-1 do
         local name=GetResourceByFindIndex(i)
         if name then resources[#resources+1]={name=name,state=GetResourceState(name),version=GetResourceMetadata(name,'version',0) or ''} end
     end
     for _,id in ipairs(GetPlayers()) do
         id=tostring(id)
+        local license=GetPlayerIdentifierByType(tonumber(id),'license')
+        if type(license)=='string' and #license<=128 and license:match('^license:[%w]+$') then
+            licenses[ref(id)]=license
+        end
         players[#players+1]={id=id,name=GetPlayerName(id),ping=GetPlayerPing and GetPlayerPing(id) or nil,ref=ref(id)}
     end
     for i,b in ipairs(bans) do public[i]={ref=b.ref,name=b.name,text=b.text,expires=b.expires} end
     local done=false
     local results=pending
     pending={}
-    post('/sync',{players=players,resources=resources,bans=public,max=GetConvarInt('sv_maxclients',64),results=results},function(jobs,code)
+    post('/sync',{players=players,licenses=licenses,resources=resources,bans=public,max=GetConvarInt('sv_maxclients',64),results=results},function(jobs,code)
         done=true
         if code~=200 or not jobs then return end
         for _,j in ipairs(jobs) do

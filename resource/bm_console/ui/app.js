@@ -508,6 +508,13 @@ function show(){
  }
  update()
 }
+function playerRow(p,s){
+ const controls=(can('moderate')?['Message','Warn','Kick'].map(k=>button(k.toLowerCase(),k,k==='Kick'?'danger':'',p.ref)).join(''):'')+(can('ban')?button('ban','Ban','danger',p.ref):'')
+ const details=(p.ping==null?'Connected':p.ping+' ms')+(p.since?' · observed '+duration(Math.max(0,Math.floor((s.clock-p.since)/1000))):'')
+ const show=page==='Players'&&can('licenses')
+ const license=show?(p.license?'<div class="licenseLine"><code>'+esc(p.license)+'</code><div class="row">'+button('copyLicense','Copy license','',p.ref)+button('copyPrincipal','Copy ACE ID','',p.ref)+'</div></div>':'<p>License unavailable</p>'):''
+ return '<div class="item playerEntry"><div><b>#'+esc(p.id)+' · '+esc(p.name)+'</b><p>'+esc(details)+'</p>'+license+'</div><div class="row">'+controls+'</div></div>'
+}
 function update(){
  const s=state,feed=$('#feed'),list=$('#list')
  if($('#readOnly'))setMarkup($('#readOnly'),versionRows(s,true))
@@ -542,7 +549,7 @@ function update(){
  }
  if(!list)return
  let rows=[]
- if(['Players','Overview'].includes(page))rows=s.players.filter(p=>match(p.name,p.id)).map(p=>item('#'+p.id+'  '+p.name,(p.ping==null?'Connected':p.ping+' ms')+(p.since?' · observed '+duration(Math.max(0,Math.floor((s.clock-p.since)/1000))):''),(can('moderate')?['Message','Warn','Kick'].map(k=>button(k.toLowerCase(),k,'',p.ref)).join(''):'')+(can('ban')?button('ban','Ban','danger',p.ref):'')))
+ if(['Players','Overview'].includes(page))rows=s.players.filter(p=>match(p.name,p.id,p.license)).map(p=>playerRow(p,s))
  if(page==='Resources')rows=resourceRows(s,match)
  if(page==='Bans')rows=s.bans.filter(b=>match(b.name,b.text)).map(b=>item(b.name,b.text+' · '+(b.expires?new Date(b.expires).toLocaleString():'Permanent'),button('unban','Revoke','',b.ref)))
  if(page==='Activity')rows=s.audit.filter(a=>match(a.who,a.event)).map(a=>activityEntry(a.time,a.who,a.event,'staff'))
@@ -589,6 +596,21 @@ document.addEventListener('click',async e=>{
  if(b.dataset.page){page=b.dataset.page;show();poll();return}
  const {op,key}=b.dataset
  if(!op)return
+ if(op==='copyLicense'||op==='copyPrincipal'){
+  const player=state.players.find(p=>p.ref===key)
+  if(page!=='Players'||!can('licenses')||!player?.license)return toast('License unavailable')
+  const principal=op==='copyPrincipal'
+  const value=(principal?'identifier.':'')+player.license
+  try{await navigator.clipboard.writeText(value);toast(principal?'ACE identifier copied':'License copied')}
+  catch{
+   if(page!=='Players'||!active||!state?.rights.includes('licenses'))return
+   modal(principal?'Copy ACE identifier':'Copy license','<p>Press Ctrl+C to copy this player identifier.</p><input readonly value="'+esc(value)+'">','Close',()=>null)
+   $('#modal .primary').remove()
+   $('#modal [data-op=cancel]').textContent='Close'
+   $('#modal input').select()
+  }
+  return
+ }
  if(op==='cancel')return $('dialog').close()
  if(op==='versionDetail')return jumpToVersions(key)
  if(op==='monitor'){page='Monitor';show();poll();return}
