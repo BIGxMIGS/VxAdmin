@@ -630,6 +630,14 @@ server.setTimeout(30000)
 server.maxConnections=256
 server.maxRequestsPerSocket=200
 if(c.bundle)setInterval(()=>{try{server.setSecureContext(credentials())}catch{log('Check certificate renewal')}},60000)
+if(process.argv.includes('--desktop')){
+ const listenError=e=>{
+  console.error(e.code==='EADDRINUSE'?'  This panel port is already in use. Check for an open BM Console window before starting again.':'  Could not open the panel. '+e.message)
+  process.exit(1)
+ }
+ bridge.once('error',listenError)
+ server.once('error',listenError)
+}
 bridge.listen(c.bridgePort,'127.0.0.1',()=>server.listen(Number(url.port),c.bind,()=>{
  panelBanner()
  if(process.platform==='win32'){

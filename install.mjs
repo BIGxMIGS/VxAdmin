@@ -6,6 +6,7 @@ import {execFileSync} from 'node:child_process'
 
 const base=path.resolve(fileURLToPath(new URL('.',import.meta.url)))
 export const home=path.basename(base)==='runtime'&&fs.existsSync(path.join(base,'../start.mjs'))?path.dirname(base):base
+const launcherDir=path.basename(home).toLowerCase()==='bm console files'?path.dirname(home):home
 const secret=()=>randomBytes(24).toString('base64url')
 const assert=(v,msg)=>{if(!v)throw Error(msg)}
 const safeDir=d=>assert(fs.lstatSync(d).isDirectory()&&!fs.lstatSync(d).isSymbolicLink(),'A real directory is required: '+d)
@@ -72,10 +73,13 @@ export function saveFirstLogin(name,password,origin){
  console.log('\nFIRST LOGIN  /  Open this file on the server before signing in:\n'+file+'\n')
 }
 export function firstRun(show=saveFirstLogin){
- const root=path.resolve(home,'..')
+ const here=path.join(launcherDir,'vimp-server.exe')
+ const root=fs.existsSync(here)||fs.existsSync(path.join(launcherDir,'server/server.cfg'))?launcherDir:path.dirname(launcherDir)
  const exe=path.join(root,'vimp-server.exe')
  const cwd=path.join(root,'server')
- assert(fs.existsSync(exe)&&fs.statSync(exe).isFile()&&fs.existsSync(path.join(cwd,'server.cfg')),'Custom VI:MP layout. Run '+(home===base?'node setup.mjs':'node start.mjs setup')+' first.')
+ assert(fs.existsSync(exe)&&fs.lstatSync(exe).isFile(),'Could not find VI:MP. Put the whole bm_console folder next to vimp-server.exe, then open Start BM Console again.')
+ assert(fs.existsSync(path.join(cwd,'server.cfg')),'Could not find server\\server.cfg beside vimp-server.exe. Check that the whole VI:MP server ZIP was extracted.')
+ safeDir(root)
  safeDir(cwd)
  const name='admin-'+secret().slice(0,12),password=secret(),salt=secret()
  const hash=scryptSync(password,salt,64,{N:65536,maxmem:128*1024**2}).toString('hex')
@@ -142,50 +146,34 @@ export function checkPair(c){
 }
 
 export function installLauncher(){
- const dest=path.join(home,"Start BM Console.bat")
+ const dest=path.join(launcherDir,"Start BM Console.bat")
  if(fs.existsSync(dest))return
  const script=String.raw`@echo off
 setlocal EnableExtensions DisableDelayedExpansion
-title BM Console - VI:MP
+title BM Console
 pushd "%~dp0" || exit /b 1
-echo BM Console - Keep this window open while the server is running.
-if not exist "start.mjs" if not exist "service.mjs" goto missing
-call :findnode
-if defined NODE_EXE goto launch
-echo Node.js 22 or newer is required.
-if not exist "%LOCALAPPDATA%\Microsoft\WindowsApps\winget.exe" goto manual
-"%SystemRoot%\System32\choice.exe" /C YN /M "Install Node.js LTS with Windows Package Manager"
-if not "%errorlevel%"=="1" goto manual
-"%LOCALAPPDATA%\Microsoft\WindowsApps\winget.exe" install --id OpenJS.NodeJS.LTS --exact --source winget --interactive
-call :findnode
-if not defined NODE_EXE goto manual
-:launch
-if not exist "start.mjs" goto legacy
-"%NODE_EXE%" "start.mjs" --desktop
-goto finished
-:legacy
-"%NODE_EXE%" "service.mjs" --start --desktop
-:finished
+echo.
+echo   BM Console
+echo   Starting your VI:MP server. Keep this window open.
+echo.
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -Command ^
+ "$ErrorActionPreference='Stop'; try {" ^
+ "if(Test-Path -LiteralPath '.\BM Console Files\start.mjs'){" ^
+ "$node='.\BM Console Files\node.exe'; $entry='.\BM Console Files\start.mjs';" ^
+ "$hash=[Security.Cryptography.SHA256]::Create(); $file=[IO.File]::OpenRead((Resolve-Path -LiteralPath $node).Path); try{$actual=[BitConverter]::ToString($hash.ComputeHash($file)).Replace('-','')}finally{$file.Dispose();$hash.Dispose()}; if($actual -ne 'B1ACE379282A421FDD144E7B4B6870BEC23DABA268F8919E3405B307D7C5500E'){throw 'The support files are missing or damaged. Extract the complete bm_console.zip from Releases.'}" ^
+ "}else{" ^
+ "$node=(Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source;" ^
+ "if(!$node){throw 'Download bm_console.zip from Releases and extract the whole folder.'};" ^
+ "$entry=if(Test-Path -LiteralPath '.\start.mjs'){'.\start.mjs'}else{'.\service.mjs'}" ^
+ "};if(!(Test-Path -LiteralPath $entry)){throw 'Extract the whole bm_console folder and try again.'};" ^
+ "& $node $entry --desktop --start; exit $LASTEXITCODE" ^
+ "}catch{Write-Host $_.Exception.Message; exit 1}"
 if errorlevel 1 goto failed
 popd
 exit /b 0
-:findnode
-set "NODE_EXE="
-if exist "%ProgramFiles%\nodejs\node.exe" call :checknode "%ProgramFiles%\nodejs\node.exe"
-if defined NODE_EXE exit /b
-for %%I in (node.exe) do if not "%%~$PATH:I"=="" call :checknode "%%~$PATH:I"
-exit /b
-:checknode
-"%~1" -e "process.exit(parseInt(process.versions.node,10)>=22?0:1)" >nul 2>&1
-if not errorlevel 1 set "NODE_EXE=%~1"
-exit /b
-:manual
-echo Install Node.js LTS from https://nodejs.org/ then reopen this launcher.
-goto failed
-:missing
-echo Extract the entire bm_console folder before starting.
 :failed
-echo BM Console could not start. Check the messages above.
+echo.
+echo   BM Console could not start. See the message above.
 pause
 popd
 exit /b 1`

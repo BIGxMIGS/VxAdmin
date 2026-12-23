@@ -64,5 +64,5 @@ try {
   fs.writeFileSync(path.join(target,'bridge.json'),JSON.stringify({key:c.key,port:c.bridgePort,origin:c.origin}))
   console.log('Resource redeployed. Verify the existing permissions.cfg entries in server.cfg before starting.')
  }
- console.log('Start with',fs.existsSync('start.mjs')?'node start.mjs':'node service.mjs --start','and open',c.origin)
+ console.log('Start with',fs.existsSync('node.exe')?'Start BM Console.bat':fs.existsSync('start.mjs')?'node start.mjs':'node service.mjs --start','and open',c.origin)
 } catch(e){console.error(e.message);process.exitCode=1} finally{rl.close()}

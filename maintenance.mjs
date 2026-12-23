@@ -33,7 +33,7 @@ async function download(url,limit=6000000,redirect=false){
  return Buffer.concat(chunks)
 }
 const github=async(repo,q)=>JSON.parse(await download('https://api.github.com/repos/'+repo+'/'+q))
-export const current='0.1.3'
+export const current='0.1.4'
 const repo='BIGxMIGS/bm_console'
 const template='resource/bm_console/'
 const files=['service.mjs','maintenance.mjs','update-server.ps1','setup.mjs','updates.mjs','install.mjs','policy.mjs','permissions.cfg','README.md','test/policy.test.mjs',...['client.lua','server.lua','config.lua','fxmanifest.lua','ui/app.js','ui/index.html','ui/style.css'].map(f=>template+f)]

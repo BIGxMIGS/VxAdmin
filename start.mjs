@@ -5,5 +5,9 @@ if(['setup','account','remove','deploy'].includes(process.argv[2])){
  await import(root+'setup.mjs')
 }else{
  if(!process.argv.includes('--panel-only'))process.argv.push('--start')
- await import(root+'service.mjs')
+ try{await import(root+'service.mjs')}catch(error){
+  if(!process.argv.includes('--desktop'))throw error
+  console.error('  '+(error.code==='EACCES'||error.code==='EPERM'?'Windows blocked access. Choose a writable server folder.':error.message))
+  process.exitCode=1
+ }
 }
