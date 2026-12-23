@@ -4,7 +4,8 @@ import {randomBytes,scryptSync} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 import {execFileSync} from 'node:child_process'
 
-const base=fileURLToPath(new URL('.',import.meta.url))
+const base=path.resolve(fileURLToPath(new URL('.',import.meta.url)))
+export const home=path.basename(base)==='runtime'&&fs.existsSync(path.join(base,'../start.mjs'))?path.dirname(base):base
 const secret=()=>randomBytes(24).toString('base64url')
 const assert=(v,msg)=>{if(!v)throw Error(msg)}
 const safeDir=d=>assert(fs.lstatSync(d).isDirectory()&&!fs.lstatSync(d).isSymbolicLink(),'A real directory is required: '+d)
@@ -41,7 +42,7 @@ export function prepare(c){
  assert(!installed(root).length,'Existing bm_console found. Use its original manager and private config.')
  c.target=path.join(root,'bm_console')
  const config=plan(c)
- const backup=path.join(base,'private','server.cfg.before-'+Date.now())
+ const backup=path.join(home,'private','server.cfg.before-'+Date.now())
  fs.copyFileSync(config.file,backup,fs.constants.COPYFILE_EXCL)
  return ()=>{
   assert(!fs.existsSync(c.target),'Resource appeared during setup')
@@ -53,7 +54,7 @@ export function prepare(c){
  }
 }
 export function saveFirstLogin(name,password,origin){
- const dir=path.join(base,'private'),file=path.join(dir,'first-login.txt')
+ const dir=path.join(home,'private'),file=path.join(dir,'first-login.txt')
  safeDir(dir)
  const fd=fs.openSync(file,'wx',0o600)
  try{
@@ -71,15 +72,15 @@ export function saveFirstLogin(name,password,origin){
  console.log('\nFIRST LOGIN  /  Open this file on the server before signing in:\n'+file+'\n')
 }
 export function firstRun(show=saveFirstLogin){
- const root=path.resolve(base,'..')
+ const root=path.resolve(home,'..')
  const exe=path.join(root,'vimp-server.exe')
  const cwd=path.join(root,'server')
- assert(fs.existsSync(exe)&&fs.statSync(exe).isFile()&&fs.existsSync(path.join(cwd,'server.cfg')),'Custom VI:MP layout. Run node setup.mjs first.')
+ assert(fs.existsSync(exe)&&fs.statSync(exe).isFile()&&fs.existsSync(path.join(cwd,'server.cfg')),'Custom VI:MP layout. Run '+(home===base?'node setup.mjs':'node start.mjs setup')+' first.')
  safeDir(cwd)
  const name='admin-'+secret().slice(0,12),password=secret(),salt=secret()
  const hash=scryptSync(password,salt,64,{N:65536,maxmem:128*1024**2}).toString('hex')
  const c={root,exe,cwd,args:['--cfg','server/server.cfg'],origin:'http://127.0.0.1:40120',bind:'127.0.0.1',bridgePort:40121,key:secret(),accounts:[{name,role:'owner',salt,hash}],autoStart:false,recover:true,console:{hidePeriodicStats:true,scriptColours:true},allowedIPs:[]}
- const priv=path.join(base,'private')
+ const priv=path.join(home,'private')
  fs.mkdirSync(priv,{recursive:true,mode:0o700})
  safeDir(priv)
  const install=prepare(c)
@@ -93,20 +94,49 @@ export function checkPair(c){
  const target=path.resolve(c.target)
  const root=path.resolve(c.cwd,'resources')
  assert(target.startsWith(root+path.sep)&&path.basename(target)==='bm_console','Unexpected bridge location')
+ safeDir(c.cwd)
+ if(!fs.existsSync(root))fs.mkdirSync(root)
+ safeDir(root)
+ const found=installed(root)
+ assert(!found.length||found.length===1&&path.resolve(found[0])===target,'Check resource path before repairing bridge')
+ const template=path.join(base,'resource/bm_console')
+ if(!found.length){
+  assert(path.dirname(target)===root||path.dirname(path.dirname(target))===root&&/^\[.+\]$/.test(path.basename(path.dirname(target))),'Check resource folder')
+  fs.mkdirSync(path.dirname(target),{recursive:true})
+  safeDir(path.dirname(target))
+  fs.mkdirSync(target)
+ }
+ safeDir(target)
+ for(const f of ['fxmanifest.lua','server.lua','client.lua','config.lua','ui/index.html','ui/app.js','ui/style.css']){
+  const dst=path.join(target,f)
+  if(!fs.existsSync(path.dirname(dst)))fs.mkdirSync(path.dirname(dst))
+  safeDir(path.dirname(dst))
+  if(!fs.existsSync(dst))fs.copyFileSync(path.join(template,f),dst,fs.constants.COPYFILE_EXCL)
+  assert(fs.lstatSync(dst).isFile(),'Expected regular resource file')
+ }
  const file=path.join(target,'bridge.json')
- if(!fs.existsSync(file)){
-  const found=installed(root)
-  assert(found.length===1&&path.resolve(found[0])===target,'Check installed resource path before repairing bridge')
-  safeDir(target)
-  for(const f of ['fxmanifest.lua','server.lua']){
-   const current=path.join(target,f)
-   assert(fs.lstatSync(current).isFile()&&fs.readFileSync(current).equals(fs.readFileSync(path.join(base,'resource/bm_console',f))),'Check resource version before restoring bridge.json')
-  }
-  fs.writeFileSync(file,pair(c),{flag:'wx',mode:0o600})
-  console.log('Restored missing bridge.json from this installation. Reload the resource if already running.')
- }else{
+ let actual
+ if(fs.existsSync(file)){
   assert(fs.lstatSync(file).isFile(),'Expected a regular bridge.json')
-  const actual=JSON.parse(fs.readFileSync(file))
-  assert(actual.key===c.key&&actual.port===c.bridgePort,'Bridge mismatch. Verify installation before running node setup.mjs deploy.')
+  try{actual=JSON.parse(fs.readFileSync(file))}catch{}
+ }
+ if(actual?.key!==c.key||actual.port!==c.bridgePort||actual.origin!==c.origin){
+  for(const f of ['fxmanifest.lua','server.lua']){
+   assert(fs.readFileSync(path.join(target,f)).equals(fs.readFileSync(path.join(template,f))),'Verify the bridge resource version')
+  }
+  if(fs.existsSync(file))fs.copyFileSync(file,path.join(home,'private','bridge.before-'+secret()),fs.constants.COPYFILE_EXCL)
+  const tmp=file+'.'+secret()
+  fs.writeFileSync(tmp,pair(c),{flag:'wx',mode:0o600,flush:true})
+  fs.renameSync(tmp,file)
+  console.log('BM Console bridge paired with this installation.')
+ }
+ const cfg=path.join(c.cwd,'server.cfg')
+ if(!fs.existsSync(cfg))return
+ assert(fs.lstatSync(cfg).isFile(),'Expected regular server.cfg')
+ const text=fs.readFileSync(cfg,'utf8')
+ if(!/^\s*(?:ensure|start|stop|restart)\s+["']?bm_console\b/im.test(text)){
+  fs.copyFileSync(cfg,path.join(home,'private','server.cfg.before-'+secret()),fs.constants.COPYFILE_EXCL)
+  const nl=text.includes('\r\n')?'\r\n':'\n'
+  fs.appendFileSync(cfg,nl+'ensure bm_console'+nl)
  }
 }

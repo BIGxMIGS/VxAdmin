@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import {home} from './install.mjs'
 import path from 'node:path'
 import {createHash,randomUUID} from 'node:crypto'
 import {execFile} from 'node:child_process'
@@ -32,7 +33,7 @@ async function download(url,limit=6000000,redirect=false){
  return Buffer.concat(chunks)
 }
 const github=async(repo,q)=>JSON.parse(await download('https://api.github.com/repos/'+repo+'/'+q))
-export const current='0.1.1'
+export const current='0.1.2'
 const repo='BIGxMIGS/bm_console'
 const template='resource/bm_console/'
 const files=['service.mjs','maintenance.mjs','update-server.ps1','setup.mjs','updates.mjs','install.mjs','policy.mjs','permissions.cfg','README.md','test/policy.test.mjs',...['client.lua','server.lua','config.lua','fxmanifest.lua','ui/app.js','ui/index.html','ui/style.css'].map(f=>template+f)]
@@ -177,7 +178,7 @@ export function maintenance(c,offline,prefs={}){
   const url='https://github.com/VI-MP/VI-MP/releases/download/'+tag+'/'+rel.name
   const zip=await download(url,134217728,true)
   must(sha(zip)===rel.digest,'Archive verification failed')
-  const file=path.join(base,'private',randomUUID()+'.zip')
+  const file=path.join(home,'private',randomUUID()+'.zip')
   fs.writeFileSync(file,zip,{flag:'wx'})
   return {clean:()=>fs.rmSync(file,{force:true}),apply:async()=>{
    must(offline(),'Server must be stopped')
@@ -199,6 +200,7 @@ export function maintenance(c,offline,prefs={}){
   const prefix=tree.tree.some(f=>f.path==='service.mjs')?'':'bm_console/'
   const data=new Map()
   for(const name of files){
+   if(name.startsWith('test/')&&!fs.existsSync(path.join(base,name)))continue
    const f=tree.tree.find(x=>x.path===prefix+name)
    must(f&&/^100(644|755)$/.test(f.mode)&&f.size<2000000,'Unsupported release layout: '+name)
    const b=await download('https://raw.githubusercontent.com/'+repo+'/'+r.commit+'/'+prefix+name,2000000)
@@ -208,7 +210,7 @@ export function maintenance(c,offline,prefs={}){
   must(data.get(template+'fxmanifest.lua').toString().includes("version '"+r.tag.slice(1)+"'")&&data.get('maintenance.mjs').toString().includes("current='"+r.tag.slice(1)+"'"),'Release version mismatch')
   const target=safeDir(view.target)
   must(read(path.join(target,'bridge.json')).key===c.key&&offline(),'Bridge or game state changed')
-  const backup=path.join(base,'private','self-backups',randomUUID())
+  const backup=path.join(home,'private','self-backups',randomUUID())
   const plan=[]
   function stage(dest,key,b){
    safeDir(path.dirname(dest))
@@ -219,7 +221,7 @@ export function maintenance(c,offline,prefs={}){
    plan.push({dest,copy,b})
   }
   for(const [name,b] of data){
-   stage(path.join(base,name),'manager/'+name,b)
+   stage(path.join(name==='README.md'?home:base,name),'manager/'+name,b)
    if(name.startsWith(template)&&name!==template+'config.lua')stage(path.join(target,name.slice(template.length)),'resource/'+name.slice(template.length),b)
   }
   const changed=[]
@@ -323,7 +325,7 @@ export async function configOptions(view,force=false){
  configCache.set(key,{until:Date.now()+(url?21600000:60000),data})
  return data
 }
-export function configEditor(c,request,privateRoot=path.join(base,'private')){
+export function configEditor(c,request,privateRoot=path.join(home,'private')){
  const dir=safeDir(c.cwd),file=path.join(dir,'server.cfg')
  must(regular(file)&&fs.statSync(file).size<=512000,'Expected a regular server.cfg under 500 KB')
  const bytes=fs.readFileSync(file),bom=bytes.subarray(0,3).equals(Buffer.from([239,187,191]))

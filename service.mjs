@@ -13,10 +13,10 @@ import {promisify,stripVTControlCharacters} from 'node:util'
 import {fileURLToPath} from 'node:url'
 import {updater} from './updates.mjs'
 import {hidden,accessPolicy,loginPolicy,scriptPalette,sessionStore,sessionSeconds} from './policy.mjs'
-import {firstRun,checkPair} from './install.mjs'
+import {firstRun,checkPair,home} from './install.mjs'
 import {maintenance,configEditor,configOptions} from './maintenance.mjs'
 import {createHash} from 'node:crypto'
-process.chdir(fileURLToPath(new URL('.',import.meta.url)))
+process.chdir(home)
 process.umask(0o077)
 const read=p=>JSON.parse(fs.readFileSync(p))
 if(!fs.existsSync('private/config.json')){
@@ -152,8 +152,16 @@ async function start(){
  try{await control('start');requireOk(checkManager()!=='offline','Server did not start')}
  finally{stopping=false}
 }
-async function stop(again=false){
+async function stop(again=false,updating=false){
  countdown=null
+ if((again||updating)&&fresh()&&snapshot.players?.length){
+  requireOk(!stopping,'Restart already in progress')
+  const pid=child.pid
+  job('announce',{text:'Server restarting now. Please reconnect shortly.',sound:'restart'})
+  stopping=true
+  try{await new Promise(done=>setTimeout(done,2800))}finally{stopping=false}
+  requireOk(child?.pid===pid&&!shutdown,'Game changed during restart warning')
+ }
  if(!c.manager)return directStop(again)
  requireOk(!stopping&&child&&identity&&identity!=='offline','Server unavailable')
  const id=identity
@@ -247,9 +255,54 @@ function directStop(again=false){
  force=setTimeout(()=>{if(child){log('Grace period elapsed. Forcing exit.');child.kill('SIGKILL')}},30000)
 }
 const perms={
- owner:['view','moderate','ban','announce','resources','restart','power','schedule','logs','console','updates','audit','licenses'],
+ owner:['view','moderate','ban','announce','resources','restart','power','schedule','logs','console','updates','audit','licenses','staff'],
  operator:['view','moderate','ban','announce','resources','restart','power','schedule','logs','audit'],
  moderator:['view','moderate','announce'],viewer:['view']
+}
+const capabilities={open:'Open staff menu',logs:'Read console',console:'Run console commands',resources:'Manage resources',restart:'Restart game',announce:'Announcements',moderate:'Message, warn and kick',ban:'Ban and unban',licenses:'View player licenses',noclip:'Noclip',reviveSelf:'Revive self',revivePlayer:'Revive others',teleport:'Go to player',bring:'Bring player',passenger:'Join vehicle',heal:'Heal self',repair:'Repair vehicle',flip:'Flip vehicle',back:'Return to last position'}
+const staff=state.staff??={groups:[],members:[]}
+const memberId=license=>createHash('sha256').update(c.key+'\0'+license).digest('hex')
+function assigned(license){
+ if(!license)return null
+ const id=memberId(license)
+ const member=staff.members.find(m=>m.id===id)
+ if(!member)return null
+ return staff.groups.find(g=>g.id===member.group)?.rights||[]
+}
+function changeStaff(a){
+ const group=staff.groups.find(g=>g.id===a.group)
+ if(a.op==='groupSave'){
+  const name=valid(a.name,36)
+  requireOk(!staff.groups.some(g=>g!==group&&g.name.toLowerCase()===name.toLowerCase()),'Group name already in use')
+  requireOk(Array.isArray(a.rights)&&a.rights.every(r=>Object.hasOwn(capabilities,r)),'Invalid group permissions')
+  const rights=[...new Set(a.rights)]
+  if(rights.includes('console')&&!rights.includes('logs'))rights.push('logs')
+  if(group)Object.assign(group,{name,rights})
+  else{
+   requireOk(!a.group&&staff.groups.length<60,'Group changed or limit reached')
+   staff.groups.push({id:token(),name,rights})
+  }
+  return 'Saved group '+name
+ }
+ if(a.op==='groupDelete'){
+  requireOk(group&&!staff.members.some(m=>m.group===a.group),'Reassign group members first')
+  staff.groups.splice(staff.groups.indexOf(group),1)
+  return 'Deleted group '+group.name
+ }
+ if(a.op==='memberRemove'){
+  const member=staff.members.find(m=>m.id===a.member)
+  requireOk(member,'Assignment changed')
+  staff.members.splice(staff.members.indexOf(member),1)
+  return 'Restored ACE access for '+member.name
+ }
+ requireOk(group,'Choose a staff group')
+ const p=fresh()&&snapshot.players.find(p=>p.ref===a.ref)
+ const license=p&&snapshot.licenses?.[p.ref]
+ requireOk(license&&/^license:[a-z0-9]{1,120}$/i.test(license),'Player left or license unavailable')
+ const id=memberId(license)
+ staff.members=staff.members.filter(m=>m.id!==id)
+ staff.members.push({id,name:p.name,group:group.id})
+ return 'Assigned '+p.name+' to '+group.name
 }
 function status(who,rights,cursor,game=false,page){
  const live=fresh(),can=p=>rights.includes(p)
@@ -269,7 +322,8 @@ function status(who,rights,cursor,game=false,page){
   bans:live&&can('ban')?snapshot.bans:[],max:live?snapshot.max:0,
   times:state.times,broadcasts:can('schedule')?state.broadcasts:[],
   audit:can('audit')&&(!page||page==='Activity')?state.audit.slice(0,120):[],
-  logs:can('logs')&&(!page||page==='Overview')?logs.filter(l=>l.id>(Number(cursor)||0)).slice(-400):[],
+  staff:can('staff')&&!game?{...staff,capabilities}:null,
+  logs:can('logs')&&(!page||page==='Overview'||page==='Console')?logs.filter(l=>l.id>(Number(cursor)||0)).slice(game?-40:-400):[],
   links:can('updates')?state.links.map(({files,previous,...u})=>({...u,backup:previous?.id})):[],
   versions:maintenance.summary,maintenance:can('updates')?maintenance:null,busy,clock:now(),
   events:history.slice(0,page&&page!=='Monitor'?4:game?30:150),peak,bridgeAge:heartbeat?now()-heartbeat:null,
@@ -284,6 +338,12 @@ async function action(who,rights,a,game=false){
   return data
  }
  const need=p=>requireOk(rights.includes(p))
+ if(['groupSave','groupDelete','memberRemove','memberAssign'].includes(op)){
+  need('staff');requireOk(!game)
+  const before=structuredClone(staff)
+  try{const result=changeStaff(a);audit(who,result);return result}
+  catch(e){Object.assign(staff,before);throw e}
+ }
  if(['cfgRead','cfgSave','cfgOptions'].includes(op)){
   need('updates')
   requireOk(!game,'Use the owner web panel')
@@ -320,8 +380,8 @@ async function action(who,rights,a,game=false){
      if(c.manager)checkManager()
      requireOk(child?.pid===running&&!retry&&!stopping,'Game process changed during download')
      if(running){
-      if(c.manager)await stop()
-      else{const closed=once(child,'close');await stop();await closed}
+      if(c.manager)await stop(false,true)
+      else{const closed=once(child,'close');await stop(false,true);await closed}
      }
      await update.apply()
      detail=a.tag;result='Installed VI:MP '+a.tag
@@ -340,8 +400,8 @@ async function action(who,rights,a,game=false){
    if(op==='apply'&&a.cycle===true){
     requireOk(child&&!stopping&&fresh(),'Server must be online for a managed update')
     updates.validate(a)
-    if(c.manager)await stop()
-    else {const closed=once(child,'close');stop();await closed}
+    if(c.manager)await stop(false,true)
+    else {const closed=once(child,'close');await stop(false,true);await closed}
     try{result=await updates.run(a)}
     catch(e){
      log('Update stopped: '+e.message)
@@ -368,7 +428,7 @@ async function action(who,rights,a,game=false){
    return at.getTime()<=due+60000
   }),'A daily restart is already due in this window')
   detail=minutes+' min'
-  job('announce',{text:'Server restarting in '+minutes+' minute'+(minutes===1?'':'s')+'.'},who)
+  job('announce',{sound:'restart',text:'Server restarting in '+minutes+' minute'+(minutes===1?'':'s')+'.'},who)
   countdown={due,pid:child.pid,left:minutes*60}
   result='Restart countdown started'
  }else if(op==='cancelCountdown'){
@@ -433,7 +493,7 @@ setInterval(()=>{
   }else{
    const crossed=[900,600,300,180,120,60,30,10].some(n=>countdown.left>n&&left<=n)
    countdown.left=left
-   if(crossed&&fresh())scheduled('Server restarting in '+(left>=60&&left%60===0?left/60+' minute'+(left===60?'':'s'):left+' seconds')+'.')
+   if(crossed&&fresh())scheduled('Server restarting in '+(left>=60&&left%60===0?left/60+' minute'+(left===60?'':'s'):left+' seconds')+'.','restart')
   }
  }
  const m=Math.floor(now()/60000)
@@ -444,10 +504,10 @@ setInterval(()=>{
  for(const n of [15,10,5,3,2,1,0]){
   if(!state.times.includes(hhmm(now()+n*60000)))continue
   if(n===0){audit('scheduler','restart');Promise.resolve().then(()=>stop(true)).catch(e=>log(e.message));break}
-  if(fresh())scheduled('Server restarting in '+n+' minute'+(n===1?'':'s')+'.')
+  if(fresh())scheduled('Server restarting in '+n+' minute'+(n===1?'':'s')+'.','restart')
  }
 },1000)
-function scheduled(text){try{job('announce',{text});audit('scheduler',text)}catch(e){log(e.message)}}
+function scheduled(text,sound='announce'){try{job('announce',{text,sound});audit('scheduler',text)}catch(e){log(e.message)}}
 setInterval(async()=>{
  if(busy||!state.links.length)return
  busy=true
@@ -472,15 +532,25 @@ const bridge=http.createServer(async(req,res)=>{
    observe(a);snapshot=a;heartbeat=now()
    for(const r of a.results||[])log('Bridge • '+r)
    const pending=jobs.splice(0).filter(x=>x.until>=now())
+   if(a.staffSync===true){
+    const roles={}
+    for(const p of a.players){
+     const rights=assigned(a.licenses?.[p.ref])
+     if(rights)roles[p.ref]=Object.fromEntries(rights.map(name=>[name,true]))
+    }
+    pending.unshift({op:'staffSync',roles})
+   }
    return reply(res,pending)
   }
   if(a.rights&&!Array.isArray(a.rights)&&!Object.keys(a.rights).length)a.rights=[]
   requireOk(req.url==='/staff'&&Array.isArray(a.rights))
-  const rights=['view',...a.rights.filter(x=>['moderate','ban','announce','resources','restart','licenses'].includes(x))]
+  const assignedRights=a.actorRef&&assigned(snapshot.licenses?.[a.actorRef])
+  if(assignedRights)requireOk(assignedRights.includes('open'))
+  const rights=['view',...a.rights.filter(x=>['moderate','ban','announce','resources','restart','licenses','logs','console'].includes(x)&&(!assignedRights||assignedRights.includes(x)))]
   reply(res,{data:await action('ACE '+valid(a.who,100),rights,a.request,true)})
  }catch(e){reply(res,{error:e.message},400)}
 })
-const assets=new Map(['index.html','style.css','app.js'].map(f=>['/'+f,fs.readFileSync('resource/bm_console/ui/'+f)]))
+const assets=new Map(['index.html','style.css','app.js'].map(f=>['/'+f,fs.readFileSync(new URL('resource/bm_console/ui/'+f,import.meta.url))]))
 const cookie=tls?'__Host-bmconsole':'bmconsole'
 const flags='; Path=/; HttpOnly; SameSite=Strict'+(tls?'; Secure':'')
 let nextSecurityNotice=0

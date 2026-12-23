@@ -3,8 +3,8 @@ import path from 'node:path'
 import {randomBytes,scryptSync} from 'node:crypto'
 import {createInterface} from 'node:readline/promises'
 import {fileURLToPath} from 'node:url'
-import {prepare,saveFirstLogin} from './install.mjs'
-process.chdir(fileURLToPath(new URL('.',import.meta.url)))
+import {prepare,saveFirstLogin,home} from './install.mjs'
+process.chdir(home)
 process.umask(0o077)
 const rl=createInterface({input:process.stdin,output:process.stdout})
 const ask=async q=>(await rl.question(q)).trim().replace(/^"|"$/g,'')
@@ -13,7 +13,7 @@ const cfg='private/config.json'
 try {
  const existing=fs.existsSync(cfg)
  const mode=process.argv[2]
- if(existing && !['account','deploy','remove'].includes(mode)) throw Error('Already configured. Run node setup.mjs account, remove or deploy with the service stopped.')
+ if(existing && !['account','deploy','remove'].includes(mode)) throw Error('Already configured. Run '+(fs.existsSync('start.mjs')?'node start.mjs':'node setup.mjs')+' account, remove or deploy with the service stopped.')
  let c,install
  if(existing) c=JSON.parse(fs.readFileSync(cfg))
  else {
@@ -60,9 +60,9 @@ try {
  if(install)install()
  if(existing&&mode==='deploy'){
   const target=c.target||path.join(c.cwd,'resources','bm_console')
-  fs.cpSync('resource/bm_console',target,{recursive:true,filter:(_,dest)=>path.basename(dest)!=='config.lua'||!fs.existsSync(dest)})
+  fs.cpSync(fileURLToPath(new URL('resource/bm_console',import.meta.url)),target,{recursive:true,filter:(_,dest)=>path.basename(dest)!=='config.lua'||!fs.existsSync(dest)})
   fs.writeFileSync(path.join(target,'bridge.json'),JSON.stringify({key:c.key,port:c.bridgePort,origin:c.origin}))
   console.log('Resource redeployed. Verify the existing permissions.cfg entries in server.cfg before starting.')
  }
- console.log('Start with node service.mjs and open',c.origin)
+ console.log('Start with',fs.existsSync('start.mjs')?'node start.mjs':'node service.mjs --start','and open',c.origin)
 } catch(e){console.error(e.message);process.exitCode=1} finally{rl.close()}

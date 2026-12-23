@@ -1,5 +1,12 @@
 local res=GetCurrentResourceName()
-local cfg=json.decode(assert(LoadResourceFile(res,'bridge.json'),'Missing private bridge config'))
+local cfg
+local function reloadPair()
+    local ok,value=pcall(json.decode,LoadResourceFile(res,'bridge.json') or '')
+    if not ok or type(value)~='table' or type(value.port)~='number' or type(value.key)~='string' then return false end
+    cfg=value
+    return true
+end
+local roles,validUntil={},0
 local pending,refs,limits,flight={}, {}, {}, {}
 local seq=0
 local function nextRef()
@@ -41,7 +48,24 @@ AddEventHandler('playerDropped',function()
     limits[id]=nil
     flight[id]=nil
 end)
-local function allowed(id,p) return IsPlayerAceAllowed(tonumber(id),'bm_console.'..p) end
+local function allowed(id,p)
+    if GetGameTimer()>=validUntil then return false end
+    local role=roles[refs[id]]
+    if role then return role[p]==true end
+    return IsPlayerAceAllowed(tonumber(id),'bm_console.'..p)
+end
+local selfTools={heal=true,repair=true,flip=true,back=true}
+local playerTools={teleport=true,bring=true,passenger=true}
+local function movement(id,op,target)
+    local moved=op=='bring' and target or id
+    local anchor=op=='bring' and id or target
+    local ped=GetPlayerPed(tonumber(anchor))
+    if not ped or ped==0 then return false end
+    local pos=GetEntityCoords(ped)
+    if not pos or (pos.x==0 and pos.y==0 and pos.z==0) then return false end
+    TriggerClientEvent('bm_console:move',tonumber(moved),op,tonumber(anchor),pos.x,pos.y,pos.z)
+    return true
+end
 local function flightState(id,on)
     flight[id]=on or nil
     TriggerClientEvent('bm_console:flight',tonumber(id),on)
@@ -70,6 +94,21 @@ RegisterNetEvent('bm_console:request',function(request,n)
     local ok,encoded=pcall(json.encode,request)
     if not ok or #encoded>1600 then return end
     local op=request.op
+    if selfTools[op] or playerTools[op] then
+        if not allowed(id,op) then return send({error='Staff access denied'}) end
+        local target=tostring(request.target)
+        if playerTools[op] then
+            if not target:match('^%d+$') or target==id or not refs[target] or refs[target]~=request.ref or not GetPlayerName(target) then
+                return send({error='Player no longer available.'})
+            end
+            local ok,moved=pcall(movement,id,op,target)
+            if not ok or not moved then return send({error='Target position unavailable.'}) end
+        else
+            TriggerClientEvent('bm_console:utility',tonumber(id),op)
+        end
+        print(('Staff #%s requested %s%s'):format(id,op,playerTools[op] and ' # '..target or ''))
+        return send({data='Request sent'})
+    end
     if op=='noclip' or op=='reviveSelf' or op=='revivePlayer' then
         if not allowed(id,op) then return send({error='ACE access denied'}) end
         if op=='noclip' then
@@ -92,10 +131,13 @@ RegisterNetEvent('bm_console:request',function(request,n)
         return send({data='Revive sent to #'..target})
     end
     local session,rights=ref(id),{}
-    for _,p in ipairs({'moderate','ban','announce','resources','restart','licenses'}) do
+    for _,p in ipairs({'moderate','ban','announce','resources','restart','licenses','logs','console'}) do
         if allowed(id,p) then rights[#rights+1]=p end
     end
-    post('/staff',{rights=rights,who=GetPlayerName(id)..' #'..id,request=request},function(result)
+    if allowed(id,'console') and not allowed(id,'logs') then
+        for i,p in ipairs(rights) do if p=='console' then table.remove(rights,i) break end end
+    end
+    post('/staff',{actorRef=session,rights=rights,who=GetPlayerName(id)..' #'..id,request=request},function(result)
         if refs[id]~=session or not allowed(id,'open') then return end
         for _,p in ipairs(rights) do if not allowed(id,p) then return end end
         if result and result.data and type(result.data)=='table' then
@@ -105,6 +147,8 @@ RegisterNetEvent('bm_console:request',function(request,n)
             result.data.flying=flight[id]==true
             result.data.tools={}
             for _,p in ipairs({'noclip','reviveSelf','revivePlayer'}) do result.data.tools[p]=allowed(id,p) end
+            for p in pairs(selfTools) do result.data.tools[p]=allowed(id,p) end
+            for p in pairs(playerTools) do result.data.tools[p]=allowed(id,p) end
         end
         send(result or {error='Manager unavailable'})
     end)
@@ -118,7 +162,9 @@ local function execute(j)
     elseif j.op=='console' then
         assert(j.text:match('^[%w_%-]+$') and ({status=true,resources=true,players=true})[j.text])
         return ExecuteCommand(j.text)
-    elseif j.op=='announce' then return TriggerClientEvent('bm_console:notice',-1,'Server announcement',j.text)
+    elseif j.op=='announce' then
+        local restart=j.sound=='restart'
+        return TriggerClientEvent('bm_console:notice',-1,restart and 'Server restart' or 'Server announcement',j.text,restart and 'restart' or 'announce')
     elseif j.op=='unban' then
         for i,b in ipairs(bans) do if b.ref==j.ref then table.remove(bans,i) persist() return end end
         error('Ban no longer active')
@@ -135,6 +181,7 @@ local function execute(j)
     elseif j.op=='warn' or j.op=='message' then TriggerClientEvent('bm_console:notice',tonumber(id),j.op=='warn' and 'Staff warning' or 'Staff message',j.text) end
 end
 local function sync()
+    if not cfg and not reloadPair() then return end
     prune()
     local resources,players,public,licenses={},{},{},{}
     for i=0,GetNumResources()-1 do
@@ -153,11 +200,14 @@ local function sync()
     local done=false
     local results=pending
     pending={}
-    post('/sync',{players=players,licenses=licenses,resources=resources,bans=public,max=GetConvarInt('sv_maxclients',64),results=results},function(jobs,code)
+    post('/sync',{staffSync=true,players=players,licenses=licenses,resources=resources,bans=public,max=GetConvarInt('sv_maxclients',64),results=results},function(jobs,code)
         done=true
-        if code~=200 or not jobs then return end
+        if code~=200 or not jobs then reloadPair() return end
         for _,j in ipairs(jobs) do
-            if os.time()*1000<j['until'] then
+            if j.op=='staffSync' then
+                roles=j.roles or {}
+                validUntil=GetGameTimer()+6500
+            elseif os.time()*1000<j['until'] then
                 local ok,err=pcall(execute,j)
                 pending[#pending+1]=j.op..(ok and ' dispatched' or ' failed: '..tostring(err))
             end
@@ -166,7 +216,7 @@ local function sync()
     while not done do Wait(100) end
 end
 print('^5=========================================================^7')
-print('^5  BM CONSOLE   ^7'..cfg.origin..'/')
+print('^5  BM CONSOLE   ^7'..(reloadPair() and cfg.origin and cfg.origin..'/' or 'Waiting for manager pairing'))
 print('^5=========================================================^7')
 CreateThread(function()
     while true do

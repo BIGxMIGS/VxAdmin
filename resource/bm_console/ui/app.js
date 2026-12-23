@@ -2,6 +2,7 @@
 const $=s=>document.querySelector(s),game=typeof GetParentResourceName==='function'
 document.body.className=game?'game':'web'
 const paths={
+ Staff:'M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8 12l3 3 5-6',
  'Server.cfg':'M5 3h10l4 4v14H5z M14 3v6h5 M8 13h8 M8 17h6',
  Monitor:'M2 4h20v13H2z M8 21h8 M12 17v4 M5 11h3l2-4 4 7 2-3h3',
  Updates:'M20 8a9 9 0 1 0 1 7 M20 3v6h-6 M12 7v6l3 2',
@@ -152,6 +153,9 @@ function quick(){
  $('#restore').hidden=!tools.reviveSelf
  $('#byid').hidden=!tools.revivePlayer
  $('#quickAnnounce').hidden=!can('announce')
+ $('#quickConsole').hidden=!can('logs')
+ const shortcuts={heal:'Heal self',back:'Teleport back',repair:'Repair vehicle',flip:'Flip vehicle'}
+ setMarkup($('#staffShortcuts'),Object.entries(shortcuts).filter(([k])=>tools[k]).map(([k,label])=>button('utility',label,'',k)).join(''))
  $('#expand kbd').textContent=switchKey||'→'
  targetChanged()
 }
@@ -164,10 +168,13 @@ function focusMini(){miniItems()[0]?.focus()}
 $('#collapse').onclick=()=>{compact=true;quick();focusMini()}
 $('#dismiss').onclick=()=>$('#exit').click()
 $('#quickAnnounce').onclick=()=>$('#announce').click()
+function expandTo(dest){compact=false;page=dest;quick();show();poll()}
+$('#quickPlayers').onclick=()=>expandTo('Players')
+$('#quickConsole').onclick=()=>expandTo('Console')
 async function tool(request){
  try{
   const msg=await api(request)
-  if(request.op==='noclip')$('#exit').click()
+  if(['noclip','repair','heal','flip','back'].includes(request.op))$('#exit').click()
   else toast(msg)
  }catch(err){toast(err.message)}
 }
@@ -255,6 +262,7 @@ if(game)window.addEventListener('message',e=>{
  if(a.kind==='close')reset()
  if(a.kind==='reply')pending.get(a.id)?.(JSON.parse(a.payload))
  if(a.kind==='notice'){
+  if(a.sound==='announce'||a.sound==='restart')playAlert(a.sound,a.volume)
   clearTimeout(noticeTimer);$('#notice').hidden=false;$('#notice b').textContent=a.title;$('#notice div').textContent=a.text
   noticeTimer=setTimeout(()=>$('#notice').hidden=true,9000)
  }
@@ -285,6 +293,7 @@ async function poll(){
   const s=await api({op:'state',page,cursor,instance:state?.instance})
   if(active&&epoch===id&&page===requested&&(!state||!$('dialog[open]')&&performance.now()>=typingUntil))render(s,!state)
  }catch(e){
+  if(game&&/access denied|permission denied/i.test(e.message))return $('#exit').click()
   if(active){$('#phase').textContent='Reconnecting…';$('#phase').className='';if(!state)toast(e.message)}
  }finally{polling=false}
 }
@@ -331,7 +340,7 @@ function render(s,first){
  if(changed){
   if(!first)page='Overview'
   $('#who').textContent=s.who;$('#exit').textContent=game?'Close panel':'Sign out'
-  const pages={Overview:'view',Monitor:'view',Players:'view',Resources:'resources','Server.cfg':'updates',Bans:'ban',Schedule:'schedule',Activity:'audit',Settings:'updates',Updates:can('updates')?'none':'view'}
+  const pages={Overview:'view',Console:'logs',Monitor:'view',Players:'view',Staff:'staff',Resources:'resources','Server.cfg':'updates',Bans:'ban',Schedule:'schedule',Activity:'audit',Settings:'updates',Updates:can('updates')?'none':'view'}
   $('nav').innerHTML=Object.entries(pages).filter(([,r])=>can(r)).map(([k])=>'<button data-page="'+k+'">'+icon(k)+k+'</button>').join('')
   $('#announce').hidden=!can('announce')
  }
@@ -452,9 +461,13 @@ function show(){
  $('#title').textContent=page
  if(page==='Server.cfg'){showConfig();return}
  let html=''
- if(page==='Overview'){
+ if(page==='Overview'||page==='Console'){
   const consoleBox=card('Live console',logTools()+'<div id="feed"></div>'+(can('console')?'<form id="cmd"><b>›</b><input aria-label="VI:MP command" placeholder="players, resources, refresh, ensure name…" autocomplete="off" required maxlength="512"><button>Send</button></form>':''),'<div class="row">'+button('pause','Pause')+button('copy','Copy log')+'</div>')
   html='<div class="grid"><div class="column">'+(can('logs')?consoleBox:card('Connected players','<div id="list"></div>'))+card('Recent activity','<div id="recent"></div>',button('monitor','View history'))+'</div><div id="side" class="stack"></div></div>'
+  if(page==='Console')html='<div class="consolePage">'+consoleBox+'</div>'
+ }else if(page==='Staff'){
+  html=card('Staff groups','<p class="pad">Groups control the F11 menu. Assign one group per license. A group replaces BM Console ACE grants while assigned. Removing membership restores ACE permissions.</p><div id="groups"></div>',button('groupEdit','+ Group','primary'))+
+   card('Members','<div id="members"></div>',button('memberEdit','Assign player','primary'))
  }else if(page==='Monitor'){
   html='<div class="column">'+card('Server history','<div id="charts"></div><p class="pad" id="sampleNote"></p>')+card('Event history','<div id="events"></div>','<div class="row"><input id="search" type="search" placeholder="Search events"><select id="kind"><option value="">All events</option><option value="player">Players</option>'+(can('resources')?'<option value="resource">Resources</option>':'')+'<option value="bridge">Bridge</option></select></div>')+'</div>'
  }else if(page==='Updates'){
@@ -509,7 +522,9 @@ function show(){
  update()
 }
 function playerRow(p,s){
- const controls=(can('moderate')?['Message','Warn','Kick'].map(k=>button(k.toLowerCase(),k,k==='Kick'?'danger':'',p.ref)).join(''):'')+(can('ban')?button('ban','Ban','danger',p.ref):'')
+ const tools={teleport:'Go to',bring:'Bring',passenger:'Join vehicle',revivePlayer:'Revive'}
+ const movement=game&&String(p.id)!==String(s.selfId)?Object.entries(tools).filter(([op])=>s.tools?.[op]).map(([op,label])=>button(op,label,'',p.ref)).join(''):''
+ const controls=movement+(can('moderate')?['Message','Warn','Kick'].map(k=>button(k.toLowerCase(),k,k==='Kick'?'danger':'',p.ref)).join(''):'')+(can('ban')?button('ban','Ban','danger',p.ref):'')+(can('staff')&&p.license?button('memberEdit','Staff group','',p.ref):'')
  const details=(p.ping==null?'Connected':p.ping+' ms')+(p.since?' · observed '+duration(Math.max(0,Math.floor((s.clock-p.since)/1000))):'')
  const show=page==='Players'&&can('licenses')
  const license=show?(p.license?'<div class="licenseLine"><code>'+esc(p.license)+'</code><div class="row">'+button('copyLicense','Copy license','',p.ref)+button('copyPrincipal','Copy ACE ID','',p.ref)+'</div></div>':'<p>License unavailable</p>'):''
@@ -517,6 +532,11 @@ function playerRow(p,s){
 }
 function update(){
  const s=state,feed=$('#feed'),list=$('#list')
+ if($('#groups')&&s.staff){
+  const {groups,members}=s.staff
+  setMarkup($('#groups'),groups.map(g=>item(g.name,g.rights.length+' permissions · '+members.filter(m=>m.group===g.id).length+' members',button('groupEdit','Edit','',g.id)+button('groupDelete','Delete','danger',g.id))).join('')||empty('No groups yet. Existing ACE permissions apply.'))
+  setMarkup($('#members'),members.map(m=>item(m.name,groups.find(g=>g.id===m.group)?.name||'Unknown',button('memberRemove','Restore ACE','danger',m.id))).join('')||empty('Assign an online player here or from Players.'))
+ }
  if($('#readOnly'))setMarkup($('#readOnly'),versionRows(s,true))
  if($('#recent'))setMarkup($('#recent'),activityRows(s,4))
  if($('#events')){
@@ -596,6 +616,27 @@ document.addEventListener('click',async e=>{
  if(b.dataset.page){page=b.dataset.page;show();poll();return}
  const {op,key}=b.dataset
  if(!op)return
+ if(op==='utility')return tool({op:key})
+ if(['teleport','bring','passenger','revivePlayer'].includes(op)){
+  const p=state.players.find(x=>x.ref===key)
+  if(!p)return toast('Player left')
+  const note={teleport:'Move to this player on foot.',bring:'Move this player to you. They must be on foot.',passenger:'Join an available passenger seat in this player’s vehicle.',revivePlayer:'Send a revive request.'}
+  return modal(b.textContent+' · #'+p.id+' '+p.name,'<p>'+note[op]+'</p>','Confirm',()=>({op,target:String(p.id),ref:key}))
+ }
+ if(op==='groupEdit'){
+  const g=state.staff.groups.find(g=>g.id===key)
+  const choices=Object.entries(state.staff.capabilities).map(([k,v])=>'<label><input type="checkbox" name="'+k+'" '+((g?g.rights.includes(k):k==='open')?'checked':'')+'>'+esc(v)+'</label>').join('')
+  return modal(g?'Edit staff group':'New staff group',field('Group name','name','Support',g?.name||'')+'<p>Open staff menu is required for access. Console commands also enable log access. Resource commands need Manage resources.</p><div class="staffChecks">'+choices+'</div>','Save group',f=>({op:'groupSave',name:f.name,group:key,rights:Object.keys(state.staff.capabilities).filter(k=>f[k])}))
+ }
+ if(op==='memberEdit'){
+  if(!state.staff.groups.length)return toast('Create a group in Staff first.')
+  if(!state.players.length)return toast('No players online.')
+  const choose=(label,name,options)=>'<label>'+label+'<select required name="'+name+'"><option value="">Choose…</option>'+options.join('')+'</select></label>'
+  const players=state.players.filter(p=>!key||p.ref===key).map(p=>'<option value="'+esc(p.ref)+'" '+(key?'selected':'')+'>#'+esc(p.id)+' · '+esc(p.name)+'</option>')
+  const groups=state.staff.groups.map(g=>'<option value="'+esc(g.id)+'">'+esc(g.name)+'</option>')
+  return modal('Assign staff group',choose('Player','ref',players)+choose('Group','group',groups)+'<p>Replaces the player’s BM Console permissions until removed. Other scripts keep their ACE permissions.</p>','Assign',f=>({op:'memberAssign',...f}))
+ }
+ if(op==='groupDelete'||op==='memberRemove')return modal(b.textContent,op==='groupDelete'?'Delete this empty group?':'Remove this assignment and restore the player’s ACE permissions?','Confirm',()=>({op,group:key,member:key}))
  if(op==='copyLicense'||op==='copyPrincipal'){
   const player=state.players.find(p=>p.ref===key)
   if(page!=='Players'||!can('licenses')||!player?.license)return toast('License unavailable')
@@ -912,4 +953,26 @@ async function showConfig(){
   const summary=pending.map(r=>'<section><small>'+(r.index<0?'New line':'Line '+(r.index+1))+'</small>'+(r.index<0?'':'<code class="bad">− '+esc(r.original)+'</code>')+(r.value===null?'':'<code class="running">+ '+esc(r.value)+'</code>')+'</section>').join('')
   modal('Review server.cfg','<p>A backup will be saved in private/cfg-backups before the file is replaced. Restart VI:MP separately to apply changes.</p><div id="cfgDiff">'+summary+'</div>','Save server.cfg',()=>({op:'cfgSave',revision:doc.revision,changes}))
  }
+}
+
+let alertContext
+async function playAlert(kind,volume){
+ const level=Math.max(0,Math.min(1,Number(volume??0.45)))
+ if(!level||!window.AudioContext)return
+ try{
+  const ctx=alertContext??=new AudioContext()
+  if(ctx.state!=='running')await ctx.resume()
+  const start=ctx.currentTime+0.02
+  const tones=kind==='restart'?[[0,880,0.27],[0.29,880,0.27],[0.59,659.26,0.63]]:[[0,659.26,0.5],[0.18,987.77,0.78]]
+  for(const [delay,hz,length] of tones)for(const [ratio,amplitude] of [[1,0.32],[2.001,0.055]]){
+   const osc=ctx.createOscillator(),gain=ctx.createGain(),t=start+delay
+   osc.frequency.value=hz*ratio
+   gain.gain.setValueAtTime(0,t)
+   gain.gain.linearRampToValueAtTime(amplitude*level,t+0.012)
+   gain.gain.exponentialRampToValueAtTime(0.0001,t+length)
+   osc.connect(gain);gain.connect(ctx.destination)
+   osc.onended=()=>{osc.disconnect();gain.disconnect()}
+   osc.start(t);osc.stop(t+length+0.02)
+  }
+ }catch{ /* Keep the visual notification available on muted clients. */ }
 }

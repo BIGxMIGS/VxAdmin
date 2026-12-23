@@ -79,8 +79,8 @@ RegisterNUICallback('bindings',function(data,cb)
     cb({keys=t,followPitch=followPitch})
 end)
 
-RegisterNetEvent('bm_console:notice', function(title, text)
-    SendNUIMessage({kind='notice', title=title, text=text})
+RegisterNetEvent('bm_console:notice', function(title, text, sound)
+    SendNUIMessage({kind='notice', title=title, text=text, sound=sound, volume=tonumber(BMConsole.AlertVolume) or 0.45})
 end)
 RegisterNetEvent('bm_console:reply', function(id, payload)
     local result = json.decode(payload)
@@ -251,4 +251,113 @@ AddEventHandler('onResourceStop',function(name)
     end
 end)
 
+
+
+-- Server-authorized staff actions. Passenger warp never selects the driver's seat.
+local previousPlace,moving,stagedPed
+AddEventHandler('onResourceStop',function(name)
+    if name==GetCurrentResourceName() and stagedPed then FreezeEntityPosition(stagedPed,false) end
+end)
+local function feedback(text)
+    SendNUIMessage({kind='notice',title='Staff tools',text=text})
+end
+local function place(ped,pos)
+    RequestCollisionAtCoord(pos)
+    SetEntityCoordsNoOffset(ped,pos,false,false,false,-1.0)
+end
+local function perform(action)
+    if moving then feedback('Wait for the current move to finish.') return end
+    moving=true
+    local ok,err=pcall(action)
+    moving=false
+    if not ok then feedback('Action unavailable on this client.') print('BM staff action: '..tostring(err)) end
+end
+RegisterNetEvent('bm_console:move',function(op,target,x,y,z)
+    if op~='teleport' and op~='bring' and op~='passenger' then return end
+    perform(function()
+        local ped=PlayerPedId()
+        if GetVehiclePedIsIn(ped,false)~=0 then feedback('Exit your current vehicle first.') return end
+        local start=GetEntityCoords(ped,false)
+        local near=vector3(x+1.5,y,z+0.4)
+        if op~='passenger' then
+            previousPlace=start
+            place(ped,near)
+            feedback(op=='bring' and 'Moved to staff.' or 'Teleported to player.')
+            return
+        end
+        if flying then feedback('Turn off noclip before joining a vehicle.') return end
+        local staged=false
+        local function join()
+            local deadline=GetGameTimer()+4500
+            repeat
+                local index=GetPlayerFromServerId(target)
+                if index and index>=0 and GetPlayerServerId(index)==target then
+                    local otherPed=GetPlayerPed(index)
+                    if otherPed~=0 and DoesEntityExist(otherPed) then
+                        local car=GetVehiclePedIsIn(otherPed,false)
+                        if car~=0 and DoesEntityExist(car) then
+                            for seat=0,6 do
+                                if IsVehicleSeatFree(car,seat) then
+                                    SetPedIntoVehicle(ped,car,seat)
+                                    Wait(150)
+                                    if GetVehiclePedIsIn(ped,false)==car then return true end
+                                end
+                            end
+                            return false,'No available passenger seat.'
+                        end
+                    end
+                elseif not staged then
+                    staged=true;stagedPed=ped
+                    FreezeEntityPosition(ped,true)
+                    place(ped,near)
+                end
+                Wait(100)
+            until GetGameTimer()>deadline or PlayerPedId()~=ped
+            return false,'Player or vehicle unavailable.'
+        end
+        local ok,joined,reason=pcall(join)
+        if staged then
+            if not ok or not joined then pcall(place,ped,start) end
+            FreezeEntityPosition(ped,false)
+            stagedPed=nil
+        end
+        if ok and joined then previousPlace=start; feedback('Joined as a passenger.')
+        else feedback(reason or 'Unable to enter vehicle.') end
+    end)
+end)
+RegisterNetEvent('bm_console:utility',function(op)
+    perform(function()
+        local ped=PlayerPedId()
+        local car=GetVehiclePedIsIn(ped,false)
+        if op=='back' then
+            if car~=0 then feedback('Exit your vehicle first.') return end
+            if not previousPlace then feedback('No previous teleport location.') return end
+            local here=GetEntityCoords(ped,false)
+            place(ped,previousPlace)
+            previousPlace=here
+            feedback('Returned to previous location.')
+        elseif op=='heal' then
+            SetEntityHealth(ped,GetEntityMaxHealth(ped,false),0,false,false)
+            if ViGetPedVitalMax and ViSetPedVital then
+                for i=0,5 do
+                    local max=ViGetPedVitalMax(ped,i)
+                    if max and max>0 then ViSetPedVital(ped,max,i) end
+                end
+            end
+            feedback('Health restored.')
+        elseif op=='repair' or op=='flip' then
+            if car==0 or GetPedInVehicleSeat(car,-1)~=ped then feedback('You must be driving.') return end
+            if op=='repair' then
+                SetVehicleFixed(car)
+                SetVehicleEngineHealth(car,1000.0)
+                SetVehicleBodyHealth(car,1000.0)
+                feedback('Vehicle repaired.')
+            else
+                local rot=GetEntityRotation(car,2)
+                SetEntityRotation(car,vector3(0.0,0.0,rot.z),2,true)
+                feedback('Vehicle upright.')
+            end
+        end
+    end)
+end)
 

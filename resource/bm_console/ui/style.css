@@ -338,3 +338,21 @@ dialog:has(#fileRows){width:min(840px,95vw)}
 .licenseLine code{font:12px var(--mono);color:var(--mint);user-select:all;overflow-wrap:anywhere}
 .licenseLine button{font-size:12px;padding:4px 8px}
 @media(max-width:1050px){.playerEntry{align-items:flex-start;flex-direction:column;gap:10px}}
+
+#staffShortcuts,.staffChecks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#staffShortcuts:empty{display:none}
+#staffShortcuts button{padding:9px 5px;font-size:12px}
+#mini .quick{gap:6px;margin:10px 0}
+#mini .quick>button{padding:9px 12px}
+#mini .pad{padding:11px 14px}
+#mini{top:8vh;max-height:85vh}
+#mini button:focus{scroll-margin-block:10px}
+.consolePage #feed{height:clamp(220px,54vh,860px)}
+.staffChecks{margin-top:14px}
+.staffChecks label{display:flex;align-items:center;gap:8px;background:#111d29;padding:9px;font-size:12px;margin:0}
+.staffChecks input{width:16px;height:16px;margin:0;accent-color:var(--mint)}
+#content>.card+.card{margin-top:16px}
+.playerEntry>.row{max-width:55%;justify-content:flex-end}
+@media(max-width:1050px){.playerEntry>.row{max-width:100%;justify-content:flex-start}}
+@media(max-height:750px){#mini{top:3vh;max-height:94vh}#mini .quick>button{padding:6px 10px}}
+@media(max-width:500px){.staffChecks{grid-template-columns:1fr}}
