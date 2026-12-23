@@ -13,7 +13,7 @@ import {promisify,stripVTControlCharacters} from 'node:util'
 import {fileURLToPath} from 'node:url'
 import {updater} from './updates.mjs'
 import {hidden,accessPolicy,loginPolicy,scriptPalette,sessionStore,sessionSeconds} from './policy.mjs'
-import {firstRun,checkPair,home} from './install.mjs'
+import {firstRun,checkPair,home,installLauncher} from './install.mjs'
 import {maintenance,configEditor,configOptions} from './maintenance.mjs'
 import {createHash} from 'node:crypto'
 process.chdir(home)
@@ -49,6 +49,10 @@ function resourceColours(){
 let classify=resourceColours()
 const allowed=accessPolicy(c),admit=loginPolicy()
 const launch=process.argv.includes('--start')
+function openPanel(){
+ const open=spawn(path.join(process.env.SystemRoot,'System32','rundll32.exe'),['url.dll,FileProtocolHandler',c.origin+'/'],{stdio:'ignore',windowsHide:true})
+ open.on('error',()=>console.log('  Open this address in your browser: '+c.origin+'/'))
+}
 function panelBanner(){
  const address=c.origin+'/'
  const border='='.repeat(Math.max(58,address.length+6))
@@ -628,6 +632,15 @@ server.maxRequestsPerSocket=200
 if(c.bundle)setInterval(()=>{try{server.setSecureContext(credentials())}catch{log('Check certificate renewal')}},60000)
 bridge.listen(c.bridgePort,'127.0.0.1',()=>server.listen(Number(url.port),c.bind,()=>{
  panelBanner()
+ if(process.platform==='win32'){
+  try{installLauncher()}catch{console.warn('Could not create Start BM Console.bat. Check folder permissions.')}
+  if(process.argv.includes('--desktop')){
+   openPanel()
+   if(fs.existsSync('private/first-login.txt')){
+    spawn(path.join(process.env.SystemRoot,'explorer.exe'),['/select,',path.resolve('private/first-login.txt')],{stdio:'ignore',windowsHide:true}).on('error',()=>console.log('Open private/first-login.txt for your login.'))
+   }
+  }
+ }
  checkVersions()
  if(!tls)console.log('  Local access only. Remote access requires a tunnel or HTTPS.')
  if(process.platform==='win32'&&process.stdin.isTTY){
@@ -638,8 +651,7 @@ bridge.listen(c.bridgePort,'127.0.0.1',()=>server.listen(Number(url.port),c.bind
     if(launch&&child?.stdin?.writable)child.stdin.write(line+'\n')
     return
    }
-   const open=spawn(process.env.SystemRoot+'\\System32\\rundll32.exe',['url.dll,FileProtocolHandler',c.origin+'/'],{stdio:'ignore',windowsHide:true})
-   open.on('error',()=>console.log('  Open this address in your browser: '+c.origin+'/'))
+   openPanel()
   })
   terminal.on('SIGINT',()=>process.emit('SIGINT'))
  }
