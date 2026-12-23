@@ -1,0 +1,9 @@
+private/
+bridge.json
+*.pem
+*.key
+.env*
+*.log
+*.zip
+server.cfg
+node_modules/

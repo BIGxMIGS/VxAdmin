@@ -1,0 +1,112 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import {randomBytes,scryptSync} from 'node:crypto'
+import {fileURLToPath} from 'node:url'
+import {execFileSync} from 'node:child_process'
+
+const base=fileURLToPath(new URL('.',import.meta.url))
+const secret=()=>randomBytes(24).toString('base64url')
+const assert=(v,msg)=>{if(!v)throw Error(msg)}
+const safeDir=d=>assert(fs.lstatSync(d).isDirectory()&&!fs.lstatSync(d).isSymbolicLink(),'A real directory is required: '+d)
+const pair=c=>JSON.stringify({key:c.key,port:c.bridgePort,origin:c.origin})
+function installed(root){
+ const found=[]
+ function walk(dir){
+  safeDir(dir)
+  for(const f of fs.readdirSync(dir,{withFileTypes:true})){
+   const sub=path.join(dir,f.name)
+   if(f.name.toLowerCase()==='bm_console')found.push(sub)
+   else if(/^\[.+\]$/.test(f.name)&&f.isDirectory())walk(sub)
+  }
+ }
+ walk(root)
+ return found
+}
+function plan(c){
+ const file=path.join(c.cwd,'server.cfg')
+ assert(fs.lstatSync(file).isFile(),'Expected a regular server.cfg')
+ const original=fs.readFileSync(file)
+ const text=original.toString('utf8')
+ assert(!text.includes('\0')&&Buffer.from(text).equals(original),'Use a UTF-8 server.cfg')
+ const lines=text.split(/\r?\n/).map(l=>l.replace(/#.*/,'').replace(/["']/g,'').trim().replace(/\s+/g,' ').toLowerCase())
+ assert(!lines.some(l=>/^(start|ensure|stop|restart) bm_console\b/.test(l)),'Existing bm_console entry found. Review server.cfg before installation.')
+ const required=fs.readFileSync(path.join(base,'permissions.cfg'),'utf8').trim().split(/\r?\n/).filter(l=>!lines.includes(l.trim().toLowerCase()))
+ const nl=text.includes('\r\n')?'\r\n':'\n'
+ return {file,original,append:['','','# BM Console / VI:MP administration',...required,''].join(nl)}
+}
+export function prepare(c){
+ const root=path.join(c.cwd,'resources')
+ if(!fs.existsSync(root))fs.mkdirSync(root)
+ assert(!path.resolve(base).toLowerCase().startsWith(path.resolve(root).toLowerCase()+path.sep),'Manager must be outside resources')
+ assert(!installed(root).length,'Existing bm_console found. Use its original manager and private config.')
+ c.target=path.join(root,'bm_console')
+ const config=plan(c)
+ const backup=path.join(base,'private','server.cfg.before-'+Date.now())
+ fs.copyFileSync(config.file,backup,fs.constants.COPYFILE_EXCL)
+ return ()=>{
+  assert(!fs.existsSync(c.target),'Resource appeared during setup')
+  fs.cpSync(path.join(base,'resource/bm_console'),c.target,{recursive:true,errorOnExist:true,force:false})
+  fs.writeFileSync(path.join(c.target,'bridge.json'),pair(c),{flag:'wx',mode:0o600})
+  assert(fs.readFileSync(config.file).equals(config.original),'server.cfg changed during setup. Review the backup.')
+  fs.appendFileSync(config.file,config.append)
+  console.log('VI:MP bridge installed. Config backup: '+backup)
+ }
+}
+export function saveFirstLogin(name,password,origin){
+ const dir=path.join(base,'private'),file=path.join(dir,'first-login.txt')
+ safeDir(dir)
+ const fd=fs.openSync(file,'wx',0o600)
+ try{
+  if(process.platform==='win32'){
+   const sys=path.join(process.env.SystemRoot,'System32')
+   const sid=execFileSync(path.join(sys,'whoami.exe'),['/user','/fo','csv','/nh'],{windowsHide:true,encoding:'utf8'}).match(/S-1-[0-9-]+/)?.[0]
+   assert(sid,'Could not identify the setup account')
+   execFileSync(path.join(sys,'icacls.exe'),[file,'/inheritance:r','/grant:r','*'+sid+':F'],{windowsHide:true,stdio:'ignore'})
+  }
+  fs.writeFileSync(fd,['BM CONSOLE  /  FIRST LOGIN','',origin,'Username: '+name,'Password: '+password,'','Save these in your password manager before signing in.','The file is removed when the owner signs in. Never share it.',''].join('\r\n'))
+ }catch(e){
+  fs.closeSync(fd);fs.unlinkSync(file);throw e
+ }
+ fs.closeSync(fd)
+ console.log('\nFIRST LOGIN  /  Open this file on the server before signing in:\n'+file+'\n')
+}
+export function firstRun(show=saveFirstLogin){
+ const root=path.resolve(base,'..')
+ const exe=path.join(root,'vimp-server.exe')
+ const cwd=path.join(root,'server')
+ assert(fs.existsSync(exe)&&fs.statSync(exe).isFile()&&fs.existsSync(path.join(cwd,'server.cfg')),'Custom VI:MP layout. Run node setup.mjs first.')
+ safeDir(cwd)
+ const name='admin-'+secret().slice(0,12),password=secret(),salt=secret()
+ const hash=scryptSync(password,salt,64,{N:65536,maxmem:128*1024**2}).toString('hex')
+ const c={root,exe,cwd,args:['--cfg','server/server.cfg'],origin:'http://127.0.0.1:40120',bind:'127.0.0.1',bridgePort:40121,key:secret(),accounts:[{name,role:'owner',salt,hash}],autoStart:false,recover:true,console:{hidePeriodicStats:true,scriptColours:true},allowedIPs:[]}
+ const priv=path.join(base,'private')
+ fs.mkdirSync(priv,{recursive:true,mode:0o700})
+ safeDir(priv)
+ const install=prepare(c)
+ assert(!fs.existsSync(path.join(priv,'config.json')),'Already configured')
+ show(name,password,c.origin)
+ fs.writeFileSync(path.join(priv,'config.json'),JSON.stringify(c,null,2),{flag:'wx',mode:0o600})
+ install()
+}
+export function checkPair(c){
+ if(!c.target)return
+ const target=path.resolve(c.target)
+ const root=path.resolve(c.cwd,'resources')
+ assert(target.startsWith(root+path.sep)&&path.basename(target)==='bm_console','Unexpected bridge location')
+ const file=path.join(target,'bridge.json')
+ if(!fs.existsSync(file)){
+  const found=installed(root)
+  assert(found.length===1&&path.resolve(found[0])===target,'Check installed resource path before repairing bridge')
+  safeDir(target)
+  for(const f of ['fxmanifest.lua','server.lua']){
+   const current=path.join(target,f)
+   assert(fs.lstatSync(current).isFile()&&fs.readFileSync(current).equals(fs.readFileSync(path.join(base,'resource/bm_console',f))),'Check resource version before restoring bridge.json')
+  }
+  fs.writeFileSync(file,pair(c),{flag:'wx',mode:0o600})
+  console.log('Restored missing bridge.json from this installation. Reload the resource if already running.')
+ }else{
+  assert(fs.lstatSync(file).isFile(),'Expected a regular bridge.json')
+  const actual=JSON.parse(fs.readFileSync(file))
+  assert(actual.key===c.key&&actual.port===c.bridgePort,'Bridge mismatch. Verify installation before running node setup.mjs deploy.')
+ }
+}

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BM Console</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<div id="notice" hidden><b></b><div></div></div>
+<section id="mini" hidden>
+ <div class="bar"><div class="brand"><i></i>BM <small>STAFF</small></div><div class="row"><button id="miniKeys">Keybinds</button><button id="dismiss" aria-label="Close">×</button></div></div>
+ <div class="pad">
+  <div id="identity"></div>
+  <div class="quick">
+   <button id="flight">Noclip <span id="mode"></span></button>
+   <button id="restore">Revive myself <kbd hidden></kbd></button>
+   <form id="byid"><label for="target">Revive a player</label><div class="pick"><input inputmode="numeric" id="target" placeholder="Server ID" maxlength="8" required><button>Revive</button></div><p id="targetName"></p></form>
+   <button id="quickAnnounce">Announce to server</button>
+  </div>
+  <button class="primary" id="expand">Full console <kbd></kbd></button>
+  <div class="keyHints"><span>↑ ↓ Navigate</span><span>↵ Select</span><span>⌫ Back</span></div>
+ </div>
+</section>
+<div id="flightTip" hidden>NOCLIP &nbsp; · &nbsp; WASD move &nbsp; / &nbsp; Q ↑ &nbsp; E ↓ &nbsp; Shift fast</div>
+<section id="login" hidden>
+<form id="auth">
+<div class="brand"><i></i>BM <small>CONSOLE</small></div>
+<h1>Welcome back</h1>
+<p>Sign in to manage your VI:MP server.</p>
+<div class="firstLogin"><strong>First sign-in?</strong> Open <code>bm_console\private\first-login.txt</code> on the server. Save your username and password before signing in. The file is deleted after the first owner login.</div>
+<div class="sessionNote">Stay signed in for 24 hours on this device.</div>
+<label>Username<input name="name" autocomplete="username" required></label>
+<label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+<p id="error"></p>
+<button class="primary">Sign in &nbsp; →</button>
+</form>
+</section>
+<div id="app" hidden>
+<aside>
+<div class="brand"><i></i>BM <small>CONSOLE</small></div>
+<nav></nav>
+<div class="account"><b id="who"></b><span class="muted" id="expiry" hidden></span><button id="exit">Sign out</button></div>
+</aside>
+<main>
+<header><div><small>VI:MP &nbsp; / &nbsp; MANAGEMENT</small><h1 id="title"></h1></div>
+<div class="row"><button id="fullKeys" hidden>Keybinds</button><button id="collapse" hidden>Quick menu</button><span id="phase"></span><button id="announce" class="primary">Announce</button></div></header>
+<div id="stats"></div>
+<div id="countdown" hidden></div>
+<div id="content"></div>
+</main>
+</div>
+<dialog><form id="modal"></form></dialog>
+<dialog id="keysDialog">
+ <form id="keysForm">
+  <h2>Staff keybinds</h2>
+  <p>Saved on this device. Each action needs a different key.</p>
+  <div id="keyFields"></div>
+  <p class="bad" id="keyError" role="alert"></p>
+  <footer><button type="button" id="defaultKeys">Reset defaults</button><div class="row"><button type="button" id="cancelKeys">Cancel</button><button class="primary">Save</button></div></footer>
+ </form>
+</dialog>
+<dialog id="picker" aria-labelledby="pickTitle">
+ <header><h2 id="pickTitle"></h2><button type="button" id="pickBack">Back</button></header>
+ <div id="choices"></div>
+</dialog>
+<div id="toast" hidden></div>
+</body></html>

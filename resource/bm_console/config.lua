@@ -1,0 +1,12 @@
+-- Downloaded by clients. Never store passwords or bridge keys here.
+BMConsole = {
+    Keybind = 'F11', -- Default keyboard key. Set to false for /bmconsole only.
+    FullConsoleKey = 'Tab', -- NUI keyboard key name, or false for button only
+    MiniFirst = true,
+    InvisibleNoclip = true,
+    NoclipSelfOpacity = 30, -- Percent visible to the flying player only
+    Shortcuts = { noclip = '', reviveSelf = '', revivePlayer = '' },
+    Movement = { forward='W', back='S', left='A', right='D', rise='Q', descend='E', fast='SHIFT' },
+    NoclipSpeed = 10.0,
+    NoclipFastSpeed = 35.0
+}
