@@ -77,7 +77,7 @@ export function firstRun(show=saveFirstLogin){
  const root=fs.existsSync(here)||fs.existsSync(path.join(launcherDir,'server/server.cfg'))?launcherDir:path.dirname(launcherDir)
  const exe=path.join(root,'vimp-server.exe')
  const cwd=path.join(root,'server')
- assert(fs.existsSync(exe)&&fs.lstatSync(exe).isFile(),'Could not find VI:MP. Put the whole bm_console folder next to vimp-server.exe, then open Start BM Console again.')
+ assert(fs.existsSync(exe)&&fs.lstatSync(exe).isFile(),'Could not find VI:MP. Place Start BM Console.bat and BM Console Files together beside vimp-server.exe, then try again.')
  assert(fs.existsSync(path.join(cwd,'server.cfg')),'Could not find server\\server.cfg beside vimp-server.exe. Check that the whole VI:MP server ZIP was extracted.')
  safeDir(root)
  safeDir(cwd)
