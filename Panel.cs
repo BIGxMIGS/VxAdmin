@@ -123,7 +123,7 @@ public static partial class BM {
     "resources",live&&can("resources")?Snap.A("resources"):can("updates")?Inventory():new L(),"bans",live&&can("ban")?Snap.A("bans"):new L(),"max",live?Snap.Get("max"):0,
     "times",State.A("times"),"broadcasts",can("schedule")?State.A("broadcasts"):new L(),
     "audit",can("audit")&&(page==""||page=="Activity")?State.A("audit").Take(120).ToList():new L(),
-    "staff",can("staff")&&!game?Parse(Json(O("groups",Staff.A("groups"),"members",Staff.A("members"),"capabilities",Capabilities))):null,
+    "staff",can("staff")&&!game?Parse(Json(O("groups",Staff.A("groups"),"members",Staff.A("members"),"capabilities",Capabilities,"web",C.Rows("accounts").Where(u=>u.S("role")!="owner").Select(u=>O("name",u.S("name"),"role",u.S("role"))).ToArray()))):null,
     "logs",can("logs")&&(page==""||page=="Console"||page=="Overview")?logs.Skip(Math.Max(0,logs.Count-limit)).ToArray():new D[0],
     "links",links,"versions",m.Get("summary"),"maintenance",can("updates")?m:null,"busy",Busy,"clock",Now(),
     "events",Events.Cast<D>().Where(x=>x.S("kind")!="resource"||can("resources")).Take(page!=""&&page!="Monitor"?4:game?30:150).ToArray(),
@@ -135,6 +135,9 @@ public static partial class BM {
  static object ActionFor(string who,string[] rights,D a,bool game){
   var op=Valid(a.S("op"),24);Action<string> need=r=>Must(rights.Contains(r));
   if(op=="state")return Status(who,rights,a,game);
+  if(new[]{"webCreate","webRole","webRemove"}.Contains(op)){
+   need("staff");Must(!game);return ManageWebLogin(who,a);
+  }
   if(new[]{"groupSave","groupDelete","memberRemove","memberAssign"}.Contains(op)){
    need("staff");Must(!game);
    lock(Gate){string old=Json(Staff);try{string result=EditStaff(a);Audit(who,result);return result;}catch{Staff=(D)Parse(old);State["staff"]=Staff;throw;}}

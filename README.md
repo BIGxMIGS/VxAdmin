@@ -1,4 +1,4 @@
-# BM Console 0.2.2 · First run on Windows
+# BM Console 0.2.3 · First run on Windows
 
 **Already on 0.2.0 or 0.2.1?** Repair the updater once before using Settings. [Download the repair ZIP](https://github.com/BIGxMIGS/bm_console/releases/download/v0.2.2/bm_console-updater-repair.zip). Back up your installation, stop VI:MP and close the panel. Extract **Repair BM Console.bat** and **Updater.fix** beside **Start BM Console.bat**. Double-click **Repair BM Console.bat**. It backs up and replaces only Maintenance.cs. Reopen the manager with `"Start BM Console.bat" panel` in Command Prompt, or use the usual BAT and stop the game from the panel. Open **Settings → Check now → Update console**. After installation, close the manager and double-click the usual BAT. Fresh installs skip this repair.
 
@@ -38,49 +38,29 @@ Choose **one** way to grant access.
 add_principal identifier.license:YOUR_LICENSE_HERE group.admin
 ```
 
-## 3. Give staff their own web logins
+## 3. Give someone a web login
 
-Web accounts and in-game groups are separate. Staff can use the web panel without joining the game. Never share the owner's password.
+1. Sign in as owner. Open **Staff → Web logins → Grant access**.
+2. Enter a username and select a role. **Viewer** can see status and players. **Moderator** can also message, warn, kick and announce. **Operator** can also manage bans, resources, power, schedules, logs and audit.
+3. Click **Create login**. Use **Copy login** and send it privately. The generated password appears only once. Share the exact staff URL, never your owner credentials.
+4. Use **Change role** or **Revoke** in Staff to change access. Both sign the person out. F11 permissions remain separate.
 
-1. Use **Stop server**, wait for **Offline**, then close the BM Console window. Account and setup commands need the manager stopped.
-2. In File Explorer, open the folder containing the BAT, type `cmd` in the address bar and press Enter. In Command Prompt run the following command once per staff member.
+Only the server owner can grant web access. The local account command remains available for recovery. Stop the panel, open Command Prompt beside the BAT and run `"Start BM Console.bat" account`. Reusing a username resets that account.
 
-```bat
-"Start BM Console.bat" account
-```
+## 4. Which address should staff use?
 
-3. Enter a unique username and one role from the table. Reusing a name replaces that account's password and role. Save the generated password immediately. It is shown once. Send each person their own login privately.
+- **Option 1 · Only this computer.** Open http://127.0.0.1:40120 on the host. Remote staff cannot use this address directly.
+- **Option 2 · Staff logins.** Enter the server address once. No staff IPs are required. For a VPS, use its public IPv4 address or DNS name. For the same Wi-Fi or LAN, use the server’s LAN IPv4 address. A LAN address works only on that network or a connected VPN. This option allows any source through the Windows rule, even if you enter a LAN address. Do not forward the port if you want LAN access only.
+- **Option 3 · Restricted access.** Like option 2, but only the staff IPs you list and the host can connect.
 
-| Role | Web access |
-| --- | --- |
-| `viewer` | View status and players |
-| `moderator` | Viewer plus messages, warnings, kicks and announcements |
-| `operator` | Moderator plus bans, resources, power, schedules, logs and audit |
-| `owner` | Full access including console commands, player licenses, staff groups, server.cfg and updates |
+**Changing an existing setup** — Stop the game and the panel. Open the folder containing the BAT, type `cmd` in File Explorer’s address bar and press Enter. Run `"Start BM Console.bat" setup`. Choose **2**, enter the server address without https:// or a port, check the staff URL, confirm with **Y** and approve the Windows prompt. Start the BAT normally.
 
-4. Choose a connection method below, then double-click **Start BM Console.bat** again. To revoke a web login later, stop the manager and run `"Start BM Console.bat" remove`. Keep at least one owner.
+BM Console configures HTTPS and the Windows Firewall rule for TCP 40120. Anyone able to reach an unrestricted panel can see the sign-in page. A login is required for management. The private game bridge on 40121 stays local. Provider firewalls, routers and DNS are separate. If connecting from the internet, the public hostname or IPv4 address must reach this server on TCP 40120.
 
-## 4. Connect from another computer
+**If a certificate was generated**, send only **BM Console Files\Staff HTTPS.cer** to staff over a private channel. Each person, including the host user, must verify its SHA-256 fingerprint against the value in the server window using a separate trusted channel. In PowerShell run `Get-FileHash -LiteralPath '.\Staff HTTPS.cer' -Algorithm SHA256` from the file's folder. Only if it matches, double-click the .cer, select **Install Certificate → Current User → Place all certificates in the following store → Trusted Root Certification Authorities**, and finish. This changes trust for that Windows user. Follow your organisation's policy. Never bypass a warning or install a mismatched certificate. For managed devices, prefer an existing trusted certificate or option A.
 
-`127.0.0.1` always means the computer opening the browser. **Option 2 sets up HTTPS and a Windows Firewall rule for the staff IPs you approve.** It cannot change your VPS firewall, router or DNS. The private bridge stays on 127.0.0.1. Never open port 40121.
+Once the certificate is trusted, type `/panel` in the server window. Use **Staff → Copy staff URL**. Staff can connect from a browser without joining VI:MP. Server and resource updates run on the host shown under **Settings → Server folders**.
 
-### Option A · Keep the panel private
-
-For staff who already have authorized SSH access to the Windows server, leave the default settings. Start BM Console. On their own computer, each staff member runs the following command with their SSH username and host, keeps the terminal open, then visits [http://127.0.0.1:40120](http://127.0.0.1:40120) and signs in with their **BM Console** account. No inbound firewall rule for 40120 is needed.
-
-```text
-ssh -N -L 127.0.0.1:40120:127.0.0.1:40120 username@your-server
-```
-
-### Option B · Direct staff HTTPS
-
-1. Choose **2** on first launch. Already installed? Stop the game and the manager, open Command Prompt beside the BAT and run `"Start BM Console.bat" setup`. Choose **2**.
-2. Enter the server IPv4 address or DNS name staff can reach, without a port. Enter their public IPv4 addresses separated by commas, including yours if remote. On a VPN use the server and staff VPN addresses. Use individual IPs, never a wildcard.
-3. Check the displayed URL and IPs, type **Y** and approve the Windows administrator prompt. BM Console reuses a matching trusted Windows Personal certificate or generates a one-year certificate for this host. It creates or updates the inbound TCP 40120 rule for the approved addresses and restricts the panel to those addresses and the host. Use the same Windows account on future starts.
-4. **If a certificate was generated**, send only **BM Console Files\Staff HTTPS.cer** to staff over a private channel. Each person, including the host user, must verify its SHA-256 fingerprint against the value in the server window using a separate trusted channel. In PowerShell run `Get-FileHash -LiteralPath '.\Staff HTTPS.cer' -Algorithm SHA256` from the file's folder. Only if it matches, double-click the .cer, select **Install Certificate → Current User → Place all certificates in the following store → Trusted Root Certification Authorities**, and finish. This changes trust for that Windows user. Follow your organisation's policy. Never bypass a warning or install a mismatched certificate. For managed devices, prefer an existing trusted certificate or option A.
-5. Create separate accounts (section 3). On a VPS allow the same staff IPs and port in any provider firewall. If behind a router, forward TCP 40120 to the host only if necessary. Check existing broader rules. A public address may require local DNS or NAT loopback for access from the same network.
-6. Start the BAT. Type `/panel` after verifying trust. Share the exact **Settings → Web access → Copy staff URL**, e.g. https://admin.example.com:40120. Test from an approved computer. Never send the owner login or private folder.
-
-**Changes** — Rerun setup and choose **2** to update the whole IP list or hostname. For a generated certificate, repeat within 30 days of expiry and redistribute the verified replacement. Remove old trust entries. Choose **1** to return to localhost and approve removal of the app's own Windows rule. If Windows declines the change, review **BM Console staff HTTPS (TCP 40120)** in Windows Firewall. Remove any provider or router rules separately.
+Rerun setup if the address changes or within 30 days of certificate expiry. Verify any replacement certificate. Choose **1** to return to localhost and approve removal of the Windows rule. Remove provider or router rules separately.
 
 **Already on 0.1.x?** Back up, stop the game and use **Settings → Update console**. Restart the previous manager once and use the generated BAT going forward. Keep the previous runtime available until each existing account has signed in once. Older automated launchers may still use it to start PowerShell.

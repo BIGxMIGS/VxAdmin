@@ -77,6 +77,37 @@ const int PanelPort=40120;
     s.Split('.').All(part=>Regex.IsMatch(part,@"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"))&&
     Regex.IsMatch(s.Split('.').Last(),"[a-z]");
  }
+static object ManageWebLogin(string who,D a){
+  string name=a.S("name"),role=a.S("role"),op=a.S("op");
+  Must(Regex.IsMatch(name,@"\A[a-zA-Z0-9_-]{2,32}\z"),"Use 2–32 letters, numbers, underscores or hyphens");
+  Must(op=="webRemove"||new[]{"viewer","moderator","operator"}.Contains(role),"Select a staff role");
+  string password=op=="webCreate"?Token().Substring(0,32):"";
+  lock(Gate){
+   Must(!Busy&&!Pending,"Wait for maintenance to finish");
+   var accounts=C.A("accounts");
+   var prior=C.Rows("accounts").FirstOrDefault(u=>String.Equals(u.S("name"),name,StringComparison.OrdinalIgnoreCase));
+   var next=accounts.ToList();
+   if(op=="webCreate"){
+    Must(prior==null,"This username already exists");
+    Must(next.Count<128,"Account limit reached");next.Add(Account(name,password,role));
+   }else{
+    Must(prior!=null&&prior.S("name")==name&&prior.S("role")!="owner"&&name!=who,"Choose an existing staff account");
+    next.Remove(prior);
+    if(op=="webRole"){
+     Must(prior.S("role")!=role,"Choose a different role");
+     var changed=(D)Parse(Json(prior));changed.Set("role",role);next.Add(changed);
+    }
+    var live=Sessions.Where(s=>s.S("name")!=name).ToList();
+    Save(SessionFile,live);Sessions=live;
+   }
+   var config=(D)Parse(Json(C));config["accounts"]=next;
+   Save(Config,config);C=config;
+   Audit(who,op+" "+name+" "+role);
+   if(op=="webCreate")return O("name",name,"password",password,"role",role);
+   return op=="webRemove"?"Login removed":"Role updated. Staff member must sign in again.";
+  }
+ }
+
  static string[] StaffIPs(string value){
   var ips=value.Split(',').Select(x=>x.Trim()).Distinct().ToArray();
   Must(ips.Length<=32&&ips.All(Address),"Enter individual IPv4 addresses separated by commas. No ranges or wildcards.");
@@ -91,7 +122,8 @@ const int PanelPort=40120;
  static string RuleId(){return "BMConsole-"+Hash(Path.GetFullPath(Home).ToLowerInvariant()).Substring(0,20);}
  static string RuleScript(string[] ips){
   bool remove=ips.Length==0;
-  Must(remove||ips.Length<=32&&ips.All(Address),"Invalid firewall scope");
+  bool network=ips.Length==1&&ips[0]=="Any";
+  Must(remove||network||ips.Length<=32&&ips.All(Address),"Invalid firewall scope");
   // All dynamic values are generated hex or canonical IPv4 literals. No user-provided script paths.
   string ps="$ErrorActionPreference='Stop';try {"+
    "Import-Module (Join-Path $PSHOME 'Modules\\NetSecurity\\NetSecurity.psd1') -Force;"+
@@ -178,12 +210,12 @@ const int PanelPort=40120;
   bool existing=File.Exists(Config);
   Console.WriteLine("\n  Who needs to open the web panel?");
   Console.WriteLine("  1  This computer only. No open firewall port needed.");
-  Console.WriteLine("  2  Staff on other computers. Set up HTTPS and allow staff IPs through Windows Firewall.");
-  Console.WriteLine("     Uses TCP 40120. The private game bridge stays on this computer.");
-  Console.WriteLine("     Each staff member needs their own web login. Run setup later to change access.");
+  Console.WriteLine("  2  Staff sign-in. Open HTTPS on TCP 40120. No staff IPs needed.");
+  Console.WriteLine("  3  Advanced: restrict staff sign-in to specific IPv4 addresses.");
+  Console.WriteLine("     Use Staff > Grant access to create logins. The game bridge stays private.");
   if(existing)Console.WriteLine("  Current address: "+C.S("origin"));
   while(true){
-   var answer=Ask(existing?"  Choose 1 or 2 (Enter keeps current settings) >":"  Choose 1 or 2 (Enter for local only) >");
+   var answer=Ask(existing?"  Choose 1, 2 or 3 (Enter keeps current settings) >":"  Choose 1, 2 or 3 (Enter for local only) >");
    if(answer==""&&existing)return false;
    if(answer=="1"||answer==""){
     if(C.B("managedFirewall")){
@@ -194,30 +226,34 @@ const int PanelPort=40120;
     C.Set("origin","http://127.0.0.1:40120").Set("bind","127.0.0.1").Set("managedFirewall",false).Set("localCertificate",false);
     Console.WriteLine("  Local only. No firewall rule needed.");return true;
    }
-   if(answer!="2"){Console.WriteLine("  Please type 1 or 2.");continue;}
-   string host=Ask("  Server IPv4 or DNS name staff will use (Enter to go back) >").ToLowerInvariant();
+   if(answer!="2"&&answer!="3"){Console.WriteLine("  Please type 1, 2 or 3.");continue;}
+   bool network=answer=="2";
+   Console.WriteLine("  VPS: enter the public server IP or domain. Same Wi-Fi: use the server LAN IP.");
+   var local=LocalAddresses();
+   if(local.Length>0)Console.WriteLine("  Addresses on this server: "+String.Join(", ",local));
+   string host=Ask("  Server address (Enter to go back) >").ToLowerInvariant();
    if(host=="")continue;
    if(!HostName(host)){Console.WriteLine("  Use a reachable hostname or IPv4 address without https://, a port or a path.");continue;}
-   Console.WriteLine("  Enter staff public IPv4 addresses (or VPN addresses on a VPN), separated by commas.");
-   string scope=Ask("  Staff IPs, including your own if remote (Enter to go back) >");
-   if(scope=="")continue;
+   string scope=network?"":Ask("  Allowed IPv4 addresses, separated by commas (Enter to go back) >");
+   if(!network&&scope=="")continue;
    try{
-    var ips=StaffIPs(scope);
+    var ips=network?new[]{"Any"}:StaffIPs(scope);
     var candidate=(D)Parse(Json(C));
     string url="https://"+host+":"+PanelPort;
     using(var trusted=Trusted(host)){
      Console.WriteLine("  Staff URL: "+url+"/");
-     Console.WriteLine("  Allow TCP 40120 from "+String.Join(", ",ips)+" only. Local access stays available.");
+     if(network)Console.WriteLine("  Anyone who can reach this server can see the sign-in page. Only accounts you grant can sign in.");
+     else Console.WriteLine("  Allow TCP 40120 from "+String.Join(", ",ips)+" only. Local access stays available.");
      Console.WriteLine(trusted==null?"  No matching trusted certificate. Create one locally. Each staff device must verify and trust it once.":"  Using your Windows certificate for "+host+".");
      Console.WriteLine("  Approve the Windows prompt to apply the firewall rule. Provider and router rules are separate.");
      if(!Ask("  Set up staff access? [y/N] >").Equals("y",StringComparison.OrdinalIgnoreCase))continue;
      using(var cert=trusted??LocalCertificate(host)){
-      var allowed=ips.Concat(LocalAddresses()).Concat(new[]{"127.0.0.1"}).Distinct().Cast<object>().ToList();
+      var allowed=network?new L():ips.Concat(LocalAddresses()).Concat(new[]{"127.0.0.1"}).Distinct().Cast<object>().ToList();
       candidate.Set("origin",url).Set("bind","0.0.0.0").Set("thumbprint",cert.Thumbprint).Set("localCertificate",trusted==null).Set("allowedIPs",allowed).Set("managedFirewall",true);
       if(trusted==null){Write(P(Home,"Staff HTTPS.cer"),cert.RawData);PrintTrust(cert);}
       Firewall(ips);
       C=candidate;
-      Console.WriteLine("  Staff rule verified. Use \"Start BM Console.bat\" account while stopped to create logins.");
+      Console.WriteLine("  Staff access ready. Sign in as owner, then open Staff > Grant access.");
       return true;
      }
     }
@@ -328,6 +364,7 @@ const int PanelPort=40120;
   }finally{lock(Gate){Checking--;if(ok)Attempts.Remove(attempt);}}
   if(!ok)throw new HttpFailure(401,"Invalid credentials");
   lock(Gate){
+   if(!Object.ReferenceEquals(User(name),user))throw new HttpFailure(401,"Account changed. Sign in again.");
    string raw=Token();var next=Sessions.Where(s=>Active(s)&&s.S("id")!=previous).ToList();
    while(next.Count(x=>x.S("name")==name)>=32)next.Remove(next.First(x=>x.S("name")==name));
    next.Add(O("id",Hash(raw),"name",name,"issued",Now(),"stamp",Stamp(user)));

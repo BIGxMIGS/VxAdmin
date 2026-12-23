@@ -23,7 +23,7 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.2.2", Repo="BIGxMIGS/bm_console";
+ const string Version="0.2.3", Repo="BIGxMIGS/bm_console";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();
@@ -185,7 +185,7 @@ public static partial class BM {
      Console.WriteLine(C.B("managedFirewall")?"  Windows staff rule configured for TCP "+Url.Port+". Check provider and router rules separately.":"  Limit TCP "+Url.Port+" to staff IPs in your firewall.");
      if(C.B("localCertificate"))PrintTrust(Tls);
     }
-    Console.WriteLine("  Staff accounts and access instructions: BM Console Files\\README.md");
+    Console.WriteLine("  Create staff logins in the web panel under Staff > Grant access.");
     var login=P(Priv,"first-login.txt");
     if(File.Exists(login))Console.WriteLine("  Your first login is in "+login);
     Console.WriteLine("  Keep this window open. Type /panel to open the browser.");

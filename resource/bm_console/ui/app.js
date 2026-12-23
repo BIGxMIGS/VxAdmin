@@ -466,7 +466,9 @@ function show(){
   html='<div class="grid"><div class="column">'+(can('logs')?consoleBox:card('Connected players','<div id="list"></div>'))+card('Recent activity','<div id="recent"></div>',button('monitor','View history'))+'</div><div id="side" class="stack"></div></div>'
   if(page==='Console')html='<div class="consolePage">'+consoleBox+'</div>'
  }else if(page==='Staff'){
-  html=card('Staff groups','<p class="pad">Groups control the F11 menu. Assign one group per license. A group replaces BM Console ACE grants while assigned. Removing membership restores ACE permissions.</p><div id="groups"></div>',button('groupEdit','+ Group','primary'))+
+  const address=location.protocol==='https:'?item(location.origin+'/','Share this link with your staff.',button('staffUrl','Copy staff URL')):'<p class="pad">Local access only. To invite remote staff, run setup and choose option 2.</p>'
+  html=card('Web logins',address+'<div id="webUsers"></div>',button('webCreate','Grant access','primary'))+
+   card('In-game staff groups','<p class="pad">Groups control the F11 menu. Assign one group per license. A group replaces BM Console ACE grants while assigned. Removing membership restores ACE permissions.</p><div id="groups"></div>',button('groupEdit','+ Group','primary'))+
    card('Members','<div id="members"></div>',button('memberEdit','Assign player','primary'))
  }else if(page==='Monitor'){
   html='<div class="column">'+card('Server history','<div id="charts"></div><p class="pad" id="sampleNote"></p>')+card('Event history','<div id="events"></div>','<div class="row"><input id="search" type="search" placeholder="Search events"><select id="kind"><option value="">All events</option><option value="player">Players</option>'+(can('resources')?'<option value="resource">Resources</option>':'')+'<option value="bridge">Bridge</option></select></div>')+'</div>'
@@ -535,7 +537,8 @@ function playerRow(p,s){
 function update(){
  const s=state,feed=$('#feed'),list=$('#list')
  if($('#groups')&&s.staff){
-  const {groups,members}=s.staff
+  const {groups,members,web=[]}=s.staff
+  setMarkup($('#webUsers'),web.map(u=>item(u.name,u.role,button('webRole','Change role','',u.name)+button('webRemove','Revoke','danger',u.name))).join('')||empty('No staff logins yet. Grant access to create one.'))
   setMarkup($('#groups'),groups.map(g=>item(g.name,g.rights.length+' permissions · '+members.filter(m=>m.group===g.id).length+' members',button('groupEdit','Edit','',g.id)+button('groupDelete','Delete','danger',g.id))).join('')||empty('No groups yet. Existing ACE permissions apply.'))
   setMarkup($('#members'),members.map(m=>item(m.name,groups.find(g=>g.id===m.group)?.name||'Unknown',button('memberRemove','Restore ACE','danger',m.id))).join('')||empty('Assign an online player here or from Players.'))
  }
@@ -583,6 +586,13 @@ function modal(title,html,label,fn){
  gamePickers($('#modal'))
  submit=fn;$('dialog').showModal()
 }
+$('dialog').addEventListener('close',()=>{
+ if(!$('dialog').open&&$('#staffSecret')){
+  $('#modal').replaceChildren()
+  typingUntil=0
+  if(active)poll()
+ }
+})
 $('#modal').onsubmit=async e=>{
  e.preventDefault()
  const b=e.submitter||e.target.querySelector('.primary')
@@ -596,6 +606,15 @@ $('#modal').onsubmit=async e=>{
   if(request.op==='apply')e.target.inert=true
   const result=await api(request)
   if(b.isConnected)$('dialog').close()
+  if(request.op==='webCreate'){
+   if(!active||page!=='Staff'||!b.isConnected)return
+   const box=$('#modal')
+   box.innerHTML='<h2>Login created</h2><p>Send this privately. The password is shown once.</p><label>Staff login<textarea id="staffSecret" readonly rows="5"></textarea></label><footer>'+button('cancel','Done')+button('copyStaff','Copy login','primary')+'</footer>'
+   $('#staffSecret').value=(location.protocol==='https:'?location.origin+'/\n':'Local panel only\n')+'Username: '+result.name+'\nRole: '+result.role+'\nPassword: '+result.password
+   submit=null
+   $('dialog').showModal()
+   return
+  }
   if(request.op==='cfgSave'){
    cfgDraft=null
    if(active&&page==='Server.cfg')showConfig()
@@ -625,6 +644,13 @@ document.addEventListener('click',async e=>{
   const note={teleport:'Move to this player on foot.',bring:'Move this player to you. They must be on foot.',passenger:'Join an available passenger seat in this player’s vehicle.',revivePlayer:'Send a revive request.'}
   return modal(b.textContent+' · #'+p.id+' '+p.name,'<p>'+note[op]+'</p>','Confirm',()=>({op,target:String(p.id),ref:key}))
  }
+ if(op==='webCreate'||op==='webRole'){
+  const creating=op==='webCreate',current=state.staff.web.find(u=>u.name===key)?.role
+  const roles=[['viewer','Viewer · view status and players'],['moderator','Moderator · messages, kicks and announcements'],['operator','Operator · bans, server controls, resources, logs and schedules']]
+  const pick='<label>Web role<select name="role" required>'+roles.map(([v,label])=>'<option value="'+v+'" '+(v===current?'selected':'')+'>'+label+'</option>').join('')+'</select></label>'
+  return modal(creating?'Grant staff access':'Change role for '+key,(creating?field('Username','name','e.g. Alex'):'')+pick+'<p>'+(creating?'A unique password will be shown once.':'Changing the role signs this user out.')+' F11 permissions are managed separately below.</p>',creating?'Create login':'Save role',f=>({op,name:creating?f.name:key,role:f.role}))
+ }
+ if(op==='webRemove')return modal('Revoke access for '+key,'<p>Remove this web login and sign out all its sessions? In-game permissions stay unchanged.</p>','Revoke access',()=>({op,name:key}))
  if(op==='groupEdit'){
   const g=state.staff.groups.find(g=>g.id===key)
   const choices=Object.entries(state.staff.capabilities).map(([k,v])=>'<label><input type="checkbox" name="'+k+'" '+((g?g.rights.includes(k):k==='open')?'checked':'')+'>'+esc(v)+'</label>').join('')
@@ -639,6 +665,11 @@ document.addEventListener('click',async e=>{
   return modal('Assign staff group',choose('Player','ref',players)+choose('Group','group',groups)+'<p>Replaces the player’s BM Console permissions until removed. Other scripts keep their ACE permissions.</p>','Assign',f=>({op:'memberAssign',...f}))
  }
  if(op==='groupDelete'||op==='memberRemove')return modal(b.textContent,op==='groupDelete'?'Delete this empty group?':'Remove this assignment and restore the player’s ACE permissions?','Confirm',()=>({op,group:key,member:key}))
+ if(op==='copyStaff'){
+  const value=$('#staffSecret')
+  try{await navigator.clipboard.writeText(value.value);toast('Staff login copied')}catch{value.select();toast('Press Ctrl+C to copy')}
+  return
+ }
  if(op==='staffUrl'&&!game&&location.protocol==='https:'){
   try{await navigator.clipboard.writeText(location.origin+'/');toast('Staff URL copied')}
   catch{toast('Copy the address shown under Web access')}
