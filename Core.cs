@@ -23,7 +23,7 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.2.1", Repo="BIGxMIGS/bm_console";
+ const string Version="0.2.2", Repo="BIGxMIGS/bm_console";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();

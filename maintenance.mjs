@@ -1,1 +1,1 @@
-export const current='0.2.1'
+export const current='0.2.2'

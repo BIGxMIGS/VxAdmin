@@ -1,4 +1,6 @@
-# BM Console 0.2.1 · First run on Windows
+# BM Console 0.2.2 · First run on Windows
+
+**Already on 0.2.0 or 0.2.1?** Repair the updater once before using Settings. [Download the repair ZIP](https://github.com/BIGxMIGS/bm_console/releases/download/v0.2.2/bm_console-updater-repair.zip). Back up your installation, stop VI:MP and close the panel. Extract **Repair BM Console.bat** and **Updater.fix** beside **Start BM Console.bat**. Double-click **Repair BM Console.bat**. It backs up and replaces only Maintenance.cs. Reopen the manager with `"Start BM Console.bat" panel` in Command Prompt, or use the usual BAT and stop the game from the panel. Open **Settings → Check now → Update console**. After installation, close the manager and double-click the usual BAT. Fresh installs skip this repair.
 
 ## 1. Start the panel and VI:MP
 

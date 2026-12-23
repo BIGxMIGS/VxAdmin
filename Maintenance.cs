@@ -179,7 +179,11 @@ public static partial class BM {
     if(f.StartsWith("resource/")&&!f.EndsWith("/config.lua"))files[Safe(P(Target,f.Substring("resource/bm_console/".Length)))]=b;
    }
   }
-  Must(U.GetString(files[P(Home,"Core.cs")]).Contains("Version=\""+tag.Substring(1)+"\"")&&U.GetString(files[P(Home,"resource/bm_console/fxmanifest.lua")]).Contains("version '"+tag.Substring(1)+"'"),"Version mismatch");
+  // Normalize both sides of the ZIP-to-Windows lookup before creating backups.
+  byte[] core,manifest;
+  Must(files.TryGetValue(Safe(P(Home,"Core.cs")),out core),"Missing panel code in release");
+  Must(files.TryGetValue(Safe(P(Home,"resource","bm_console","fxmanifest.lua")),out manifest),"Missing resource manifest in release");
+  Must(U.GetString(core).Contains("Version=\""+tag.Substring(1)+"\"")&&U.GetString(manifest).Contains("version '"+tag.Substring(1)+"'"),"Version mismatch");
   string dir=Folder(P(Priv,"self-backups",Id()));var backups=new Map();
   foreach(var item in files){
    var dest=item.Key;var backup=P(dir,(dest.StartsWith(Home+"\\",StringComparison.OrdinalIgnoreCase)?"manager\\"+dest.Substring(Home.Length+1):"resource\\"+dest.Substring(Target.Length+1)));
@@ -218,4 +222,3 @@ public static partial class BM {
  }
 
 }
-
