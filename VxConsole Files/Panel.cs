@@ -35,7 +35,7 @@ public static partial class BM {
  static readonly Dictionary<string,D> DiscordCache=new Dictionary<string,D>();
  static readonly D DefaultMessages=O(
   "checking","Checking access for $user…",
-  "unlinked","$user, link Discord in VI:MP launcher settings and reconnect.",
+  "unlinked","$user, VI:MP did not send a verified Discord ID. Quit the game, update your client, check Settings → Discord account in the launcher and launch directly into this server.",
   "whitelist","$user, you need a whitelist role to join. $invite",
   "blocked","Access denied by $Staff. $reason",
   "unavailable","Access checks are temporarily unavailable. Please try again shortly.",

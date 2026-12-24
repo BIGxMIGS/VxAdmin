@@ -594,7 +594,7 @@ function accessPages(){
  const roles=list(c.roles),allowed=list(c.allowed),entries=list(c.entries)
  const row=(name,note)=>'<div class="pad gateNote"><strong>'+esc(tr(name))+'</strong><p>'+esc(tr(note))+'</p></div>'
  if(page==='Discord'){
-  const actions=(c.connected?button('discordRefresh','Refresh roles'):'')+(!game?button('discordConnect',c.connected?'Change token':'Connect bot','primary'):'')
+  const actions=button('discordGuide','Bot setup & server ID')+(c.connected?button('discordRefresh','Refresh roles'):'')+(!game?button('discordConnect',c.connected?'Change token':'Connect bot','primary'):'')
   const status=c.connected?(c.status||'Configured'):'Not connected'
   const roleRows=roles.map(r=>{
    const group=state.staff.groups.find(g=>g.discord===r.id)
@@ -621,6 +621,21 @@ function accessPages(){
  const groups=[['Join messages',['checking','unlinked','whitelist','blocked','unavailable']],['Staff messages',['kick','ban','warn','message']]]
  return '<div class="stack">'+card(tr('Message tags'),row('$user · $Staff · $reason · $duration · $invite','Select a message to edit it and preview the result. Tags ignore capitalization.')+item(tr('Discord invite'),c.invite||'—',button('editMessage','Edit','','invite')))+
   '<div class="gateColumns">'+groups.map(([title,keys])=>card(tr(title),keys.map(k=>item(tr(templates[k]),c.messages[k],button('editMessage','Edit','',k))).join(''))).join('')+'</div></div>'
+}
+function discordGuide(){
+ const step=(title,text,open=false)=>'<details'+(open?' open':'')+'><summary>'+esc(tr(title))+'</summary><p>'+esc(tr(text))+'</p></details>'
+ const portal='https://discord.com/developers/applications'
+ const link=game?'<code>'+portal+'</code>':'<a href="'+portal+'" target="_blank" rel="noopener noreferrer">'+esc(tr('Open Discord Developer Portal'))+' ↗</a>'
+ const guide=step('1 · Create a Discord bot','Sign in to the Developer Portal with an account that can manage your Discord server. Choose New Application, enter a name and create it. Open Bot to find the bot account. VxConsole handles the requests for you.',true)+
+  step('2 · Invite the bot','In Installation, enable Guild Install. Choose Discord Provided Link. Under Default Install Settings → Guild Install, add the bot scope and save. Leave bot permissions empty. Copy the install link, open it in a browser, select Add to Server, pick your server and authorize. Check the member list for the bot. It can appear offline.')+
+  step('3 · Copy the server ID','In Discord, open User Settings → Advanced and enable Developer Mode. Right-click your server icon and choose Copy Server ID. On mobile, tap the server name and scroll to Copy Server ID. Paste the digits into Server ID under Connect bot in the owner web panel. A channel ID, application ID or invite link will fail.')+
+  step('4 · Connect securely','In the Developer Portal, open Bot → Reset Token for a new bot and copy it privately. Resetting invalidates any previous token. In the owner web panel on localhost or trusted HTTPS, paste only the bot token into Bot token and select Verify and save. Keep it out of chat and screenshots. If exposed, reset it and use Change token.')+
+  step('5 · Check roles before enabling the whitelist','Use Refresh roles and check that the expected roles appear. Check the server ID and bot membership if they do not. Use Map role for staff access. In Whitelist, select allowed roles and save. Check that your own linked account has an allowed role before enabling enforcement.')+
+  step('Linked in VI:MP but asked to link again?','VI:MP did not provide a verified Discord ID for this connection. Fully quit the game. Update both the launcher and client on the PC you play on. In Settings → Discord account, link the correct account and confirm Link in the browser. If already linked, unlink and link again. Launch directly into the same public server address as a working player. Private VPN routes can prevent verification.')+
+  step('Discord recognized but access denied?','Check that the linked account joined the correct Discord server and has an allowed role. Check Whitelist for a manual block. A role mapping grants staff rights separately. If the bot cannot verify anyone, check its membership and refresh the roles.')
+ submit=null
+ $('#modal').innerHTML='<h2>'+esc(tr('Discord setup'))+'</h2><div class="discordGuide">'+link+guide+'</div><footer>'+button('cancel','Close','primary')+'</footer>'
+ $('dialog').showModal()
 }
 function accessDialog(op,key){
  const c=state.community,revision=c.revision,roles=Array.isArray(c.roles)?c.roles:[]
@@ -937,6 +952,7 @@ document.addEventListener('click',async e=>{
  if(b.dataset.page){page=b.dataset.page;show();poll();return}
  const {op,key}=b.dataset
  if(!op)return
+ if(op==='discordGuide')return discordGuide()
  if(['discordConnect','discordRemove','discordRefresh','discordMap','saveWhitelist','accessAdd','accessRemove','editMessage','insertTag','defaultText'].includes(op))return accessDialog(op,key)
  if(op==='profile')return openProfile(key)
  if(op==='copyProfile'){

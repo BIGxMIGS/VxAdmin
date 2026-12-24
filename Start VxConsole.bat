@@ -9,7 +9,7 @@ if not exist "Core.cs" if exist "runtime\Core.cs" cd /d "runtime"
 if not exist "Core.cs" goto missing
 echo.
 echo   VxConsole   /   VI:MP
-echo   Windows   /   0.2.9
+echo   Windows   /   0.2.10
 echo.
 set "VX_ACTION=desktop"
 for %%A in (setup network language login account remove deploy panel start) do if /i "%~1"=="%%A" set "VX_ACTION=%%A"

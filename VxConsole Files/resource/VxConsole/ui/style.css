@@ -414,3 +414,8 @@ dialog:has(.profile){width:min(660px,94vw)}
 .caseRows b{color:var(--mint);margin-right:8px}
 .caseRows p{margin:6px 0 0;color:#e1edf3}
 #coordinateBox input{font-family:var(--mono);margin:12px 0;user-select:all}
+.discordGuide{max-height:56vh;overflow:auto;overflow-wrap:anywhere;padding-right:8px;user-select:text}
+.discordGuide a,.discordGuide code,.discordGuide details[open] summary{color:var(--mint)}
+.discordGuide details{border-bottom:1px solid #304153}
+.discordGuide summary{cursor:pointer;padding:13px 0;font-weight:600}
+.discordGuide p{margin:0 0 14px;line-height:1.55}

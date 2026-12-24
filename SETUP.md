@@ -1,4 +1,4 @@
-# VxConsole 0.2.9 · Windows
+# VxConsole 0.2.10 · Windows
 
 [English](#english) · [Español](#español) · [Deutsch](#deutsch) · [Русский](#русский) · [Français](#français)
 
@@ -250,6 +250,8 @@ Click a player’s name in **Players** to view session details, identifiers, sta
 
 ## Discord, whitelist and messages
 
+Open **Discord → Bot setup & server ID** for guided setup. If the launcher shows a linked account but the game asks you to link Discord, fully exit the game, update the launcher and game client, then launch directly into the same public server address as other players. If needed, unlink and relink on the gaming PC. A missing verified ID is checked before Discord roles.
+
 **Link your own Owner account first.** Join VI:MP, then open **Staff → Web logins → Link player** next to your login. Select your online player and save. Press F11 after the bridge syncs. Use Tab for the full panel. You do not need a second account or another ACE line.
 
 1. Use a VI:MP build with verified Discord identifiers (tested against the v0.3.8 source). Players link in **Launcher → Settings → Discord account → Link Discord**. Both the launcher and server must support this. Check [VI:MP’s guide](https://github.com/VI-MP/VI-MP/blob/v0.3.8/docs/DISCORD.md) if identifiers are missing.
@@ -268,7 +270,7 @@ Back up the private folder before upgrading. The gate starts off. The bot token 
 
 ### View the encrypted desktop backup
 
-Run this with the v0.2.9 BAT under the same Windows account that started VxConsole. The server can stay running.
+Run this with the v0.2.10 BAT under the same Windows account that started VxConsole. The server can stay running.
 
 ```powershell
 & '.\Start VxConsole.bat' login
@@ -287,7 +289,7 @@ Anyone using that Windows account can retrieve the login. Keep desktop copies pr
 & '.\Start VxConsole.bat' account
 ```
 
-3. With v0.2.9 and an older BAT, enter **?** at **Account name** to check the backup. If none exists, run the command again.
+3. With v0.2.10 and an older BAT, enter **?** at **Account name** to check the backup. If none exists, run the command again.
 4. To reset, enter the **exact existing owner name** shown, then enter **owner** for the role. A different name creates another account.
 5. Save the new password, close PowerShell and double-click the BAT.
 
