@@ -338,6 +338,7 @@ function toast(s){
  toastTimer=setTimeout(()=>$('#toast').hidden=true,4500)
 }
 function reset(){
+ joinOnline=false;joinEdited=false;$('#joinAddress').value='';$('#joinCard').hidden=true;$('#joinLaunch').removeAttribute('href')
  $('#languages').close()
  cfgDraft=null
  picker.close()
@@ -352,6 +353,7 @@ function reset(){
 const nui=(path,data)=>fetch('https://'+GetParentResourceName()+'/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
 if(game)window.addEventListener('message',e=>{
  const a=e.data
+ if(a.kind==='reconnect')return openReconnect(a)
  if(a.kind==='coordinates')return copyPosition(a.text)
  if(a.kind==='open'){
   followPitch=a.followPitch!==false
@@ -368,11 +370,82 @@ if(game)window.addEventListener('message',e=>{
  if(a.kind==='close')reset()
  if(a.kind==='reply')pending.get(a.id)?.(JSON.parse(a.payload))
  if(a.kind==='notice'){
+  $('#noticeJoin').hidden=!(a.reconnect===true&&a.sound==='restart')
   if(a.sound==='announce'||a.sound==='restart')playAlert(a.volume,a.alertFile)
   clearTimeout(noticeTimer);$('#notice').hidden=false;serverLocale(a.locale);$('#notice b').textContent=tr(a.title);$('#notice div').textContent=a.system||['Staff tools','VxConsole','Noclip'].includes(a.title)?systemMessage(a.text):a.text
   noticeTimer=setTimeout(()=>$('#notice').hidden=true,9000)
  }
 })
+// Game resources stop with the connection. Hand off to the authenticated web
+// panel before shutdown. Only a port hint crosses in the browser fragment.
+function gameAddress(value){
+ const m=/^([a-z0-9.-]{1,253}):([1-9]\d{0,4})$/i.exec(value)
+ if(!m||Number(m[2])>65535||m[1]==='0.0.0.0')return ''
+ const labels=m[1].split('.')
+ if(!labels.every(s=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(s)))return ''
+ if(/^[\d.]+$/.test(m[1])&&(labels.length!==4||labels.some(s=>Number(s)>255||String(Number(s))!==s)))return ''
+ return m[0]
+}
+const joinHint=!game&&/^#reconnect(?:-(\d{1,5}))?$/.exec(location.hash)
+let joinOpen=!!joinHint,joinOnline=false,joinEdited=false
+async function openReconnect(a){
+ const addr=gameAddress(a.endpoint||'')
+ let url
+ try{url=new URL(a.origin)}catch{}
+ const local=addr.startsWith('127.')
+ if(url&&url.origin===a.origin&&(url.protocol==='https:'||local&&url.hostname==='127.0.0.1'&&url.protocol==='http:')){
+  const dest=url.origin+'/#reconnect'+(addr?'-'+addr.split(':')[1]:'')
+  if(typeof window.invokeNative==='function')window.invokeNative('openUrl',dest)
+  else window.open(dest,'_blank')
+  toast('Use Reconnect in your browser once the server is ready.')
+  return
+ }
+ if(!addr)return toast('Use the VI:MP launcher to rejoin. No IPv4 address available.')
+ const link='vimp://connect/'+addr
+ try{
+  await navigator.clipboard.writeText(link)
+  toast('Join link copied. After restart, paste it into Win+R.')
+ }catch{await showJoinLink(link)}
+}
+async function showJoinLink(link){
+ const dialog=$('#coordinateBox'),input=dialog.querySelector('input')
+ await nui('coordinateFocus',{on:true})
+ dialog.querySelector('h2').textContent='Reconnect · copy now, paste into Win+R after restart'
+ input.value=link
+ if(!dialog.open)dialog.showModal()
+ input.focus();input.select()
+}
+function drawJoin(){
+ const card=$('#joinCard'),box=$('#joinAddress'),a=$('#joinLaunch')
+ card.hidden=!joinOpen||game||!state?.reconnect
+ if(card.hidden)return
+ const addr=gameAddress(box.value.trim())
+ a.removeAttribute('href')
+ const ready=joinOnline&&state.reconnect.ready
+ if(ready&&addr)a.href='vimp://connect/'+addr
+ a.setAttribute('aria-disabled',String(!a.hasAttribute('href')))
+ $('#joinStatus').textContent=!joinOnline?'Waiting for panel…':!ready?'Waiting for VI:MP and the game bridge…':!addr?'Enter a game address and port.':'Server online · open the VI:MP launcher to rejoin.'
+}
+function updateJoin(s){
+ const enabled=game?!s.personal&&!!s.game:!!s.reconnect
+ $('#rejoin').hidden=!enabled
+ $('#miniRejoin').hidden=!enabled||!game
+ $('#rejoin').textContent=game?'Reconnect options':'Reconnect'
+ if(!game&&enabled){
+  joinOnline=true
+  const port=joinHint?.[1]||s.listing?.port
+  if(!joinEdited&&port)$('#joinAddress').value=location.hostname+':'+port
+ }
+ drawJoin()
+}
+function requestJoin(){
+ if(game)return api({op:'reconnect'}).catch(e=>toast(e.message))
+ joinOpen=true;nextPoll=0;drawJoin();poll()
+}
+$('#joinAddress').oninput=()=>{joinEdited=true;drawJoin()}
+$('#joinDismiss').onclick=()=>{joinOpen=false;drawJoin()}
+$('#rejoin').onclick=$('#miniRejoin').onclick=$('#noticeJoin').onclick=requestJoin
+
 const staffWrites=new Set(['discordMap','webCreate','webRole','webRemove','groupSave','groupDelete','memberAssign','memberRemove'])
 async function saveStaff(request){
  const saveId=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')
@@ -425,6 +498,7 @@ async function poll(){
   if(active&&epoch===id&&page===requested&&(!state||!$('dialog[open]')&&performance.now()>=typingUntil))render(s,!state)
  }catch(e){
   if(game&&/access denied|permission denied/i.test(e.message))return $('#exit').click()
+  if(joinOpen&&!game){joinOnline=false;drawJoin()}
   if(active){$('#phase').textContent=tr("Reconnecting…");$('#phase').className='';if(!state)toast(e.message)}
  }finally{polling=false}
 }
@@ -432,7 +506,7 @@ let typingUntil=0,searchTimer,nextPoll=0
 document.addEventListener('input',()=>{typingUntil=performance.now()+500})
 setInterval(()=>{
  if(!active||document.hidden||$('dialog[open]')||performance.now()<typingUntil||Date.now()<nextPoll)return
- nextPoll=Date.now()+(state?.countdown?1000:['Reports','Staff chat'].includes(page)?2200:page==='Overview'?2500:page==='Resources'?10000:5000)
+ nextPoll=Date.now()+(joinOpen&&!state?.reconnect?.ready||state?.countdown?1000:joinOpen||['Reports','Staff chat'].includes(page)?2200:page==='Overview'?2500:page==='Resources'?10000:5000)
  poll()
 },500)
 let ticket=0,deskFilter='Active',lastChat=0,seenAlert=0,lastAlert=null
@@ -467,6 +541,7 @@ function render(s,first){
  }
  for(const k of ['players','resources','bans','rights','times','logs','links','audit','broadcasts','events','samples'])if(!Array.isArray(s[k]))s[k]=[]
  state=s
+ updateJoin(s)
  $('#login').hidden=true;$('#app').hidden=false
  if(!game&&s.sessionExpires){
   $('#expiry').hidden=false
@@ -939,6 +1014,7 @@ async function copyPosition(text){
   toast(tr('Coordinates copied')+' · '+text)
  }catch{
   const dialog=$('#coordinateBox'),input=dialog.querySelector('input')
+  dialog.querySelector('h2').textContent=tr('Coordinates')
   await nui('coordinateFocus',{on:true})
   input.value=text
   dialog.showModal();input.focus();input.select()

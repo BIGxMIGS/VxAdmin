@@ -100,8 +100,9 @@ public static partial class BM {
    Must(!Stopping&&Running()&&(!Busy||update||Closing),"Server unavailable or busy");
    Stopping=true;Due=0;
    try{
-    if((again||update)&&Live()&&Snap.A("players").Count>0){
-     Job("announce",O("text","Server restarting now. Please reconnect shortly.","sound","restart"),"system");Thread.Sleep(2800);
+    if(!Closing&&Live()&&Snap.A("players").Count>0){
+     Job("announce",O("text",again?"Server restarting in 8 seconds.":"Server shutting down in 8 seconds.","sound","restart"),"system");
+     Thread.Sleep(8000);
     }
     if(Manager!=""){string id=Identity;MonitorManager();Must(Identity==id,"Server changed");InvokeManager("stop "+id);MonitorManager();Must(Identity=="offline","Server still running");}
     else{

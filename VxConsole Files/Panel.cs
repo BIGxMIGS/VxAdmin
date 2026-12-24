@@ -637,7 +637,11 @@ public static partial class BM {
     state["chatTime"]=chat.Count==0?0:((D)chat.Last()).N("time");
     if(page=="Staff chat")state["chat"]=chat;
    }
-   if(!game)state["instance"]=Instance;return state;
+   if(!game){
+    state["instance"]=Instance;
+    if(can("open"))state["reconnect"]=O("ready",live&&!Stopping&&Due==0&&!Busy&&!Pending,"stopping",Stopping);
+   }
+   return state;
   }
  }
 static void RecordPlayer(string id,string who,string op,string text){

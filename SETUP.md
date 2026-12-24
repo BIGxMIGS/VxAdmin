@@ -1,4 +1,4 @@
-# VxConsole 0.2.11 · Windows
+# VxConsole 0.2.12 · Windows
 
 [English](#english) · [Español](#español) · [Deutsch](#deutsch) · [Русский](#русский) · [Français](#français)
 
@@ -248,6 +248,16 @@ Use **/vxhelp** in chat for the commands available to your role. Press Enter to 
 
 Click a player’s name in **Players** to view session details, identifiers, staff role, whitelist overrides and recent staff activity according to your permissions. Notes and moderation requests follow the player’s license. The panel keeps the latest 2,000 entries across players and shows up to 15 per profile. Requested actions indicate a request was queued. Direct messages are excluded from profile history.
 
+## Staff reconnect
+
+1. During a VxConsole shutdown warning, press **F8**, type `vxreconnect` and press Enter while still connected. You can also use **F11 → Reconnect options** or type `/vxreconnect` in chat.
+2. Sign in to the staff web panel if prompted. Keep the tab open. If you have already disconnected, open the staff web panel directly and choose **Reconnect** at the top.
+3. Check the game address and port. If the panel and game use different addresses, enter the one players normally use. When VI:MP and the bridge are online, click **Reconnect** and allow the browser to open the VI:MP launcher. Close the disconnected game if prompted.
+
+**Without a web login**, use `vxreconnect copy` in F8 before disconnecting. On remote PCs this is also the fallback when the panel only runs on localhost. After restart, press **Win+R**, paste the VI:MP link and press Enter. If the launcher does not open, use Direct Connect with the game address. The launcher link supports IPv4 and hostnames.
+
+These shortcuts require F11 staff access or an authorized staff web account. Normal join checks still apply. F8 resource commands stop working after a full disconnect. Unexpected outages may give no advance warning.
+
 ## Reports and staff chat
 
 - **Players** can type `/vxreport` to create a private report, check replies or respond. Use `/report` too when JDM Admin is absent. The two panels keep separate queues. Each player can have three active reports.
@@ -278,7 +288,7 @@ Back up the private folder before upgrading. The gate starts off. The bot token 
 
 ### View the encrypted desktop backup
 
-Run this with the v0.2.11 BAT under the same Windows account that started VxConsole. The server can stay running.
+Run this with the v0.2.12 BAT under the same Windows account that started VxConsole. The server can stay running.
 
 ```powershell
 & '.\Start VxConsole.bat' login
@@ -297,7 +307,7 @@ Anyone using that Windows account can retrieve the login. Keep desktop copies pr
 & '.\Start VxConsole.bat' account
 ```
 
-3. With v0.2.11 and an older BAT, enter **?** at **Account name** to check the backup. If none exists, run the command again.
+3. With v0.2.12 and an older BAT, enter **?** at **Account name** to check the backup. If none exists, run the command again.
 4. To reset, enter the **exact existing owner name** shown, then enter **owner** for the role. A different name creates another account.
 5. Save the new password, close PowerShell and double-click the BAT.
 

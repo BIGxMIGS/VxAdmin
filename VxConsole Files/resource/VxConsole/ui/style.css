@@ -446,3 +446,11 @@ nav button[data-badge]::after{content:attr(data-badge);margin-left:auto;font-wei
 @media(max-width:1000px){.deskGrid{grid-template-columns:1fr}#deskList{max-height:24vh}}
 
 #bell{display:inline-flex;align-items:center;gap:7px;min-height:36px}#bell span{background:var(--mint);color:#061a1a;font-weight:700;padding:1px 5px;border-radius:3px}.alertRows{max-height:52vh;overflow:auto}.alertRows strong{white-space:normal;overflow-wrap:anywhere}
+
+#noticeJoin{display:block;margin:12px auto 0;color:var(--mint)}
+#joinCard{margin-bottom:14px;border-left:3px solid var(--mint)}
+#joinCard .row{margin:12px 0}
+#joinAddress{max-width:390px;flex:1;min-width:180px;font-family:var(--mono)}
+#joinLaunch{padding:10px 16px;background:var(--mint);color:#061a1a;font-weight:700;text-decoration:none;border-radius:3px}
+#joinLaunch[aria-disabled=true]{opacity:.45;cursor:not-allowed}
+#joinStatus{color:var(--mint)}

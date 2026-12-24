@@ -144,6 +144,10 @@ CreateThread(function()
         end
     end
 end)
+local function reconnectStaff(id,copyOnly)
+    if not cfg or not allowed(id,'open') then return end
+    TriggerClientEvent('VxConsole:reconnect',tonumber(id),copyOnly and '' or cfg.origin or '')
+end
 local function handleRequest(id,request,n)
     if not tonumber(id) or tonumber(id)<=0 or type(n)~='number' or type(request)~='table' or type(request.op)~='string' then return end
     local function send(result) TriggerClientEvent('VxConsole:reply',tonumber(id),n,json.encode(result)) end
@@ -162,6 +166,10 @@ local function handleRequest(id,request,n)
         end)
     end
     if not allowed(id,'open') then return send({error='ACE access denied'}) end
+    if request.op=='reconnect' then
+        reconnectStaff(id)
+        return send({data=true})
+    end
     local ok,encoded=pcall(json.encode,request)
     if not ok or #encoded>20000 then return send({error='Request too large'}) end
     local op=request.op
@@ -233,7 +241,7 @@ local commands={
     tp={'teleport','<id | x,y,z>'},bring={'bring','<id>'},tpcar={'passenger','<id>'},
     coords={'open',''},noclip={'noclip',''},heal={'heal',''},fix={'repair',''},flip={'flip',''},
     revive={'reviveSelf','[id]'},warn={'moderate','<id> <reason>'},dm={'moderate','<id> <message>'},
-    announce={'announce','<message>'},vxhelp={'open',''}
+    announce={'announce','<message>'},vxhelp={'open',''},vxreconnect={'open','[copy]'}
 }
 local function runStaffCommand(src,cmd,args)
     local id=tostring(src)
@@ -247,6 +255,10 @@ local function runStaffCommand(src,cmd,args)
         return allowed(id,commands[name][1]) or (name=='revive' and allowed(id,'revivePlayer'))
     end
     if not permitted(cmd) then return tell('Staff access denied') end
+    if cmd=='vxreconnect' then
+        if #args>1 or (#args==1 and args[1]~='copy') then return usage() end
+        return reconnectStaff(id,args[1]=='copy')
+    end
     if cmd=='vxhelp' then
         local names={}
         for name in pairs(commands) do
@@ -326,7 +338,14 @@ local function execute(j)
         return ExecuteCommand(j.text)
     elseif j.op=='announce' then
         local restart=j.sound=='restart'
-        return TriggerClientEvent('VxConsole:notice',-1,restart and 'Server restart' or 'Server announcement',j.text,restart and 'restart' or 'announce',cfg.locale,j.system or restart)
+        if restart then
+            for _,player in ipairs(GetPlayers()) do
+                local id=tostring(player)
+                TriggerClientEvent('VxConsole:notice',tonumber(id),'Server restart',j.text,'restart',cfg.locale,true,allowed(id,'open'))
+            end
+            return
+        end
+        return TriggerClientEvent('VxConsole:notice',-1,'Server announcement',j.text,'announce',cfg.locale,j.system==true)
     elseif j.op=='unban' then
         for i,b in ipairs(bans) do if b.ref==j.ref then table.remove(bans,i) persist() return end end
         error('Ban no longer active')
