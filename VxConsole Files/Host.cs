@@ -53,9 +53,34 @@ public static partial class BM {
   }
  }
  static readonly object Power=new object();
+ // Only a power-authorized web request can resume an installed panel update.
+ static bool Resuming;
+ [ThreadStatic] static bool ExitAfterReply;
+ static void StartFromPanel(string who){
+  lock(Power){
+   if(!Pending){Failures=0;Start();return;}
+   lock(Gate){
+    Must(!Resuming&&!Closing&&!Busy&&!Stopping&&!Running()&&Retry==0,"Server or updater busy");
+    Must(Manager=="","Restart the external manager to activate this update.");
+    string dir=Path.GetDirectoryName(Home);
+    string bat=LegacyLayout&&!File.Exists(P(dir,"Start VxConsole.bat"))?"Start BM Console.bat":"Start VxConsole.bat";
+    Must(File.Exists(Safe(P(dir,bat))),"Launcher missing beside the console files.");
+    // Fixed local filenames only. Never interpolate a request or installation path into cmd.
+    // ShellExecute keeps the old listener handles out of the new console.
+    var args="/d /s /c \"set VX_RESUME_PID="+Process.GetCurrentProcess().Id+"&&call \".\\"+bat+"\" start\"";
+    var info=new ProcessStartInfo(P(Environment.SystemDirectory,"cmd.exe"),args){
+     WorkingDirectory=dir,UseShellExecute=true
+    };
+    Audit(who,"Start server after panel update");
+    using(var next=Process.Start(info))Must(next!=null,"Could not launch VxConsole");
+    Resuming=true;
+    ExitAfterReply=true;
+   }
+  }
+ }
  static void Start(bool update=false){
   lock(Power){
-   Must(!Closing&&!Stopping&&!Pending&&(!Busy||update)&&!Running(),"Server or updater busy. After a panel update restart the manager.");
+   Must(!Closing&&!Stopping&&!Pending&&(!Busy||update)&&!Running(),"Server or updater busy");
    Retry=0;
    if(Manager!=""){MonitorManager();Must(Identity=="offline","Already running");InvokeManager("start");MonitorManager();Must(Running(),"Server did not start");return;}
    foreach(var active in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Exe))){

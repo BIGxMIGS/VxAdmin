@@ -23,12 +23,13 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.2.6", Repo="BIGxMIGS/VxConsole";
+ const string Version="0.2.7", Repo="BIGxMIGS/VxConsole";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();
  static D C,State,Staff,Snap=new D();
- static bool Desktop,Busy,Stopping,Closing,Pending;
+ static bool Desktop,Busy,Stopping;
+ static volatile bool Closing,Pending;
  static long Ping,Started,Due,Retry,NextCheck;
  static int Peak;
  static L Logs=new L(),Jobs=new L(),Events=new L(),Samples=new L();
@@ -363,7 +364,14 @@ static readonly string[] Locales={"en","es","de","ru","fr"};
    Home=Safe(folder);Directory.SetCurrentDirectory(Home);Priv=P(Home,"private");
    var prior=P(Path.GetDirectoryName(Home),"private");
    if(Path.GetFileName(Home)=="runtime"&&File.Exists(P(prior,"config.json"))&&File.Exists(P(Home,"service.mjs")))Priv=prior;
-   Desktop=mode=="desktop";
+   int pid=0;
+   bool resume=mode=="start"&&int.TryParse(Environment.GetEnvironmentVariable("VX_RESUME_PID"),out pid);
+   if(resume){
+    Environment.SetEnvironmentVariable("VX_RESUME_PID",null);
+    try{using(var previous=Process.GetProcessById(pid))Must(previous.WaitForExit(30000),"Previous panel still running");}
+    catch(ArgumentException){} // The previous process already exited.
+   }
+   Desktop=mode=="desktop"||resume;
    if(mode=="login"){
     ChooseLanguage(mode);
     Config=Safe(P(Priv,"config.json"));Must(File.Exists(Config),"No installed VxConsole configuration found.");
@@ -373,7 +381,7 @@ static readonly string[] Locales={"en","es","de","ru","fr"};
    using(var lease=new FileStream(Safe(P(Priv,"panel.lock")),FileMode.OpenOrCreate,FileAccess.Write,FileShare.None)){
     ChooseLanguage(mode);if(mode=="language"){Console.WriteLine(T("Language saved"));return 0;}
     Boot(mode);if(mode=="network"||mode=="account"||mode=="remove"||mode=="deploy"||mode=="setup")return 0;
-    Listen();
+    Listen(resume);
     Console.ForegroundColor=ConsoleColor.Magenta;Console.WriteLine("\n  VxConsole     "+Origin+"/\n");Console.ResetColor();
     if(Tls==null)Console.WriteLine(T("  Local only. Do not send this address to remote staff."));
     else{
@@ -385,7 +393,7 @@ static readonly string[] Locales={"en","es","de","ru","fr"};
     var login=P(Priv,"first-login.txt");
     if(File.Exists(login))Console.WriteLine(T("  Your first login is in ")+login);
     Console.WriteLine(T("  Keep this window open. Type /panel to open the browser."));
-    if(Desktop){if(!C.B("localCertificate"))Open();else Console.WriteLine(T("  Trust the verified public certificate first, then type /panel."));if(File.Exists(login))try{Process.Start(P(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"/select,\""+login+"\"");}catch{}}
+    if(mode=="desktop"){Open();if(File.Exists(login))try{Process.Start(P(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"/select,\""+login+"\"");}catch{}}
     Console.CancelKeyPress+=(s,e)=>{e.Cancel=true;Closing=true;};
     Background(Input);
     if(Manager==""){if(Desktop||mode=="start"||C.B("autoStart"))Start();}else MonitorManager();

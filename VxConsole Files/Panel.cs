@@ -146,7 +146,11 @@ public static partial class BM {
    need("updates");Must(!game);return UpdateAction(who,a);
   }
   string detail="",response="Requested • "+op;
-  if(op=="start"){need("power");Failures=0;Start();}
+  if(op=="start"){
+   need("power");
+   if(game){Failures=0;Start();}
+   else{StartFromPanel(who);if(ExitAfterReply)return "Reconnecting…";}
+  }
   else if(op=="stop"||op=="restart"){need(op=="stop"?"power":"restart");Stop(op=="restart");}
   else if(op=="countdown"){
    need("restart");lock(Gate){

@@ -47,7 +47,7 @@ public static partial class BM {
  }
  static D Badge(string version,string issue,string note,string latest,bool pending){
   string kind=issue!=""?"missing":pending?"pending":CheckingVersions?"checking":latest!=""?"update":note.StartsWith("Up to date")?"current":"unknown";
-  string label=issue!=""?issue:pending?"Restart panel":CheckingVersions?"Checking…":latest!=""?"Update available":kind=="current"?"Up to date":version==""?"Version unknown":"Check unavailable";
+  string label=issue!=""?issue:pending?(Manager==""?"Start server":"Restart panel"):CheckingVersions?"Checking…":latest!=""?"Update available":kind=="current"?"Up to date":version==""?"Version unknown":"Check unavailable";
   return O("kind",kind,"label",label,"version",version,"latest",latest);
  }
  static D Maintenance(){
@@ -211,7 +211,7 @@ public static partial class BM {
    if(op=="serverChannel"){
     Must(a.S("channel")=="stable"||a.S("channel")=="beta","Invalid channel");lock(Gate){State["serverChannel"]=a.S("channel");Save(StateFile,State);}CheckVersions();result="Channel saved";
    }else if(op=="paths"){Paths(a);result="Paths saved";}
-   else if(op=="selfUpdate"){Self(a);result="Installed "+a.S("tag")+". Restart the panel.";}
+   else if(op=="selfUpdate"){Self(a);result="Installed "+a.S("tag")+" · "+T(Manager==""?"Start server":"Restart panel");}
    else if(op=="serverUpdate"){UpdateServer(a);result="Installed VI:MP "+a.S("tag");}
    else if(op=="check"){PollLinks();result="Checked releases";}
    else result=ResourceAction(a);

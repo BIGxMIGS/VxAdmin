@@ -82,7 +82,7 @@ RegisterNUICallback('bindings',function(data,cb)
 end)
 
 RegisterNetEvent('VxConsole:notice', function(title, text, sound, locale, system)
-    SendNUIMessage({kind='notice', locale=locale, system=system, title=title, text=text, sound=sound, volume=tonumber(VxConsole.AlertVolume) or 0.45})
+    SendNUIMessage({kind='notice', locale=locale, system=system, title=title, text=text, sound=sound, alertFile=VxConsole.AlertFile, volume=tonumber(VxConsole.AlertVolume) or 0.45})
 end)
 RegisterNetEvent('VxConsole:reply', function(id, payload)
     local result = json.decode(payload)

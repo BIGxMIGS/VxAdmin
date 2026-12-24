@@ -5,7 +5,7 @@
 [English](SETUP.md#english) · [Español](SETUP.md#español) · [Deutsch](SETUP.md#deutsch) · [Русский](SETUP.md#русский) · [Français](SETUP.md#français)
 
 1. Stop VI:MP and back up the server. Extract **VxConsole.zip** beside `vimp-server.exe`. Keep **Start VxConsole.bat** and **VxConsole Files** together.
-2. Double-click **Start VxConsole.bat**. Choose **1** for English. Press **Enter** at the web panel prompt for local access or choose **2** for staff HTTPS. The BAT starts the panel and game. Keep it open.
+2. Double-click **Start VxConsole.bat**. Choose **1** for English. Press **Enter** at the web panel prompt for local access or choose **2** for staff HTTPS. The BAT starts the game and opens the panel in your browser. Keep it open.
    Existing game addresses are preserved. If asked, choose 1 for local play, 2 for public listing or 3 to reuse the detected address. Keep the game port or enter your own. The web access question is separate.
 3. Open `VxConsole Files\private\first-login.txt`. Save the login before signing in. The file disappears after the first owner login. Type `/panel` in the server window. Check **Resources → VxConsole**.
 

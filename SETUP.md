@@ -1,11 +1,11 @@
-# VxConsole 0.2.6 · Windows
+# VxConsole 0.2.7 · Windows
 
 [English](#english) · [Español](#español) · [Deutsch](#deutsch) · [Русский](#русский) · [Français](#français)
 
 ## English
 
 1. Stop VI:MP and back up the server. Extract **VxConsole.zip** beside `vimp-server.exe`. Keep **Start VxConsole.bat** and **VxConsole Files** together.
-2. Double-click **Start VxConsole.bat**. Choose **1** for English. Press **Enter** at the web panel prompt for local access or choose **2** for staff HTTPS. The BAT starts the panel and game. Keep it open.
+2. Double-click **Start VxConsole.bat**. Choose **1** for English. Press **Enter** at the web panel prompt for local access or choose **2** for staff HTTPS. The BAT starts the game and opens the panel in your browser. Keep it open.
    Existing game addresses are preserved. If asked, choose 1 for local play, 2 for public listing or 3 to reuse the detected address. Keep the game port or enter your own. The web access question is separate.
 3. Open `VxConsole Files\private\first-login.txt`. Save the login before signing in. The file disappears after the first owner login. Type `/panel` in the server window. Check **Resources → VxConsole**.
 4. **Staff → Grant access** creates web logins. For F11, create a group, enable **Open staff menu** and assign the connected player. **Tab** opens the full panel. Use **Language** to change only your device.
@@ -33,7 +33,7 @@ Stop the game and close the panel before changing the network. Public mode needs
 Get-FileHash '.\Staff HTTPS.cer' -Algorithm SHA256
 ```
 
-**Updates** — Back up, stop the game and use **Settings → Check now → Update console**. Close the panel, copy only the new BAT from the ZIP beside the old launcher and restart. Keep your existing folders. Owners should sign in again to create an encrypted backup. Anyone using your Windows account can view it. Never share credentials or private files.
+**Updates** — Back up, stop the game and use **Settings → Check now → Update console**. Coming from v0.2.6 or earlier, reopen the BAT once after installation. From v0.2.7 onward, use **Overview → Start server** after an update. Keep your existing folders. Owners should sign in again to create an encrypted backup. Anyone using your Windows account can view it. Never share credentials or private files.
 
 ## Español
 
@@ -235,7 +235,7 @@ For **2** or **3**, follow [Remote access](#remote-access) before signing in. HT
 
 ### View the encrypted desktop backup
 
-Run this with the v0.2.6 BAT under the same Windows account that started VxConsole. The server can stay running.
+Run this with the v0.2.7 BAT under the same Windows account that started VxConsole. The server can stay running.
 
 ```powershell
 & '.\Start VxConsole.bat' login
@@ -254,7 +254,7 @@ Anyone using that Windows account can retrieve the login. Keep desktop copies pr
 & '.\Start VxConsole.bat' account
 ```
 
-3. With v0.2.6 and an older BAT, enter **?** at **Account name** to check the backup. If none exists, run the command again.
+3. With v0.2.7 and an older BAT, enter **?** at **Account name** to check the backup. If none exists, run the command again.
 4. To reset, enter the **exact existing owner name** shown, then enter **owner** for the role. A different name creates another account.
 5. Save the new password, close PowerShell and double-click the BAT.
 
@@ -301,7 +301,7 @@ add_principal identifier.license:YOUR_LICENSE_HERE group.admin
 <summary>Updating older installations</summary>
 
 
-Back up first. Use **Settings → Check now → Update console** when the release is available. Close the manager after installation and start the BAT again.
+Back up first. Use **Settings → Check now → Update console** when the release is available. If upgrading from v0.2.6 or earlier, close the manager after installation and start the BAT again. For later updates on a BAT-managed server, click **Overview → Start server**. The panel reconnects automatically.
 
 - **0.2.0 or 0.2.1** — First stop VI:MP and close VxConsole. Extract [the repair ZIP](https://github.com/BIGxMIGS/VxConsole/releases/download/v0.2.2/bm_console-updater-repair.zip) beside the BAT. Run **Repair BM Console.bat** with **Updater.fix** beside it. Open the panel and update as above.
 - **0.1.x** — Keep the legacy runtime and backups. See the [archived 0.2.4 migration files](https://github.com/BIGxMIGS/VxConsole/tree/v0.2.4) before upgrading. The legacy Node.js installer is no longer shipped.

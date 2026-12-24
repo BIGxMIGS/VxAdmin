@@ -425,22 +425,34 @@ static object ManageWebLogin(string who,D a){
  static X509Certificate2 Tls;
  static Uri Url;
  static Dictionary<string,byte[]> Assets=new Dictionary<string,byte[]>();
- static void Listen(){
+ static void Listen(bool resume){
   Url=new Uri(Origin);Must(Url.GetLeftPart(UriPartial.Authority)==Origin&&Url.UserInfo=="","Invalid panel origin");
   if(Url.Scheme=="https")Tls=Certificate(Url.Host);
   else Must(Url.Scheme=="http"&&C.S("bind")=="127.0.0.1"&&Url.Host=="127.0.0.1","Remote access requires HTTPS");
   foreach(string f in new[]{"index.html","style.css","app.js"})Assets.Add("/"+f,File.ReadAllBytes(P(Template,"ui",f)));
   Assets["/index.html"]=U.GetBytes(U.GetString(Assets["/index.html"]).Replace("<html lang=\"en\">","<html lang=\""+Locale+"\">"));
   foreach(var x in C.A("allowedIPs"))IPAddress.Parse((string)x);
-  try{Serve(new TcpListener(IPAddress.Loopback,(int)C.N("bridgePort")),true);Serve(new TcpListener(IPAddress.Parse(C.S("bind")),Url.Port),false);}
+  try{Serve(new TcpListener(IPAddress.Loopback,(int)C.N("bridgePort")),true,resume);Serve(new TcpListener(IPAddress.Parse(C.S("bind")),Url.Port),false,resume);}
   catch(SocketException){throw new Notice("Panel or bridge port in use. Check for an open VxConsole before starting again.");}
  }
- static void Serve(TcpListener server,bool bridge){
-  server.ExclusiveAddressUse=true;server.Start(64);var slots=new Semaphore(bridge?10:32,bridge?10:32);
+ static void Serve(TcpListener server,bool bridge,bool resume){
+  // Windows can retain an exclusive bind while old connections drain.
+  for(int attempt=0;;attempt++){
+   try{server.ExclusiveAddressUse=true;server.Start(64);break;}
+   catch(SocketException e){
+    if(!resume||attempt>=150||e.SocketErrorCode!=SocketError.AddressAlreadyInUse)throw;
+    if(attempt==0)Console.WriteLine(T("Reconnecting…"));
+    Thread.Sleep(1000);
+   }
+  }
+  var slots=new Semaphore(bridge?10:32,bridge?10:32);
   Background(()=>{while(!Closing){
    TcpClient client=server.AcceptTcpClient();
    if(!slots.WaitOne(0)){client.Close();continue;}
-   ThreadPool.QueueUserWorkItem(o=>{try{using(client){Handle(client,bridge);}}catch{}finally{slots.Release();}});
+   ThreadPool.QueueUserWorkItem(o=>{try{using(client){Handle(client,bridge);}}catch{}finally{
+    if(ExitAfterReply){ExitAfterReply=false;Closing=true;}
+    slots.Release();
+   }});
   }});
  }
  static string Header(Map h,string k){string v;return h.TryGetValue(k,out v)?v:"";}
@@ -487,6 +499,8 @@ static object ManageWebLogin(string who,D a){
     }
     string headers="HTTP/1.1 "+code+(code==200?" OK":" Error")+"\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'\r\n"+extra+"Content-Type: "+type+"\r\nContent-Length: "+output.Length+"\r\n\r\n";
     var data=Encoding.ASCII.GetBytes(headers);stream.Write(data,0,data.Length);stream.Write(output,0,output.Length);stream.Flush();
+    // Give clients with a complete Content-Length response the first chance to close.
+    client.Client.Poll(250000,SelectMode.SelectRead);
    }
   }
  }
