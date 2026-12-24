@@ -523,3 +523,51 @@ main:has(.staffConversation){display:flex;flex-direction:column;height:100dvh;mi
 .deskMsg.removed{border:1px dashed #40546a;background:transparent;padding:6px 10px}
 .deskMsg.removed p{font-size:12px;font-style:italic;margin:0;color:#a3b4c8}
 #modal blockquote{overflow-wrap:anywhere;max-height:24vh;overflow:auto;margin:14px 0;padding:12px;background:#0b141e;border-left:2px solid #52687e}
+
+/* Easy Setup */
+.cfgActions,#ezSteps,.ezChoices,.ezChange{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+dialog:has(#ez){width:min(900px,96vw);padding:22px;max-height:94vh}
+#ez .ezMeta{color:var(--dim);font-size:13px;margin:-6px 0 15px}
+#ezSteps{padding-bottom:14px;border-bottom:1px solid var(--line)}
+#ez button{font-size:13px;padding:7px 11px}
+#ez button[aria-current=step],#ez button[aria-pressed=true]{color:var(--mint);border-color:#318c7e;background:#103734}
+#ezBody{max-height:50vh;overflow:auto;scrollbar-gutter:stable;padding-right:8px}
+#ezBody fieldset{min-width:0;margin:0;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:center;gap:16px;padding:15px 0;border:0;border-bottom:1px solid var(--line)}
+#ezBody fieldset:disabled{opacity:.64}
+#ezBody small,#ezBody code{display:block;color:var(--dim);font-size:12px;overflow-wrap:anywhere;margin-top:4px}
+#ezBody code{color:#9cc5d4}
+#ezBody p{font-size:13px;color:#bbccdc;margin:14px 0}
+#ezBody pre{background:#0b121b;color:#c5dee8;font:13px/1.65 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;padding:15px}
+#ezBody .ezChoices{justify-content:flex-end}
+#ezBody input{width:96px;margin:0;padding:7px;font-size:13px}
+#ezBody .ezUndo{background:transparent;border:0;color:var(--mint)}
+.ezChange{justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere}
+.ezChange b{color:var(--mint)}
+#modal:has(#ez) footer{display:flex;gap:8px;margin-top:10px;padding-top:10px}
+#modal:has(#ez) footer button:first-child{margin-right:auto}
+@media(max-width:720px){#ezBody fieldset{grid-template-columns:1fr;gap:8px}#ezBody .ezChoices{justify-content:flex-start}#ezBody{max-height:43vh}#ez button{padding:6px 8px}}
+#ezBody fieldset small{font:normal 13px/1.45 "Segoe UI",Arial,sans-serif;letter-spacing:normal;text-transform:none}
+
+
+#mini #staffShortcuts{grid-template-columns:1fr;gap:5px}
+#mini #staffShortcuts button{display:flex;justify-content:space-between;align-items:center;font-size:13px;padding:9px 12px}
+#mini #staffShortcuts button[aria-pressed=true],#mini .garageBack{background:#103b38;border-color:#22766a;color:var(--mint)}
+#mini #staffShortcuts small{margin:10px 0 4px;color:var(--mint);letter-spacing:1px}
+#mini .quick.garage>:not(#staffShortcuts){display:none}
+#mini .quick.garage .garageBack{position:sticky;top:0;z-index:1}
+#mini #staffShortcuts:empty{display:none}
+#mini .quick.garage #staffShortcuts{max-height:53vh;overflow:auto;padding-right:5px}
+#stats .worldCard{display:flex;flex-direction:column;justify-content:center;min-height:82px;padding-right:8px}
+#stats .worldCard small{font-size:10px;letter-spacing:.65px;color:var(--dim)}
+#stats .worldCard b{font-size:15px;line-height:1.35;overflow-wrap:anywhere;color:var(--mint)}
+#stats .worldCard button{position:absolute;right:9px;top:8px;border:1px solid #2d685f;background:#12312f;color:var(--mint);font-size:11px;padding:3px 7px}
+@media(min-width:1050px){#stats:has(.worldCard){grid-template-columns:repeat(var(--cards),minmax(0,1fr)) minmax(182px,1.25fr)}}
+#worldFields{display:grid;grid-template-columns:88px 88px minmax(0,1fr);gap:12px;margin:18px 0;align-items:end}
+#worldFields label{margin:0;display:block;color:var(--dim)}
+#worldFields .clockField{display:flex;gap:3px;margin-top:6px}
+#worldFields .clockField div{display:grid;gap:3px}
+#worldFields .clockField button{padding:0 8px;line-height:19px;font-size:10px}
+#worldFields input{margin:0;text-align:center;font-size:19px;font-variant-numeric:tabular-nums;min-width:0;padding:0}
+#worldFields select,#worldFields .pickButton{margin:6px 0 0;height:45px;width:100%;padding:0 8px}
+@media(max-width:540px){#worldFields{grid-template-columns:1fr 1fr}#worldFields>label{grid-column:1/-1}}
+

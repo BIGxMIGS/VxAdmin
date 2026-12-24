@@ -39,7 +39,7 @@ public static partial class BM {
   if(a.S("op")=="cfgRead"){
    var visible=original.Select(s=>Sensitive(s)?null:s).ToArray();
    var masked=original.Select((s,i)=>visible[i]!=null?"":Regex.Match(s,@"(?i)^\s*(?:#\s*)?(?:set[rs]?\s+(?:sv_password|vimp_session_token)|ensure\s+(?:VxAdmin|bm_console))\b").Value.Trim()).ToArray();
-   return O("revision",revision,"lines",visible,"masked",masked);
+   return O("revision",revision,"lines",visible,"masked",masked,"build",InstalledVersion());
   }
   Must(a.S("revision")==revision,"server.cfg changed. Reload and review again.");
   var entries=a.A("changes");Must(entries.Count>=1&&entries.Count<=500,"Choose 1 to 500 changes");

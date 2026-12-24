@@ -123,7 +123,89 @@ local function allowed(id,p)
     if role then return role[p]==true end
     return IsPlayerAceAllowed(tonumber(id),res..'.'..p)
 end
-local selfTools={heal=true,repair=true,flip=true}
+local powers,spawnAfter={},{}
+local switches={god=true,stamina=true,ammo=true}
+local models={}
+for key in ('ambulance ambulance2 aphid bmx cruiser crusher eboost erode lombike mobilityscooter nimbe scorcher tribike wheelchair cretacean fortune hemming inflatableflamingo inflatabletowring kayak marquis bombora dinghy lurepredator skivvy tao blade500 clarion nepa rhode speeder700gt squalo azure seashark sedna airgator seacab flatdeck pontoon calder dibnah seaenchantress shasa torlan yakuruna airbus bus2 coach rentalbus shuttle devanity impaler6 manana parkland sentinelclassic2 stanier55 sungrazer woodland akane blista2 vigero3 zion2 arcturus cypher dominator7 drafter fr36 futo penumbra penumbraff vectre hermes hustler slamvan raiden schutzen emerus thrax zorrusso jubilee paragon windsor2 buccaneer chino deviant dominator dominator9 dominatorclassic gauntlet4 gauntlet5 phoenix ruiner stallion transgressor tulip tulip2 vamos bandito bfinjection4 bison4 dominatorbuggy marshall mesa outlaw swamp wastelander bison bison1800 bison3800 bison900 bobcatxl caracara4x4 contender crawler declasse500 ganado kamacho montagnepu picador rancher rebel reclaimer reclaimerclassic riata riataclassic sandkingxt walton yosemite yosemite1500 animus asterope2 bogan buffalo buffalo6 chavosxs emperor feroci greta grouse impaler5 intruder lowline meritlx pmp700 primo schafter3 schafters stanier stanierg2 sugoi sultan tailgater2 vstr willard banshee carbonizzare comet7 cometretro coquette coquette4 elegy growler italirsx jugular neon cheetah2 coquette2 infernus2 lasso mambagt wymankitcar furia tempesta vitello aleutian allander astron baller2 baller8 cavalcade3 dorado dubsta granger granger3600lx gresleyxt hellion landstalker2 montagne montagnexl reblagts toros xls coastguard bulldozer crane digger dump telehandler baletrailer furrowtc2350 graintrailer sprayer spreader tractor2 firetruk2 216cstreamer buzzard dodo duster duster2 dzy dzy200 dzy80 jet jet2 mallard mammatus maverick nimbus seasparrow shamal supervolito swift volatus airtug forklift ripley apc cargobob lazer patriot3 rhino ridgway valkyrie alvinov1 avarus carbonrs cliffhanger double enduro esskey fcr lectro manchez nightblade2 pulsebike ragno sanchez sfb1000 sovereign107 zombieb brigade crake polmav riot blast blazer4 verus stockade freighttrailer quadtrailer traileradvert trailerbaggage1 trailerbaggage2 trailerboats1 trailerboats2 trailerboats3 trailerboats4 trailerboats5 trailerbox trailercar trailerfood trailerfuel trailergenerator trailergooseneck trailerjetfuel trailerlivestock trailermotorbike trailers trailersmall trailersmoker trailertip traileruld1 traileruld2 trailerwyman airmule freight freightcar freightgrain metromule metrotrain2 tankercar train traincar2 benson biff guardiantx2 hauler mb210 mule packer phantom3 rubble tiptruck towtruck caddy caddy2 golfcarthotrod iota muckspreader boxville burrito journey minivan moocher rumpo shifter speedo spritz taco trotter vivanite voyager youga2 yougaxl'):gmatch('%S+') do models[key]=true end
+local skies={}
+for key in ('am_highpressure am_highpressure_cool am_clear am_clear_cool am_sunny am_scattered_clouds am_clouds am_mixed am_mixed_heavy am_overcast_light am_overcast_bright am_overcast am_haze am_haze_cool am_veryhaze am_misty am_patchymist am_fog am_veryfoggy am_seafog am_drizzle am_shower am_heavyshowera am_heavyshowerb am_rain am_heavyrain am_convection am_thunder am_thunder_lightning am_thunder_storm am_tropical_storm am_hurricane sandstorm highpressure sunny misty fog clouds overcastdark drizzle rain thunder thunderstorm hurricane shower'):gmatch('%S+') do skies[key]=true end
+local function grantEffects(id)
+    local flags=powers[id]
+    if not flags then return end
+    if not GetPlayerName(id) then powers[id]=nil return end
+    for mode in pairs(flags) do
+        if not allowed(id,'open') or not allowed(id,mode) then flags[mode]=nil end
+    end
+    TriggerClientEvent('VxAdmin:effects',tonumber(id),flags.god==true,flags.stamina==true,flags.ammo==true)
+    if not next(flags) then powers[id]=nil end
+end
+AddEventHandler('playerDropped',function()
+    local id=tostring(source)
+    powers[id],spawnAfter[id]=nil,nil
+end)
+CreateThread(function()
+    while true do
+        Wait(2000)
+        for id in pairs(powers) do grantEffects(id) end
+    end
+end)
+
+-- Prefer the resource's authoritative exports. Otherwise VI:MP distributes its native world to joining and connected clients.
+local anchor,baseline,priorClock=0,720,nil
+local function worldInfo()
+    if GetResourceState('vimp-trainer')=='started' and type(GlobalState.vimpTrainerWorld)=='table' then
+        return {blocked='The trainer controls time and weather.'}
+    end
+    if GetResourceState('vimp-timeweather')=='started' then
+        local w=exports['vimp-timeweather']:GetWorld()
+        return {hour=w.hour,minute=w.minute,weather=w.weather,provider='vimp-timeweather',cycle=w.cycle==true,frozen=w.frozen==true}
+    end
+    local enabled=GetConvar('vimp_world','on'):lower()
+    if enabled=='off' or enabled=='0' or enabled=='false' or enabled=='no' then return {blocked='Enable vimp_world in server.cfg to sync players.'} end
+    local now=GetVimpServerTime()
+    local clock=GetConvar('vimp_time','12:00')
+    local rate=GetConvarInt('vimp_time_scale',2000)
+    if priorClock~=clock then
+        local h,m=clock:match('^(%d+):(%d+)$')
+        baseline=(tonumber(h) or tonumber(clock) or 12)*60+(tonumber(m) or 0)
+        anchor=priorClock and now or 0
+        priorClock=clock
+    end
+    local minutes=baseline+(rate>0 and math.floor((now-anchor)/rate) or 0)
+    if clock=='real' then minutes=math.floor(os.time()/60)+GetConvarInt('vimp_time_utc_offset',0)*60 end
+    local weather=GetConvar('vimp_weather','am_sunny')
+    return {hour=math.floor(minutes/60)%24,minute=minutes%60,weather=weather:match('^%s*([%w_]+)') or 'none',
+        provider='VI:MP',cycle=weather:find(',',1,true)~=nil,frozen=rate==0 and clock~='real',noClock=clock=='off'}
+end
+local function readWorld()
+    local ok,w=pcall(worldInfo)
+    return ok and w or {blocked='Unable to read the world controller.'}
+end
+local function changeWorld(j)
+    local w=readWorld()
+    assert(not w.blocked and w.provider==j.provider,'World controller changed')
+    assert(type(j.hour)=='number' and j.hour%1==0 and j.hour>=0 and j.hour<24)
+    assert(type(j.minute)=='number' and j.minute%1==0 and j.minute>=0 and j.minute<60)
+    assert(j.weather=='' or skies[j.weather] or (j.weather=='auto' and w.provider=='vimp-timeweather'))
+    if w.provider=='vimp-timeweather' then
+        local tw=exports['vimp-timeweather']
+        if j.setTime then
+            tw:SetTime(j.hour,j.minute)
+            local applied=tw:GetWorld()
+            assert(applied.hour==j.hour and applied.minute==j.minute,'Check Config.RealTime in vimp-timeweather')
+        end
+        if j.weather~='' then assert(tw:SetWeather(j.weather),'Weather rejected') end
+    else
+        if j.setTime then
+            local stamp=('%02d:%02d'):format(j.hour,j.minute)
+            SetConvar('vimp_time',stamp)
+            priorClock,anchor,baseline=stamp,GetVimpServerTime(),j.hour*60+j.minute
+        end
+        if j.weather~='' then SetConvar('vimp_weather',j.weather) end
+    end
+end
+
+local selfTools={wash=true,spawnCar=true,heal=true,repair=true,flip=true}
 local playerTools={teleport=true,bring=true,passenger=true}
 local function movement(id,op,target)
     local moved=op=='bring' and target or id
@@ -174,6 +256,25 @@ local function handleRequest(id,request,n)
     local ok,encoded=pcall(json.encode,request)
     if not ok or #encoded>20000 then return send({error='Request too large'}) end
     local op=request.op
+if switches[op] then
+        if not allowed(id,op) then return send({error='Staff access denied'}) end
+        powers[id]=powers[id] or {}
+        local enabled=not powers[id][op]
+        powers[id][op]=enabled or nil
+        grantEffects(id)
+        print(('Staff #%s %s %s'):format(id,op,enabled and 'on' or 'off'))
+        return send({data={enabled=enabled}})
+    end
+    if op=='spawnCar' then
+        if not allowed(id,op) or type(request.model)~='string' or not models[request.model] then return send({error='Vehicle unavailable or access denied'}) end
+        if flight[id] then return send({error='Turn off noclip first.'}) end
+        if (spawnAfter[id] or 0)>GetGameTimer() then return send({error='Wait before spawning another vehicle.'}) end
+        spawnAfter[id]=GetGameTimer()+3500
+        TriggerClientEvent('VxAdmin:spawnCar',tonumber(id),request.model)
+        print(('Staff #%s requested a %s'):format(id,request.model))
+        return send({data='Vehicle requested'})
+    end
+
     if selfTools[op] or playerTools[op] then
         if not allowed(id,op) then return send({error='Staff access denied'}) end
         local target=tostring(request.target)
@@ -211,7 +312,7 @@ local function handleRequest(id,request,n)
         return send({data='Revive sent to #'..target})
     end
     local session,rights=ref(id),{}
-    for _,p in ipairs({'manualAccess','offlineBan','joinHistory','audit','reports','staffChat','moderate','ban','announce','resources','resourceView','restart','scheduleView','schedule','licenses','logs','console','teleport'}) do
+    for _,p in ipairs({'world','manualAccess','offlineBan','joinHistory','audit','reports','staffChat','moderate','ban','announce','resources','resourceView','restart','scheduleView','schedule','licenses','logs','console','teleport'}) do
         if allowed(id,p) then rights[#rights+1]=p end
     end
     if allowed(id,'console') and not allowed(id,'logs') then
@@ -226,6 +327,8 @@ local function handleRequest(id,request,n)
             result.data.selfId=id
             result.data.flying=flight[id]==true
             result.data.tools={}
+            result.data.effects=powers[id] or {}
+            for p in pairs(switches) do result.data.tools[p]=allowed(id,p) end
             for _,p in ipairs({'noclip','reviveSelf','revivePlayer'}) do result.data.tools[p]=allowed(id,p) end
             for p in pairs(selfTools) do result.data.tools[p]=allowed(id,p) end
             for p in pairs(playerTools) do result.data.tools[p]=allowed(id,p) end
@@ -317,6 +420,7 @@ if not GetResourceState or not ({started=true,starting=true,stopped=true})[GetRe
     RegisterCommand('report',openInbox,false)
 end
 local function execute(j)
+    if j.op=='world' then return changeWorld(j) end
     if j.op=='reportPing' then
         for id in pairs(refs) do
             if allowed(id,'open') and allowed(id,'reports') then
@@ -382,7 +486,7 @@ local function sync()
     attempts={}
     local results=pending
     pending={}
-    post('/sync',{staffSync=true,attempts=recent,players=players,discord=discord,licenses=licenses,resources=resources,bans=public,max=GetConvarInt('sv_maxclients',64),results=results},function(jobs,code)
+    post('/sync',{world=readWorld(),staffSync=true,attempts=recent,players=players,discord=discord,licenses=licenses,resources=resources,bans=public,max=GetConvarInt('sv_maxclients',64),results=results},function(jobs,code)
         done=true
         if code~=200 or not jobs then
             for i=#recent,1,-1 do if #attempts<100 then table.insert(attempts,1,recent[i]) end end

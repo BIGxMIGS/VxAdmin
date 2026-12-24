@@ -210,13 +210,15 @@ public static partial class BM {
   lock(Gate){if(Busy||Stopping||Pending)return;Busy=true;}
   try{CheckVersions();PollLinks();}finally{lock(Gate){Busy=false;}}
  }
+ static readonly object OptionsLock=new object();
  static object UpdateAction(string who,D a){
   string op=a.S("op");
+  if(op=="cfgOptions"){lock(OptionsLock)return Options(a.B("refresh"));}
   lock(Gate){Must(!Busy&&!Stopping&&!Pending,"Wait for maintenance or restart the updated panel");Busy=true;}
   try{
    object result="Done";
    if(op=="cfgRead"||op=="cfgSave"){var r=Editor(a);if(op=="cfgSave")Audit(who,"Saved server.cfg · backup "+r.S("backup"));return r;}
-   if(op=="cfgOptions")return Options(a.B("refresh"));
+
    if(Manager!="")MonitorManager();
    if(op=="versions"){CheckVersions();return "Version check complete";}
    if(op=="serverChannel"){

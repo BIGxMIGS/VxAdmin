@@ -224,6 +224,97 @@ function targetChanged(){
  $('#targetName').textContent=p?p.name:$('#target').value?tr("No other player with that ID"):''
  $('#byid button').disabled=!p
 }
+const garage={"Ambulance":["ambulance","ambulance2"],"Bicycles-scooters-mobility":["aphid","bmx","cruiser","crusher","eboost","erode","lombike","mobilityscooter","nimbe","scorcher","tribike","wheelchair"],"Boats fishing":["cretacean","fortune","hemming"],"Boats misc":["inflatableflamingo","inflatabletowring","kayak"],"Boats sail":["marquis"],"Boats small":["bombora","dinghy","lurepredator","skivvy","tao"],"Boats speed":["blade500","clarion","nepa","rhode","speeder700gt","squalo"],"Boats sports":["azure","seashark","sedna"],"Boats swamp":["airgator"],"Boats tour":["seacab"],"Boats util-transport":["flatdeck","pontoon"],"Boats yachts":["calder","dibnah","seaenchantress","shasa","torlan","yakuruna"],"Bus":["airbus","bus2","coach","rentalbus","shuttle"],"Cars classic":["devanity","impaler6","manana","parkland","sentinelclassic2","stanier55","sungrazer","woodland"],"Cars compact":["akane","blista2"],"Cars convertible":["vigero3","zion2"],"Cars coupe":["arcturus","cypher","dominator7","drafter","fr36","futo","penumbra","penumbraff","vectre"],"Cars custom":["hermes","hustler","slamvan"],"Cars electric":["raiden","schutzen"],"Cars hyper":["emerus","thrax","zorrusso"],"Cars luxury":["jubilee","paragon","windsor2"],"Cars muscle":["buccaneer","chino","deviant","dominator","dominator9","dominatorclassic","gauntlet4","gauntlet5","phoenix","ruiner","stallion","transgressor","tulip","tulip2","vamos"],"Cars off-road":["bandito","bfinjection4","bison4","dominatorbuggy","marshall","mesa","outlaw","swamp","wastelander"],"Cars pickup":["bison","bison1800","bison3800","bison900","bobcatxl","caracara4x4","contender","crawler","declasse500","ganado","kamacho","montagnepu","picador","rancher","rebel","reclaimer","reclaimerclassic","riata","riataclassic","sandkingxt","walton","yosemite","yosemite1500"],"Cars sedan":["animus","asterope2","bogan","buffalo","buffalo6","chavosxs","emperor","feroci","greta","grouse","impaler5","intruder","lowline","meritlx","pmp700","primo","schafter3","schafters","stanier","stanierg2","sugoi","sultan","tailgater2","vstr","willard"],"Cars sport":["banshee","carbonizzare","comet7","cometretro","coquette","coquette4","elegy","growler","italirsx","jugular","neon"],"Cars sport-classic":["cheetah2","coquette2","infernus2","lasso","mambagt","wymankitcar"],"Cars super":["furia","tempesta","vitello"],"Cars suv":["aleutian","allander","astron","baller2","baller8","cavalcade3","dorado","dubsta","granger","granger3600lx","gresleyxt","hellion","landstalker2","montagne","montagnexl","reblagts","toros","xls"],"Coastguard":["coastguard"],"Construction":["bulldozer","crane","digger","dump","telehandler"],"Farm":["baletrailer","furrowtc2350","graintrailer","sprayer","spreader","tractor2"],"Fire":["firetruk2"],"Flyers":["216cstreamer","buzzard","dodo","duster","duster2","dzy","dzy200","dzy80","jet","jet2","mallard","mammatus","maverick","nimbus","seasparrow","shamal","supervolito","swift","volatus"],"Industrial":["airtug","forklift","ripley"],"Military":["apc","cargobob","lazer","patriot3","rhino","ridgway","valkyrie"],"Motorbikes":["alvinov1","avarus","carbonrs","cliffhanger","double","enduro","esskey","fcr","lectro","manchez","nightblade2","pulsebike","ragno","sanchez","sfb1000","sovereign107","zombieb"],"Police":["brigade","crake","polmav","riot"],"Quads":["blast","blazer4","verus"],"Security":["stockade"],"Trailers":["freighttrailer","quadtrailer","traileradvert","trailerbaggage1","trailerbaggage2","trailerboats1","trailerboats2","trailerboats3","trailerboats4","trailerboats5","trailerbox","trailercar","trailerfood","trailerfuel","trailergenerator","trailergooseneck","trailerjetfuel","trailerlivestock","trailermotorbike","trailers","trailersmall","trailersmoker","trailertip","traileruld1","traileruld2","trailerwyman"],"Trains":["airmule","freight","freightcar","freightgrain","metromule","metrotrain2","tankercar","train","traincar2"],"Trucks":["benson","biff","guardiantx2","hauler","mb210","mule","packer","phantom3","rubble","tiptruck","towtruck"],"Utility":["caddy","caddy2","golfcarthotrod","iota","muckspreader"],"Vans":["boxville","burrito","journey","minivan","moocher","rumpo","shifter","speedo","spritz","taco","trotter","vivanite","voyager","youga2","yougaxl"]}
+let carPage=null
+function openCars(page){
+ carPage=page
+ quick()
+ $('#mini').scrollTop=0
+ focusMini()
+}
+function renderGarage(tools){
+ const actions=[['repair','Repair vehicle'],['wash','Wash vehicle'],['flip','Flip upright']].filter(([k])=>tools[k])
+ const exists=tools.spawnCar||actions.length
+ if(!exists||!tools.spawnCar&&carPage!==null)carPage=null
+ const isSub=carPage!==null
+ $('#mini .quick').classList.toggle('garage',isSub)
+ const menu=$('#staffShortcuts')
+ const focused=menu.contains(document.activeElement)?document.activeElement.dataset.key:null
+ let content=''
+ if(!isSub){
+  for(const [op,label] of [['god','God mode'],['stamina','Unlimited stamina'],['ammo','Unlimited ammo']]){
+   if(!tools[op])continue
+   const on=!!state.effects?.[op]
+   content+='<button type="button" data-op="effect" data-key="'+op+'" aria-pressed="'+on+'">'+esc(tr(label))+'<kbd>'+esc(tr(on?'ON':'OFF'))+'</kbd></button>'
+  }
+  if(exists)content+=button('cars',tools.spawnCar?'Spawn cars & vehicle tools':'Vehicle tools','','all')
+ }else{
+  const categories=Object.keys(garage)
+  const all=carPage==='all'
+  content=button('cars',all?'‹  Main menu':'‹  Vehicle categories','garageBack',all?'home':'all')
+  if(all){
+   content+=actions.map(([op,label])=>button('utility',label,'',op)).join('')
+   if(tools.spawnCar){
+    content+='<small>SPAWN CARS · '+categories.length+' CATEGORIES</small>'
+    content+=categories.map(name=>'<button type="button" data-op="cars" data-key="'+esc(name)+'">'+esc(name)+'<kbd>'+garage[name].length+' ›</kbd></button>').join('')
+   }
+  }else{
+   content+='<small>'+esc(carPage)+'</small>'
+   content+=garage[carPage].map(model=>button('spawnCar',model.charAt(0).toUpperCase()+model.slice(1),'',model)).join('')
+  }
+ }
+ setMarkup(menu,content)
+ if(focused&&!menu.contains(document.activeElement))Array.from(menu.querySelectorAll('button')).find(b=>b.dataset.key===focused)?.focus()
+}
+async function effect(b,op){
+ if(b.disabled)return
+ b.disabled=true
+ try{
+  const result=await api({op})
+  if(state&&compact){
+   state.effects={...state.effects,[op]:result.enabled}
+   quick()
+   $('#staffShortcuts [data-key="'+op+'"]')?.focus()
+  }
+ }catch(err){toast(err.message)}
+ finally{b.disabled=false}
+}
+const weatherNames={"am_highpressure":"High Pressure","am_highpressure_cool":"High Pressure, Cool","am_clear":"Clear","am_clear_cool":"Clear, Cool","am_sunny":"Sunny","am_scattered_clouds":"Scattered Clouds","am_clouds":"Cloudy","am_mixed":"Mixed Clouds","am_mixed_heavy":"Heavy Clouds","am_overcast_light":"Light Overcast","am_overcast_bright":"Bright Overcast","am_overcast":"Overcast","am_haze":"Haze","am_haze_cool":"Haze, Cool","am_veryhaze":"Heavy Haze","am_misty":"Misty","am_patchymist":"Patchy Mist","am_fog":"Fog","am_veryfoggy":"Thick Fog","am_seafog":"Sea Fog","am_drizzle":"Drizzle","am_shower":"Showers","am_heavyshowera":"Heavy Showers","am_heavyshowerb":"Heavy Showers 2","am_rain":"Rain","am_heavyrain":"Heavy Rain","am_convection":"Storm Clouds Building","am_thunder":"Thunder","am_thunder_lightning":"Thunder and Lightning","am_thunder_storm":"Thunderstorm","am_tropical_storm":"Tropical Storm","am_hurricane":"Hurricane","sandstorm":"Sandstorm","highpressure":"High Pressure","sunny":"Sunny","misty":"Misty","fog":"Fog","clouds":"Cloudy","overcastdark":"Dark Overcast","drizzle":"Drizzle","rain":"Rain","thunder":"Thunder","thunderstorm":"Thunderstorm","hurricane":"Hurricane","shower":"Showers"}
+const padWorld=n=>String(n).padStart(2,'0')
+function worldLabel(w){
+ if(!w||w.blocked)return w?.blocked?'Unavailable':'—'
+ const clock=w.noClock?'Local':padWorld(w.hour)+':'+padWorld(w.minute)
+ return clock+' · '+(w.cycle?'Cycle':weatherNames[w.weather]||'Local')
+}
+function worldEdit(){
+ const w=state.world
+ if(!can('world')||!state.live||!w?.provider||w.blocked)return
+ const stepper=(id,label,max,val)=>'<div><label for="world'+id+'">'+esc(tr(label))+'</label><div class="clockField"><input required type="text" inputmode="numeric" maxlength="2" pattern="[0-9]{1,2}" autocomplete="off" id="world'+id+'" name="'+id+'" value="'+padWorld(val)+'"><div>'+[1,-1].map(step=>'<button type="button" data-delta="'+step+'" data-part="'+id+'" aria-label="'+(step===1?'Increase ':'Decrease ')+label+'">'+(step===1?'▲':'▼')+'</button>').join('')+'</div></div></div>'
+ const list={...weatherNames}
+ if(w.provider==='vimp-timeweather')list.auto='Automatic cycle'
+ const options=Object.entries(list).map(([id,label])=>'<option value="'+esc(id)+'">'+esc(label)+'</option>').join('')
+ modal('Time & weather','<p>'+esc(w.provider)+' · '+esc(tr("All players"))+(w.frozen?' · Clock frozen':'')+'</p><div id="worldFields">'+stepper('hour','Hours',23,w.hour)+stepper('minute','Minutes',59,w.minute)+'<label>'+esc(tr('Weather'))+'<select name="weather" aria-label="Weather"><option value="">Keep '+esc(w.cycle?'current cycle':weatherNames[w.weather]||'current weather')+'</option>'+options+'</select></label></div><small>24-hour time. Choosing a weather preset overrides the current cycle.'+(w.provider==='VI:MP'?' Changes last until restart.':'')+'</small>',tr('Apply'),f=>{
+  const h=Number(f.hour),m=Number(f.minute)
+  if(!/^\d{1,2}$/.test(f.hour)||h>23||!/^\d{1,2}$/.test(f.minute)||m>59)throw Error('Enter a time from 00:00 to 23:59.')
+  const setTime=h!==w.hour||m!==w.minute||!!w.noClock
+  if(!setTime&&!f.weather)throw Error('Change the time or choose a weather preset.')
+  return {op:'world',hour:padWorld(h),minute:padWorld(m),setTime,weather:f.weather,provider:w.provider}
+ })
+ function change(input,delta){
+  const count=input.name==='hour'?24:60
+  input.value=padWorld(((Number(input.value)||0)+delta+count)%count)
+ }
+ $('#worldFields').onclick=e=>{
+  const b=e.target.closest('[data-delta]')
+  if(b)change($('#world'+b.dataset.part),+b.dataset.delta)
+ }
+ $('#worldFields').onkeydown=e=>{
+  if(e.target.tagName==='INPUT'&&['ArrowUp','ArrowDown'].includes(e.key)){
+   e.preventDefault();e.stopPropagation();change(e.target,e.key==='ArrowUp'?1:-1)
+  }
+ }
+}
+
 function quick(){
  $('#app').hidden=compact
  $('#mini').hidden=!compact
@@ -241,10 +332,7 @@ function quick(){
  $('#quickAnnounce').hidden=!can('announce')
  $('#quickPlayers').hidden=!can('players')
  $('#quickReports').hidden=!can('reports')
- $('#quickChat').hidden=!can('staffChat')
- $('#quickConsole').hidden=!can('logs')
- const shortcuts={heal:tr("Heal self"),repair:tr("Repair vehicle"),flip:tr("Flip vehicle")}
- setMarkup($('#staffShortcuts'),Object.entries(shortcuts).filter(([k])=>tools[k]).map(([k,label])=>button('utility',label,'',k)).join(''))
+ renderGarage(tools)
  $('#expand kbd').textContent=switchKey||'→'
  targetChanged()
 }
@@ -260,12 +348,10 @@ $('#quickAnnounce').onclick=()=>$('#announce').click()
 function expandTo(dest){compact=false;page=dest;quick();show();poll()}
 $('#quickPlayers').onclick=()=>expandTo('Players')
 $('#quickReports').onclick=()=>expandTo('Reports')
-$('#quickChat').onclick=()=>expandTo('Staff chat')
-$('#quickConsole').onclick=()=>expandTo('Overview')
 async function tool(request){
  try{
   const msg=await api(request)
-  if(['noclip','repair','heal','flip','back'].includes(request.op))$('#exit').click()
+  if(['noclip','repair','wash','spawnCar','heal','flip','back'].includes(request.op))$('#exit').click()
   else toast(msg)
  }catch(err){toast(err.message)}
 }
@@ -302,6 +388,7 @@ document.addEventListener('keydown',e=>{
   e.preventDefault()
   if(e.repeat)return
   if(dialog)dialog.close()
+  else if(compact&&carPage!==null)openCars(carPage==='all'?null:'all')
   else if(!compact&&!state?.personal)$('#collapse').click()
   else $('#exit').click()
   return
@@ -342,6 +429,7 @@ function toast(s){
  toastTimer=setTimeout(()=>$('#toast').hidden=true,4500)
 }
 function reset(){
+ carPage=null
  $('#languages').close()
  cfgDraft=null
  picker.close()
@@ -524,8 +612,20 @@ function render(s,first){
  badge('Staff chat',s.chatTime>lastChat?'●':'')
  const statBox=$('#stats')
  statBox.hidden=!!s.personal
- if(statBox.childElementCount!==stats.length||changed)statBox.innerHTML=stats.map(([k,v,i])=>'<article>'+icon(i)+'<small>'+esc(tr(k).toUpperCase())+'</small><b>'+esc(v)+'</b></article>').join('')
- else stats.forEach(([,v],i)=>{const el=statBox.children[i].querySelector('b');if(el.textContent!==String(v))el.textContent=v})
+const worldVisible=!s.personal&&page==='Overview'
+ const editWorld=worldVisible&&can('world')&&s.live&&s.world?.provider&&!s.world.blocked
+ if(worldVisible)stats.push(['Time & weather',worldLabel(s.world),'world'])
+ const layout=stats.map(x=>x[2]).join('/')+Boolean(editWorld)
+ if(statBox.dataset.layout!==layout||changed){
+  statBox.dataset.layout=layout
+  statBox.style.setProperty('--cards',stats.length-1)
+  statBox.innerHTML=stats.map(([k,v,i])=>i==='world'?
+   '<article class="worldCard"><small>'+esc(tr(k).toUpperCase())+'</small>'+(editWorld?button('worldEdit','Edit'):'')+'<b></b></article>':
+   '<article>'+icon(i)+'<small>'+esc(tr(k).toUpperCase())+'</small><b></b></article>').join('')
+ }
+ stats.forEach(([,v],i)=>{const el=statBox.children[i].querySelector('b');if(el.textContent!==String(v))el.textContent=v})
+ if(worldVisible)statBox.lastElementChild.title=s.world?.blocked||s.world?.provider||'Waiting for bridge'
+
  if(s.logs.length){lines=lines.concat(s.logs).slice(-800);cursor=lines.at(-1).id}
  if(game){quick();if(compact){if(changed)$('#content').replaceChildren();return}}
  if(changed)show()
@@ -1273,7 +1373,7 @@ $('#modal').onsubmit=async e=>{
   if(['resource','refresh'].includes(request.op))nextPoll=Date.now()+1500
   toast(result);poll()
  }catch(err){if(b.isConnected)$('#problem').textContent=systemMessage(err.message);else toast(err.message)}
- finally{e.target.inert=false;b.disabled=false;b.textContent=caption}
+ finally{e.target.inert=false;if(!$('#ez')||!b.isConnected){b.disabled=false;b.textContent=caption}}
 }
 async function run(a){
  try{const r=await api(a);toast(r);poll();return true}catch(e){toast(e.message);return false}
@@ -1328,6 +1428,10 @@ document.addEventListener('click',async e=>{
   catch{const range=document.createRange();range.selectNodeContents(b.previousElementSibling);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);toast(tr("Press Ctrl+C to copy"))}
   return
  }
+ if(op==='worldEdit')return worldEdit()
+ if(op==='effect')return effect(b,key)
+ if(op==='cars')return openCars(key==='home'?null:key)
+ if(op==='spawnCar')return tool({op,model:key})
  if(op==='utility')return tool({op:key})
  if(['teleport','bring','passenger','revivePlayer'].includes(op)){
   const p=state.players.find(x=>x.ref===key)
@@ -1348,7 +1452,7 @@ document.addEventListener('click',async e=>{
  if(op==='webRemove')return modal(tr("Revoke access for ")+key,'<p>'+esc(tr("Remove the login and linked membership? ACE access will apply."))+'</p>',tr("Revoke access"),()=>({op,name:key}))
  if(op==='groupEdit'){
   const g=state.staff.groups.find(g=>g.id===key)
-  const groups={'Players & moderation':'players licenses moderate ban offlineBan reports staffChat','Access & whitelist':'staff whitelist manualAccess joinHistory messages','Logs & server':'monitor audit logs console resourceView resources updates cfg power restart scheduleView schedule announce','In-game tools':'noclip reviveSelf revivePlayer teleport bring passenger heal repair flip'}
+  const groups={'Players & moderation':'players licenses moderate ban offlineBan reports staffChat','Access & whitelist':'staff whitelist manualAccess joinHistory messages','Logs & server':'monitor audit logs console resourceView resources updates cfg power restart scheduleView schedule announce world','In-game tools':'noclip reviveSelf revivePlayer teleport bring passenger heal repair flip god stamina ammo wash spawnCar'}
   const remaining=new Set(Object.keys(state.staff.capabilities))
   const section=(name,keys)=>{
    const controls=keys.filter(k=>remaining.delete(k)).map(k=>'<label><input type="checkbox" name="'+k+'" '+(g?.rights.includes(k)?'checked':'')+'>'+esc(tr(state.staff.capabilities[k]))+'</label>').join('')
@@ -1528,6 +1632,214 @@ function reviewFiles(p){
  }
 }
 
+// Easy Setup uses the ordinary revision-checked line editor and its backup policy.
+function easySchema(version){
+ const v=String(version||'').match(/^v?(\d+)\.(\d+)\.(\d+)/)
+ const shared=v&&(+v[1]>0||+v[2]>3||+v[2]===3&&+v[3]>=9)
+ const yes=['on','off'],density=['0','0.25','0.5','0.75','1']
+ const groups=[]
+ function group(name){groups.push({name,items:[]})}
+ function ask(key,title,hint,choices=yes,range=null,requires=''){
+  const cmd=key.startsWith('vimp_ui_')||['vimp_builtin_ui','voice_range'].includes(key)?'setr':'set'
+  groups[groups.length-1].items.push({key,title,hint,choices,range,cmd,requires})
+ }
+ group('Basics')
+ ask('sv_maxclients','How many people can join?','Player slots. Start small and increase as you test performance.',['8','16','32','64'],[1,1024])
+ ask('sv_master','List this server publicly?','Unlisted servers still accept direct connections. This does not change firewall rules.',['1','0'])
+ ask('vimp_pvp','Can players hurt each other?','Opt-in requires /pvp. Teams prevents friendly fire.',['on','opt-in','teams','off'])
+ ask('vimp_jacking','Allow players to take occupied seats?','Off prevents pulling another player out of a vehicle.')
+ ask('vimp_weapon_drops','Allow weapon drops?','Other players can pick up weapons left on the ground.')
+ ask('voice_range','How far should voices carry?','Metres with the standard voice resource. Its microphone display is separate from the built-in UI.',['5','15','30'],[1,100])
+ group('Population')
+ if(shared){
+  ask('vimp_worldsync','Share pedestrians and traffic?','Off leaves players and their vehicles. Turn this on to adjust street activity.')
+  const pop=(key,title,hint,choices,range)=>ask(key,title,hint,choices,range,'vimp_worldsync')
+  pop('vimp_npc_density','How busy should pavements be?','Share of normal pedestrian density. Zero removes people on foot.',density)
+  pop('vimp_traffic_density','How busy should roads be?','Share of normal traffic density. Higher values add work for clients.',density)
+  pop('vimp_npc_max','Pedestrians per player','Maximum number shared by one player, not a guaranteed spawn count.',['12','24','48'],[1,64])
+  pop('vimp_traffic_max','Moving cars per player','Maximum shared by each player. Use density for empty roads.',['6','12','24'],[1,48])
+  pop('vimp_parked_max','Parked cars per player','Maximum number of shared parked cars.',['8','16','32'],[1,48])
+  pop('vimp_traffic_radius','How far away should traffic sync?','Metres around each player. A larger area can use more bandwidth.',['75','150','300'],[40,300])
+  pop('vimp_npc_damage','Can shared pedestrians be hurt?','Off makes shared copies invulnerable.',yes)
+ }else if(v&&+v[1]===0&&+v[2]===3&&+v[3]===8){
+  ask('vimp_world_mode','Show local traffic and pedestrians?','Local lets each game generate its own population. This build lacks shared density controls.',['empty','local'])
+ }
+ ask('vimp_vehicle_keep','Keep unattended vehicles for how long?','Minutes after a driver leaves. Zero keeps them until shutdown.',['5','15','30','60','0'])
+ group('Interface')
+ ask('vimp_builtin_ui','Show the standard VI:MP interface?','Sets the default for the options below. Individual settings override it. Hiding chat also disables its command input.')
+ for(const [id,title,hint] of [
+  ['badge','Show ping and server IP?','Connection badge at the bottom left.'],
+  ['players','Show the F3 player list?','Requires the playerlist resource.'],
+  ['tags','Show player name tags?','Names above players. Requires playernames.'],
+  ['blips','Show players on the map?','Requires playerblips.'],
+  ['notices','Show VI:MP notices?','Messages at the top left.'],
+  ['chat','Show built-in text chat?','Keep this on unless another resource handles chat and commands.'],
+  ['drops','Label dropped weapons?','Hiding labels still allows pickups.']
+ ])ask('vimp_ui_'+id,title,hint)
+ group('Time and weather')
+ ask('vimp_world','Share time and weather?','A custom time or weather script can override these settings.')
+ ask('vimp_time','When should the day start?','Real follows the server clock. A set time enables day length below.',['real','06:00','12:00','18:00','off'],null,'vimp_world')
+ ask('vimp_time_scale','How long should a game day last?','Only applies with a fixed start time. Zero freezes the clock.',['0','2000','4000','6000'],null,'vimp_world')
+ ask('vimp_weather','What weather should players see?','Picking a single weather replaces any custom cycle.',['am_sunny','am_clouds','am_rain'],null,'vimp_world')
+ group('Rates')
+ ask('vimp_tick_hz','How often should the server send updates?','Snapshots per second. 20 is standard. Higher rates increase bandwidth.',['10','20','30','60'],[10,60])
+ ask('vimp_relay_batch_ms','How long should movement updates be grouped?','Milliseconds. 10 is standard. Zero sends immediately and uses more packets.',['0','5','10','20'],[0,50])
+ ask('vimp_range','How far away can players see each other?','Metres. Larger ranges can mean more network traffic.',['150','300','500'],[50,1000])
+ ask('vimp_server_log','Save server console logs to disk?','Keeps a local history for troubleshooting. It can include player information.')
+ return groups
+}
+function easyScan(lines,groups){
+ const fields=groups.flatMap(g=>g.items),known=new Map(fields.map(q=>[q.key,q]))
+ let lastExec=-1
+ lines.forEach((line,i)=>{
+  if(!line)return
+  if(/^\s*exec\s/i.test(line))lastExec=i
+  const parsed=cfgLine(line),q=known.get(parsed?.key)
+  if(!q||parsed.off)return
+  const m=line.match(/^\s*(?:(setr?|sets)\s+)?([\w.-]+)\s+(?:"([^"]*)"|([^\s"#;]+))\s*$/)
+  if(!m||m[2]!==q.key||m[1]==='sets'||(!m[1]&&!q.key.startsWith('sv_'))){q.locked=true;return}
+  ;(q.hits??=[]).push({index:i,value:m[3]??m[4],line,cmd:m[1]||''})
+ })
+ for(const q of fields){
+  q.current=q.hits?.at(-1)
+  if(q.hits?.some(h=>h.index<lastExec))q.locked=true
+ }
+ return {fields,lastExec,known}
+}
+function easyPlan(lines,groups,scan,answers){
+ const remove=new Set(),out=[],edits=[]
+ const prefix='# VxAdmin / '
+ for(const g of groups){
+  const block=[]
+  for(const q of g.items){
+   const chosen=answers.has(q.key),v=answers.get(q.key)
+   if(q.locked||(!q.current&&!chosen))continue
+   for(const h of q.hits||[])remove.add(h.index)
+   const updated=chosen?q.cmd+' '+q.key+' '+v:q.current.line
+   if(chosen&&(!q.current||q.current.value!==v||q.current.cmd!==q.cmd))edits.push({key:q.key,from:q.current?.value,to:v})
+   block.push(updated)
+  }
+  if(block.length)out.push(prefix+g.name,...block)
+ }
+ lines.forEach((line,i)=>{if(i>scan.lastExec&&groups.some(g=>line===prefix+g.name))remove.add(i)})
+ const result=lines.filter((_,i)=>!remove.has(i)).concat(out)
+ const same=result.length===lines.length&&result.every((l,i)=>lines[i]===l)
+ const changes=same?[]:[...[...remove].map(index=>({index,value:null})),...out.map(value=>({index:-1,value}))]
+ return {changes,out,edits}
+}
+
+async function easyOpen(){
+ if(cfgChanges().length)return toast(tr('Save or reload your manual edits before opening Easy Setup.'))
+ const trigger=$('#cfgEasy')
+ trigger.disabled=true
+ try{
+  const {lines,revision,build}=await api({op:'cfgRead'})
+  if(!trigger.isConnected||cfgChanges().length||$('dialog').open)return
+  if(cfgDraft?.revision!==revision){cfgDraft=null;await showConfig()}
+  if(cfgDraft?.revision!==revision||cfgChanges().length||page!=='Server.cfg')return toast('File changed. Reopen Easy Setup.')
+  const version=build||state.maintenance?.version||'',groups=easySchema(version),scan=easyScan(lines,groups),answers=new Map()
+  const steps=[...groups.map(g=>g.name),'Review'],last=groups.length
+  const count=scan.fields.filter(q=>q.current).length
+  const t=s=>esc(tr(s))
+  const value=q=>answers.get(q.key)??q.current?.value
+  const disabled=q=>q.locked||q.requires&&(value(scan.known.get(q.requires))??(q.requires==='vimp_world'?'on':'off'))!=='on'
+  const pretty=(q,v)=>{
+   if(q.key==='vimp_time'&&v==='off')return 'Local clock'
+   if(q.key==='sv_master')return v==='1'?'Public':'Unlisted'
+   if(q.key.endsWith('_density'))return Math.round(Number(v)*100)+'%'
+   if(q.key==='vimp_time_scale')return v==='0'?'Frozen':(+v*.024)+' min'
+   return ({on:'Yes',off:'No',teams:'Teams','opt-in':'Opt-in',am_sunny:'Sunny',am_clouds:'Cloudy',am_rain:'Rain',real:'Real time',empty:'Empty',local:'Local'})[v]||v
+  }
+  let step=0
+  function choices(){
+   const valid=new Map()
+   for(const [key,v] of answers){
+    const q=scan.known.get(key)
+    if(disabled(q))continue
+    if(!q.choices.includes(v)&&!(q.range&&/^\d+$/.test(v)&&+v>=q.range[0]&&+v<=q.range[1]))throw Error(q.title+' · '+q.range.join(' – '))
+    valid.set(key,v)
+   }
+   return valid
+  }
+  modal('Easy Setup','<div id="ez"><div class="ezMeta"></div><div id="ezSteps"></div><div id="ezBody"></div></div>',tr('Next'),()=>{
+   choices()
+   if(step!==last){step++;draw();return}
+   const plan=easyPlan(lines,groups,scan,choices())
+   if(!plan.changes.length||plan.changes.length>500)throw Error('Check the preview before saving.')
+   if(cfgChanges().length||cfgDraft?.revision!==revision)throw Error('Reload server.cfg first.')
+   return {op:'cfgSave',revision,changes:plan.changes}
+  })
+  const body=$('#ezBody'),stepsEl=$('#ezSteps'),form=$('#modal')
+  const back=document.createElement('button')
+  back.type='button';back.textContent=tr('Back')
+  form.querySelector('footer .primary').before(back)
+  back.onclick=()=>{if(step){step--;draw()}}
+  function row(q){
+   const v=value(q),picked=answers.has(q.key),locked=disabled(q)
+   const reason=q.locked?'Custom syntax or an included file. Edit manually.':locked?'Enable '+q.requires+' first.':q.hint
+   const info=q.current?'Line '+(q.current.index+1)+' · '+q.current.value:'Not set'
+   const buttons=q.choices.map(x=>'<button type="button" data-value="'+esc(x)+'" aria-pressed="'+(x===v)+'">'+t(pretty(q,x))+'</button>').join('')
+   const input=q.range?'<input aria-label="'+esc(q.title)+'" type="number" step="1" min="'+q.range[0]+'" max="'+q.range[1]+'" placeholder="'+q.range.join('–')+'" value="'+(/^\d+$/.test(v)?esc(v):'')+'">':''
+   return '<fieldset data-ez="'+q.key+'" '+(locked?'disabled':'')+'><div><strong>'+t(q.title)+'</strong><small>'+t(reason)+'</small><code>'+q.key+' · '+esc(info)+'</code></div><div class="ezChoices">'+buttons+input+'<button type="button" class="ezUndo" '+(picked?'':'hidden')+'>'+t('Undo')+'</button></div></fieldset>'
+  }
+  function meta(){
+   $('#ez .ezMeta').textContent='VI:MP '+(version||'· unknown version')+'   /   '+count+' settings found   /   '+[...answers.keys()].filter(k=>!disabled(scan.known.get(k))).length+' selected'
+  }
+  function draw(){
+   meta()
+   $('#problem').textContent=''
+   stepsEl.innerHTML=steps.map((s,i)=>'<button type="button" data-step="'+i+'" aria-current="'+(i===step?'step':'false')+'">'+t(s)+'</button>').join('')
+   back.hidden=!step
+   const next=form.querySelector('footer .primary')
+   next.disabled=false
+   next.textContent=tr(step===last?'Apply':step===last-1?'Review':'Next')
+   if(step<last){
+    let help=step===0?'Only selected answers change values. Review also groups existing settings. Unset options use the game or resource defaults.':step===2?'Individual choices override the main switch. Keep chat enabled if you use slash commands.':''
+    if(step===1&&!scan.known.has('vimp_worldsync'))help='Shared population controls need VI:MP 0.3.9-beta.1 or newer. Check the installed version in Settings.'
+    body.innerHTML=(help?'<p>'+t(help)+'</p>':'')+groups[step].items.map(row).join('')
+   }else{
+    const plan=easyPlan(lines,groups,scan,choices())
+    const duplicates=scan.fields.filter(q=>!q.locked&&q.hits?.length>1).map(q=>q.key)
+    const locked=scan.fields.filter(q=>q.locked).map(q=>q.key)
+    next.disabled=!plan.changes.length||plan.changes.length>500
+    let summary=plan.changes.length?'Apply groups the settings below at the end of server.cfg. Other commands, comments and protected lines stay in their original order.':'Already organised. No changes to save.'
+    if(plan.changes.length>500)summary='Over the 500-line edit limit. No changes will be saved.'
+    body.innerHTML='<p>'+t(summary)+'</p>'+
+     (scan.lastExec>=0?'<p>Included files were not scanned. New choices can override included settings.</p>':'')+
+     (locked.length?'<p>Left in place · '+esc(locked.join(', '))+'</p>':'')+
+     (duplicates.length?'<p>Duplicates combined using the last active value · '+esc(duplicates.join(', '))+'</p>':'')+
+     plan.edits.map(e=>'<div class="ezChange"><code>'+esc(e.key)+'</code><span>'+esc(e.from??'Not set')+' → <b>'+esc(e.to)+'</b></span></div>').join('')+
+     '<pre>'+esc(plan.out.join('\n'))+'</pre><p>'+t('A backup will be saved in private/cfg-backups before the file is replaced. Restart VI:MP separately to apply changes.')+'</p>'
+   }
+   body.scrollTop=0
+  }
+  stepsEl.onclick=e=>{
+   const dest=e.target.closest('[data-step]')
+   if(!dest)return
+   try{choices();step=+dest.dataset.step;draw()}catch(err){$('#problem').textContent=err.message}
+  }
+  body.onclick=e=>{
+   const b=e.target.closest('button')
+   if(!b||b.matches(':disabled'))return
+   const key=b.closest('fieldset').dataset.ez,scroll=body.scrollTop
+   if(b.classList.contains('ezUndo'))answers.delete(key)
+   else answers.set(key,b.dataset.value)
+   draw();body.scrollTop=scroll
+  }
+  body.oninput=e=>{
+   const field=e.target.closest('fieldset')
+   if(!field)return
+   const k=field.dataset.ez,v=e.target.value
+   answers.set(k,v)
+   field.querySelector('.ezUndo').hidden=false
+   field.querySelectorAll('[data-value]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.value===v))
+   meta()
+  }
+  draw()
+ }catch(err){toast(systemMessage(err.message))}
+ finally{trigger.disabled=false}
+}
+
 function cfgLine(text){
  const m=text?.match(/^\s*(#|\/\/)?\s*([\w.-]+)(?:\s+("[^"]*"|\S+))?(?:\s+("[^"]*"|\S+))?/)
  if(!m)return null
@@ -1540,7 +1852,7 @@ function cfgChanges(){
 }
 window.addEventListener('beforeunload',e=>{if(cfgChanges().length){e.preventDefault();e.returnValue=''}})
 async function showConfig(){
- const html=card('server.cfg',("<div class=\"cfgTools\"><input type=\"search\" id=\"cfgFind\" placeholder=\""+esc(tr("Find a line, setting or resource"))+"\" aria-label=\""+esc(tr("Search configuration"))+"\"><button id=\"cfgNew\">"+esc(tr("+ Line"))+"</button></div><div id=\"cfgLines\">"+esc(tr("Reading server.cfg…"))+"</div><div id=\"cfgFoot\"><span id=\"cfgCount\"></span><button id=\"cfgReview\" class=\"primary\" disabled>"+esc(tr("Review changes"))+"</button></div>"),("<button id=\"cfgReload\">"+esc(tr("Reload"))+"</button>"))+
+ const html=card('server.cfg',("<div class=\"cfgTools\"><input type=\"search\" id=\"cfgFind\" placeholder=\""+esc(tr("Find a line, setting or resource"))+"\" aria-label=\""+esc(tr("Search configuration"))+"\"><button id=\"cfgNew\">"+esc(tr("+ Line"))+"</button></div><div id=\"cfgLines\">"+esc(tr("Reading server.cfg…"))+"</div><div id=\"cfgFoot\"><span id=\"cfgCount\"></span><button id=\"cfgReview\" class=\"primary\" disabled>"+esc(tr("Review changes"))+"</button></div>"),("<div class=\"cfgActions\"><button id=\"cfgEasy\" class=\"primary\" disabled>"+esc(tr("Easy Setup"))+"</button><button id=\"cfgReload\">"+esc(tr("Reload"))+"</button></div>"))+
  card(tr("VI:MP options"),("<div class=\"cfgTools\"><input id=\"cfgSearch\" type=\"search\" placeholder=\""+esc(tr("Search options, e.g. ped amounts"))+"\" aria-label=\""+esc(tr("Search VI:MP options"))+"\"><select id=\"cfgFilter\" aria-label=\""+esc(tr("Option status"))+"\"><option value=\"\">"+esc(tr("All"))+"</option><option value=\"Missing\">"+esc(tr("Missing"))+"</option><option value=\"Active\">"+esc(tr("Active"))+"</option><option value=\"Commented\">"+esc(tr("Commented"))+"</option></select></div><p id=\"cfgSource\">"+esc(tr("Checking installed build…"))+"</p><div id=\"cfgOptions\"></div>"),("<button id=\"cfgRefresh\">"+esc(tr("Refresh"))+"</button>"))
  $('#content').innerHTML='<div class="cfgGrid">'+html+("</div><p class=\"cfgNote\">"+esc(tr("Edits stay in this tab until you review and save. Sensitive and panel startup lines are locked. Command-line flags can override settings. Included files are separate. Saving never restarts VI:MP."))+"</p>")
  const list=$('#cfgLines'),catalog=$('#cfgOptions'),source=$('#cfgSource')
@@ -1571,6 +1883,7 @@ async function showConfig(){
   }
   doc=cfgDraft
  }catch(e){list.textContent=systemMessage(e.message);return}
+ $('#cfgEasy').onclick=easyOpen;$('#cfgEasy').disabled=false
  const rows=doc.rows
  const control=(act,label,title=label)=>'<button type="button" data-cfg="'+act+'" title="'+esc(title)+'" aria-label="'+esc(title)+'">'+esc(tr(label))+'</button>'
  function updateCount(){
@@ -1768,3 +2081,54 @@ async function playAlert(volume,file,finished){
   }
  }
 }
+
+/*
+Vehicle identifiers adapted from ViceHook menu/spawnlist.h f08ca1f via VI:MP Trainer, regrouped by model name.
+
+MIT License
+
+Copyright (c) 2026 Ethan Aldrich
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+Weather identifiers adapted from Kerosene via vimp-timeweather 1.0.0.
+
+MIT License
+
+Copyright (c) 2026 ACDevkit and the Kerosene contributors (https://github.com/ACDevkit/Kerosene, https://kerosene.gg)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/

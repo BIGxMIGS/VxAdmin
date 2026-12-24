@@ -15,6 +15,11 @@ public static partial class BM {
   Home=Target=Priv=path;Manager="";Key=Token();Config=P(path,"config.json");StateFile=P(path,"state.json");
   State=O("audit",new L());C=O("accounts",new L());Save(Config,C);InitRoles();
   var mod=Rights(Group("moderator"));var admin=Rights(Group("admin"));var head=Rights(Group("headAdmin"));
+  foreach(var newPermission in new[]{"god","ammo","stamina","world","wash","spawnCar"}){
+   Must(!mod.Contains(newPermission)&&head.Contains(newPermission)&&Rights(Group("owner")).Contains(newPermission));
+   Must(admin.Contains(newPermission)==(newPermission=="wash"||newPermission=="spawnCar"));
+  }
+  Reject(()=>ActionFor("test",mod,O("op","world","provider","VI:MP","hour","12","minute","00","weather","am_rain"),true));
   Must(mod.Contains("joinHistory")&&!mod.Contains("manualAccess"));
   Must(admin.Contains("manualAccess")&&admin.Contains("audit")&&!admin.Contains("offlineBan"));
   Must(head.Contains("offlineBan")&&head.Contains("whitelist")&&head.Contains("ban"));

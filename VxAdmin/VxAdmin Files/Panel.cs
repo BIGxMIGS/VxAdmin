@@ -362,7 +362,7 @@ public static partial class BM {
   }
  }
 
- static D Capabilities=O("joinHistory","View join attempts","manualAccess","Grant or block manual access","offlineBan","Search and ban offline players","reports","Manage reports","staffChat","Staff chat","whitelist","Manage whitelist rules","messages","Customize messages","players","View players","monitor","View server history","resourceView","View resources","staff","Manage staff and web logins","power","Start and stop server","scheduleView","Show restart schedule","schedule","Show and edit restart schedule","audit","View staff logs","updates","Manage updates and server folders","cfg","Edit server.cfg on the web","open","Open staff menu","logs","Read live console","console","Type and run console commands","resources","Manage resources","restart","Restart server and manage countdowns","announce","Announcements","moderate","Message, warn and kick","ban","Ban and unban","licenses","View player licenses","noclip","Noclip","reviveSelf","Revive self","revivePlayer","Revive others","teleport","Go to player","bring","Bring player","passenger","Join vehicle","heal","Heal self","repair","Repair vehicle","flip","Flip vehicle");
+ static D Capabilities=O("world","Change server time and weather","god","God mode","stamina","Unlimited stamina","ammo","Unlimited ammo","wash","Wash vehicle","spawnCar","Spawn vehicles","joinHistory","View join attempts","manualAccess","Grant or block manual access","offlineBan","Search and ban offline players","reports","Manage reports","staffChat","Staff chat","whitelist","Manage whitelist rules","messages","Customize messages","players","View players","monitor","View server history","resourceView","View resources","staff","Manage staff and web logins","power","Start and stop server","scheduleView","Show restart schedule","schedule","Show and edit restart schedule","audit","View staff logs","updates","Manage updates and server folders","cfg","Edit server.cfg on the web","open","Open staff menu","logs","Read live console","console","Type and run console commands","resources","Manage resources","restart","Restart server and manage countdowns","announce","Announcements","moderate","Message, warn and kick","ban","Ban and unban","licenses","View player licenses","noclip","Noclip","reviveSelf","Revive self","revivePlayer","Revive others","teleport","Go to player","bring","Bring player","passenger","Join vehicle","heal","Heal self","repair","Repair vehicle","flip","Flip vehicle");
  static string License(string id){string license=Snap.Obj("licenses").S(id);return Regex.IsMatch(license,@"^license:[a-zA-Z0-9]{1,120}$")?license:"";}
  static string MemberId(string id){string license=License(id);return license==""?"":Hash(Key+"\0"+license);}
  static string[] Assigned(string id){
@@ -397,8 +397,8 @@ public static partial class BM {
    foreach(string k in new[]{"members","groups"})if(!Staff.ContainsKey(k))Staff[k]=new L();
    foreach(var g in Staff.Rows("groups"))foreach(string k in new[]{"players","monitor"})if(!g.A("rights").Contains(k))g.A("rights").Add(k);
    string mod="open players logs monitor moderate announce teleport reports staffChat joinHistory";
-   string admin=mod+" ban licenses resourceView scheduleView noclip reviveSelf revivePlayer heal bring passenger repair flip manualAccess audit";
-   string head=admin+" resources restart schedule console whitelist offlineBan messages";
+   string admin=mod+" ban licenses resourceView scheduleView noclip reviveSelf revivePlayer heal bring passenger repair flip wash spawnCar manualAccess audit";
+   string head=admin+" god stamina ammo world resources restart schedule console whitelist offlineBan messages";
    AddRole("owner","Owner",String.Join(" ",Capabilities.Keys));
    AddRole("headAdmin","Head Admin",head);
    AddRole("admin","Admin",admin);
@@ -833,7 +833,7 @@ public static partial class BM {
    Must(!a.B("mapped")||group!=null,"Access changed");
    if(group!=null)rights=group;
    else{
-    var ace="joinHistory manualAccess offlineBan audit reports staffChat moderate ban announce resources resourceView restart schedule scheduleView licenses logs console".Split(' ').Where(r=>a.A("rights").Contains(r)).ToList();
+    var ace="world joinHistory manualAccess offlineBan audit reports staffChat moderate ban announce resources resourceView restart schedule scheduleView licenses logs console".Split(' ').Where(r=>a.A("rights").Contains(r)).ToList();
     if(ace.Contains("resources"))ace.Add("resourceView");
     if(ace.Contains("schedule"))ace.Add("scheduleView");
     rights=ace.Concat(new[]{"view","players","monitor"}).Distinct().ToArray();
@@ -857,7 +857,7 @@ public static partial class BM {
    }
    var logs=Logs.Cast<D>().Where(x=>x.N("id")>cursor).ToList();int limit=game?40:400;
    string phase=Retry>0?"Recovering":Stopping?"Stopping":Manager!=""&&Identity==""?"Checking":!Running()?"Offline":live?"Online":"Waiting for bridge";
-   var state=O("listing",ListingStatus(),"locale",Locale,"who",who,"rights",rights,"live",live,"phase",phase,"uptime",Running()?Math.Max(1,(Now()-Started)/1000):0,
+   var state=O("world",live?Snap.Obj("world"):null,"listing",ListingStatus(),"locale",Locale,"who",who,"rights",rights,"live",live,"phase",phase,"uptime",Running()?Math.Max(1,(Now()-Started)/1000):0,
     "count",live?Snap.A("players").Count:0,"origin",can("staff")||can("updates")?Origin:"","host",O("total",mem.total,"free",mem.free,"cores",Environment.ProcessorCount),"players",players,
     "resources",live&&can("resourceView")?Snap.A("resources"):can("updates")?Inventory():new L(),"bans",live&&can("ban")?Snap.A("bans"):new L(),"max",live?Snap.Get("max"):0,
     "times",can("scheduleView")?State.A("times"):new L(),"broadcasts",can("schedule")?State.A("broadcasts"):new L(),
@@ -996,6 +996,18 @@ static void RecordPlayer(string id,string who,string op,string text){
    var times=a.A("times").Cast<string>().Select(time).Distinct().OrderBy(x=>x).ToList();
    var broadcasts=a.A("broadcasts").Cast<D>().Select(b=>(object)O("time",time(b.S("time")),"text",Valid(b.S("text")))).ToList();
    lock(Gate){State["times"]=times.Cast<object>().ToList();State["broadcasts"]=broadcasts;}detail=String.Join(", ",times);
+}else if(op=="world"){
+   need("world");
+   var w=Snap.Obj("world");
+   var provider=a.S("provider");var h=a.S("hour");var m=a.S("minute");var weather=a.S("weather");
+   Must(Live()&&w.S("blocked")==""&&w.S("provider")==provider&&(provider=="VI:MP"||provider=="vimp-timeweather"),"World controller not available");
+   Must(Regex.IsMatch(h,@"\A(?:[01]\d|2[0-3])\z")&&Regex.IsMatch(m,@"\A[0-5][0-9]\z"),"Use 24-hour time");
+   Must(weather==""||(weather=="auto"&&provider=="vimp-timeweather")||"am_highpressure am_highpressure_cool am_clear am_clear_cool am_sunny am_scattered_clouds am_clouds am_mixed am_mixed_heavy am_overcast_light am_overcast_bright am_overcast am_haze am_haze_cool am_veryhaze am_misty am_patchymist am_fog am_veryfoggy am_seafog am_drizzle am_shower am_heavyshowera am_heavyshowerb am_rain am_heavyrain am_convection am_thunder am_thunder_lightning am_thunder_storm am_tropical_storm am_hurricane sandstorm highpressure sunny misty fog clouds overcastdark drizzle rain thunder thunderstorm hurricane shower".Split(' ').Contains(weather),"Invalid weather");
+   Must(a.B("setTime")||weather!="","No change");
+   detail=(a.B("setTime")?h+":"+m:"keep time")+" "+weather;
+   Job("world",O("provider",provider,"hour",int.Parse(h),"minute",int.Parse(m),"setTime",a.B("setTime"),"weather",weather),who);
+   response="World change queued";
+
   }else if(op=="announce"){need("announce");detail=Valid(a.S("text"));Job(op,O("text",detail),who);}
   else if(op=="resource"){
    need("resources");string name=Valid(a.S("name"),100),verb=a.S("verb");
