@@ -23,7 +23,7 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.2.5", Repo="BIGxMIGS/VxConsole";
+ const string Version="0.2.6", Repo="BIGxMIGS/VxConsole";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();
@@ -93,6 +93,184 @@ public static partial class BM {
   return String.Equals(name,"VxConsole",StringComparison.OrdinalIgnoreCase)||String.Equals(name,"bm_console",StringComparison.OrdinalIgnoreCase);
  }
  static bool LegacyLayout {get{return Path.GetFileName(Target??"")=="bm_console";}}
+static readonly string[] Locales={"en","es","de","ru","fr"};
+ static string Locale="en";
+ static D DictionaryText=new D();
+ static string T(string value){
+  if(Locale=="en"||String.IsNullOrEmpty(value))return value;
+  string text=value.Trim();var row=DictionaryText.A(text);int i=Array.IndexOf(Locales,Locale)-1;
+  if(i<0||row.Count<=i||text=="")return value;
+  return value.Replace(text,(string)row[i]);
+ }
+ static void ChooseLanguage(string mode){
+  string path=Safe(P(Priv,"language.txt"));
+  bool exists=File.Exists(path);
+  if(exists){
+   string current=File.ReadAllText(path,U).Trim();
+   if(Locales.Contains(current))Locale=current;
+  }
+  if(mode=="language"||(!exists&&(mode=="setup"||mode=="desktop")&&!File.Exists(P(Priv,"config.json")))){
+   Console.WriteLine("\n  VxConsole\n  1  English\n  2  Español\n  3  Deutsch\n  4  Русский\n  5  Français");
+   for(;;){
+    string input=Ask("  Language / Idioma / Sprache / Язык / Langue [1-5] >");
+    if(input=="")break;
+    if(!Regex.IsMatch(input,"^[1-5]$"))continue;
+    Locale=Locales[Int32.Parse(input)-1];break;
+   }
+   Write(path,U.GetBytes(Locale));
+  }
+  if(Locale=="en")return;
+  var catalog=P(Home,"resource","VxConsole","ui","index.html");
+  if(!File.Exists(catalog))catalog=P(Home,"resource","bm_console","ui","index.html");
+  if(!File.Exists(catalog))return;
+  var html=File.ReadAllText(Safe(catalog),U);
+  const string start="<script type=\"application/json\" id=\"vx-strings\">";
+  int pos=html.IndexOf(start,StringComparison.Ordinal);
+  if(pos<0)return;
+  pos+=start.Length;
+  int end=html.IndexOf("</script>",pos,StringComparison.Ordinal);
+  if(end>pos)DictionaryText=(D)Parse(html.Substring(pos,end-pos));
+ }
+
+// Game traffic and the web listener are independent. Never execute a launcher to inspect it.
+ static string Listing="Checking",GameEndpoint="",ListingOverride=null,NetworkSnapshot=null;
+ static bool ListingRequested;
+ static string Endpoint(string text){
+  var m=Regex.Match(text,@"^\s*(\[[a-fA-F0-9:]+\]|(?:\d{1,3}\.){3}\d{1,3}):([0-9]{1,5})\s*$");
+  IPAddress ip;int n;
+  if(!m.Success||!IPAddress.TryParse(m.Groups[1].Value.Trim('[',']'),out ip)||!int.TryParse(m.Groups[2].Value,out n)||n<1||n>65535)return "";
+  return (ip.AddressFamily==AddressFamily.InterNetworkV6?"["+ip+"]":ip.ToString())+":"+n;
+ }
+ static bool LocalGame(string address){
+  IPAddress ip;int i=address.LastIndexOf(':');
+  return i>0&&IPAddress.TryParse(address.Substring(0,i).Trim('[',']'),out ip)&&IPAddress.IsLoopback(ip);
+ }
+ static string FromStartupLine(string line){
+  var m=Regex.Match(line,@"^(?:\[\d\d:\d\d:\d\d\] )?VI:MP server .* v[0-9][\w.-]* on (\S+) \(protocol ");
+  return m.Success?Endpoint(m.Groups[1].Value):"";
+ }
+ static string PreviousGameAddress(){
+  var options=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+  foreach(string file in Directory.EnumerateFiles(Root).Where(x=>Regex.IsMatch(x,@"(?i)\.(bat|cmd|ps1)$")).Take(40)){
+   if(new FileInfo(file).Length>262144||(File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)continue;
+   foreach(var line in File.ReadLines(file)){
+    if(Regex.IsMatch(line,@"(?i)^\s*@?(?:rem\b|::|#|echo\b)"))continue;
+    var m=Regex.Match(line,@"(?i)\bvimp-server(?:\.exe)?[""']?\s+.*?--bind[""']?[\s,]+[""']?([0-9a-f.:\[\]]+)(?=[""'\s,)]|$)");
+    string value=Endpoint(m.Groups[1].Value);
+    if(value!="")options.Add(value);
+   }
+  }
+  if(options.Count!=0)return options.Count==1?options.First():"";
+  var folder=P(Data,"server-logs");if(!Directory.Exists(folder))return "";
+  Safe(folder);
+  foreach(var file in new DirectoryInfo(folder).EnumerateFiles("*.log").OrderByDescending(x=>x.LastWriteTimeUtc).Take(8)){
+   if((file.Attributes&FileAttributes.ReparsePoint)!=0)continue;
+   using(var stream=file.Open(FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
+    byte[] bytes=new byte[4096];
+    foreach(var line in Encoding.UTF8.GetString(bytes,0,stream.Read(bytes,0,bytes.Length)).Split('\n')){
+     string value=FromStartupLine(line.TrimStart('\ufeff'));
+     if(value!="")return value;
+    }
+   }
+  }
+  return "";
+ }
+ // Mirror VI:MP's ordered exec traversal without evaluating commands or following links.
+ static string ConfigEndpoint(string text,string dir,int depth,ref int budget){
+  foreach(string line in text.Split('\n')){
+   var m=Regex.Match(line,@"(?i)^\s*(endpoint_add_(?:tcp|udp)|exec)\s+(?:""([^""]+)""|'([^']+)'|([^\s#]+))");
+   if(!m.Success)continue;
+   var val=m.Groups[2].Value+m.Groups[3].Value+m.Groups[4].Value;
+   if(!m.Groups[1].Value.Equals("exec",StringComparison.OrdinalIgnoreCase))return val;
+   if(depth>=8||--budget<0)continue;
+   try{
+    if(Path.IsPathRooted(val)||val.IndexOf(':')>=0)continue;
+    var path=Path.GetFullPath(P(dir,val));
+    if(!path.StartsWith(Data+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))continue;
+    var file=new FileInfo(Safe(path));
+    if(!file.Exists||file.Length>524288)continue;
+    var found=ConfigEndpoint(File.ReadAllText(path,U),file.DirectoryName,depth+1,ref budget);
+    if(found!="")return found;
+   }catch(IOException){}catch(UnauthorizedAccessException){}catch(ArgumentException){}catch(Notice){}
+  }
+  return "";
+ }
+ static bool WantsListing(string text){
+  var m=Regex.Matches(text,@"(?im)^\s*(?:set[rs]?\s+)?sv_master\s+[""']?([^\s""'#]+)");
+  return m.Count>0&&Regex.IsMatch(m[m.Count-1].Groups[1].Value,@"^(?:1|true)$");
+ }
+ static bool GameSetup(bool manual,bool first){
+  if(Manager!=""){Must(!manual,"Network managed externally");return false;}
+  var args=C.A("args");int index=args.LastIndexOf("--bind");
+  string cfg=File.ReadAllText(Safe(P(Data,"server.cfg")),U);
+  int budget=32;string configured=ConfigEndpoint(cfg,Data,0,ref budget);
+  string existing=index>=0&&index+1<args.Count?Endpoint(args[index+1] as string??""):Endpoint(configured);
+  bool requested=WantsListing(cfg);
+  if(!manual&&(index>=0||configured!=""||C.B("networkReviewed"))){
+   if(existing!="")Console.WriteLine("  "+T("Game address")+": "+existing);
+   if(requested&&LocalGame(existing))Console.WriteLine("  "+T("Listed but local only. Run the network command."));
+   return false;
+  }
+  string suggestion=existing;
+  if(suggestion=="")try{suggestion=PreviousGameAddress();}catch(IOException){}catch(UnauthorizedAccessException){}
+  string port=suggestion==""?"7788":suggestion.Substring(suggestion.LastIndexOf(':')+1);
+  Console.WriteLine("\n  "+T("Game access (separate from the web panel)"));
+  if(suggestion!="")Console.WriteLine("  "+T("Detected address")+": "+suggestion);
+  Console.WriteLine("  "+T("1  Private: localhost only, listing off"));
+  Console.WriteLine("  "+T("2  Public: all interfaces, listing on"));
+  if(suggestion!="")Console.WriteLine("  "+T("3  Use detected address, keep listing settings"));
+  Console.WriteLine("  "+T("Enter keeps existing settings. No firewall rules are changed."));
+  while(true){
+   string choice=Ask("  VI:MP >");
+   if(choice==""){
+    if(manual)return false;
+    C["networkReviewed"]=true;return !first;
+   }
+   string selected;
+   if(choice=="3"&&suggestion!="")selected=suggestion;
+   else if(choice=="1"||choice=="2"){
+    do{
+     string typed=Ask("  "+T("Game port")+" ["+port+"] >");
+     if(typed=="")typed=port;
+     if(typed.Length>5||!typed.All(char.IsDigit)){selected="";Console.WriteLine(T("Invalid game port"));continue;}
+     selected=Endpoint((choice=="1"?"127.0.0.1:":"0.0.0.0:")+typed);
+     if(selected=="")Console.WriteLine(T("Invalid game port"));
+    }while(selected=="");
+    ListingOverride=choice=="1"?"0":"1";
+    NetworkSnapshot=cfg;
+   }else continue;
+   if(index<0){args.Add("--bind");args.Add(selected);}
+   else{Must(index+1<args.Count&&args.IndexOf("--bind")==index,"Invalid startup arguments");args[index+1]=selected;}
+   C["networkReviewed"]=true;
+   Console.WriteLine("  "+T("Game address")+": "+selected);
+   return true;
+  }
+ }
+ static void ResetListing(){
+  Listing="Checking";GameEndpoint="";ListingRequested=false;
+ }
+ static void ObserveListing(string text){
+  if(text.IndexOf("masterlist:",StringComparison.Ordinal)<0&&text.IndexOf("VI:MP server ",StringComparison.Ordinal)<0&&text.IndexOf("not publishing",StringComparison.Ordinal)<0)return;
+  lock(Gate){
+   string address=FromStartupLine(text);
+   if(address!=""){ResetListing();GameEndpoint=address;return;}
+   var match=Regex.Match(text,@"^(?:\[\d\d:\d\d:\d\d\] )?(?:masterlist: (.+)|server.cfg: sv_master(?:Url)? .*not publishing)$");
+   if(!match.Success)return;
+   string msg=match.Groups[1].Value;
+   if(msg.StartsWith("off (")){Listing="Private";ListingRequested=false;return;}
+   ListingRequested=true;
+   if(msg=="listed (verified)")Listing="Verified";
+   else if(msg=="listed (not verified)"||msg.StartsWith("sv_master 1, but"))Listing="Unverified";
+   else if(msg==""||msg.StartsWith("heartbeat failed:")||msg.StartsWith("refused by"))Listing="Connection failed";
+  }
+ }
+ static D ListingStatus(){
+  bool running=Running();
+  bool warning=running&&ListingRequested&&LocalGame(GameEndpoint);
+  return O("status",!running?"Offline":warning&&Listing!="Connection failed"?"Unverified":Listing,
+   "localOnly",warning,"port",!running||GameEndpoint==""?"":GameEndpoint.Substring(GameEndpoint.LastIndexOf(':')+1));
+ }
+
  static void Resolve(){
   Data=Safe(C.S("cwd"));Exe=Safe(C.S("exe")==""?P(Path.GetDirectoryName(Data),"vimp-server.exe"):C.S("exe"));Root=Safe(C.S("root")==""?Path.GetDirectoryName(Exe):C.S("root"));
   Target=Safe(C.S("target"));Origin=C.S("origin");Key=C.S("key");Manager=C.S("manager");
@@ -122,17 +300,19 @@ public static partial class BM {
     var dest=Safe(P(Target,rel));Folder(Path.GetDirectoryName(dest));if(!File.Exists(dest))File.Copy(P(Template,rel),dest);
    }
    if(repair){if(File.Exists(file))Backup(file);Save(file,pair);}
-   if(!entry){
+   if(!entry||ListingOverride!=null){
+    Must(NetworkSnapshot==null||NetworkSnapshot==text,"server.cfg changed during setup");
     if(!first)Backup(cfg);
     var nl=text.Contains("\r\n")?"\r\n":"\n";
-    var lines=first?File.ReadAllLines(P(Home,"permissions.cfg")).Where(l=>!text.Split('\n').Any(x=>x.Trim().Equals(l,StringComparison.OrdinalIgnoreCase))).ToArray():new[]{"ensure "+Path.GetFileName(Target)};
+    var lines=entry?new string[0]:first?File.ReadAllLines(P(Home,"permissions.cfg")).Where(l=>!text.Split('\n').Any(x=>x.Trim().Equals(l,StringComparison.OrdinalIgnoreCase))).ToArray():new[]{"ensure "+Path.GetFileName(Target)};
+    if(ListingOverride!=null)lines=lines.Concat(new[]{"set sv_master "+ListingOverride}).ToArray();
     var bytes=File.ReadAllBytes(cfg);
     Must(File.ReadAllText(cfg,U)==text,"server.cfg changed during setup");
     Write(cfg,bytes.Concat(U.GetBytes(nl+nl+"# VxConsole"+nl+String.Join(nl,lines)+nl)).ToArray());
    }
   }catch{if(first&&hits.Length==0&&Directory.Exists(Target))foreach(var rel in ResourceFiles.Concat(new[]{"bridge.json"})){string dest=Safe(P(Target,rel));if(File.Exists(dest))File.Delete(dest);}throw;}
  }
- static string Ask(string prompt){Console.Write(prompt+" ");return (Console.ReadLine()??"").Trim().Trim('"');}
+ static string Ask(string prompt){Console.Write(T(prompt)+" ");return (Console.ReadLine()??"").Trim().Trim('"');}
  static void First(string mode){
   var parent=Path.GetDirectoryName(Home);
   var root=new[]{Home,parent,Path.GetDirectoryName(parent)}.FirstOrDefault(x=>x!=null&&File.Exists(P(x,"vimp-server.exe")));
@@ -141,30 +321,36 @@ public static partial class BM {
   var data=mode=="setup"?Ask("Folder containing server.cfg >"):P(root,"server");
   Must(File.Exists(P(root,"vimp-server.exe"))&&File.Exists(P(data,"server.cfg")),"Check that the complete VI:MP folder includes server/server.cfg.");
   C=O("root",root,"cwd",data,"target",P(data,"resources","VxConsole"),"exe",P(root,"vimp-server.exe"),"args",new L{"--cfg",P(data,"server.cfg")},"origin","http://127.0.0.1:40120","bind","127.0.0.1","bridgePort",40121,"key",Token(),"accounts",new L(),"recover",true,"console",O("hidePeriodicStats",true,"scriptColours",true),"allowedIPs",new L());
-  if(mode=="setup"||mode=="desktop")ChooseAccess();
   Resolve();
+  if(mode=="setup"||mode=="desktop"){GameSetup(false,true);ChooseAccess();Resolve();}
   string password=Token().Substring(0,32),user="admin-"+Token().Substring(0,12);
   C.A("accounts").Add(Account(user,password,"owner"));
   Must(!File.Exists(P(Priv,"first-login.txt")),"A login file already exists. Check your original private folder.");
   Install(true);Save(Config,C);LoginFile(user,password);SaveOwnerLogin(user,password);
  }
  static void LoginFile(string name,string password){
-  Write(P(Priv,"first-login.txt"),U.GetBytes("VxConsole\r\n"+Origin+"\r\n\r\nUsername: "+name+"\r\nPassword: "+password+"\r\n\r\nSave these before signing in. This file is removed after the owner signs in.\r\n"));
+  Write(P(Priv,"first-login.txt"),U.GetBytes("VxConsole\r\n"+Origin+"\r\n\r\n"+T("Username:")+" "+name+"\r\n"+T("Password:")+" "+password+"\r\n\r\n"+T("Save these before signing in. This file is removed after the owner signs in.")+"\r\n"));
  }
  static void Boot(string mode){
   Config=P(Priv,"config.json");StateFile=P(Priv,"state.json");Template=P(Home,"resource","VxConsole");
-  if(!File.Exists(Config)){Must(mode!="account"&&mode!="remove"&&mode!="deploy","Run VxConsole once to install it.");First(mode);}
+  if(!File.Exists(Config)){Must(mode!="network"&&mode!="account"&&mode!="remove"&&mode!="deploy","Run VxConsole once to install it.");First(mode);}
   else{
    C=Read(Config);Resolve();if(LegacyLayout)Template=P(Home,"resource","bm_console");
    if(mode=="account"){ManageAccount();return;}
+   if(mode=="network"||mode=="desktop"){
+    if(GameSetup(mode=="network",false)){
+     Backup(Config);Install(false);Save(Config,C);
+    }
+    if(mode=="network")return;
+   }
    if(mode=="setup"){
-    if(!ChooseAccess()){Console.WriteLine("  No changes made.");return;}
+    if(!ChooseAccess()){Console.WriteLine(T("  No changes made."));return;}
     Backup(Config);Save(Config,C);Resolve();
-    Console.WriteLine("  Saved. Launch Start VxConsole.bat to use "+Origin+"/");
+    Console.WriteLine(T("  Saved. Launch Start VxConsole.bat to use ")+Origin+"/");
    }
    if(mode=="remove"){Uninstall();return;}
    if(mode=="deploy"){Redeploy();return;}
-   try{Install(false);}catch(Exception e){Console.WriteLine("Bridge needs attention. "+e.Message);}
+   try{Install(false);}catch(Exception e){Console.WriteLine(T("Bridge needs attention. ")+T(e.Message));}
   }
   State=File.Exists(StateFile)?Read(StateFile):new D();
   foreach(var k in new[]{"times","broadcasts","links","audit"})if(!State.ContainsKey(k))State[k]=new L();
@@ -179,25 +365,27 @@ public static partial class BM {
    if(Path.GetFileName(Home)=="runtime"&&File.Exists(P(prior,"config.json"))&&File.Exists(P(Home,"service.mjs")))Priv=prior;
    Desktop=mode=="desktop";
    if(mode=="login"){
+    ChooseLanguage(mode);
     Config=Safe(P(Priv,"config.json"));Must(File.Exists(Config),"No installed VxConsole configuration found.");
     C=Read(Config);ShowOwnerLogins();return 0;
    }
    PrivateFolder();
    using(var lease=new FileStream(Safe(P(Priv,"panel.lock")),FileMode.OpenOrCreate,FileAccess.Write,FileShare.None)){
-    Boot(mode);if(mode=="account"||mode=="remove"||mode=="deploy"||mode=="setup")return 0;
+    ChooseLanguage(mode);if(mode=="language"){Console.WriteLine(T("Language saved"));return 0;}
+    Boot(mode);if(mode=="network"||mode=="account"||mode=="remove"||mode=="deploy"||mode=="setup")return 0;
     Listen();
     Console.ForegroundColor=ConsoleColor.Magenta;Console.WriteLine("\n  VxConsole     "+Origin+"/\n");Console.ResetColor();
-    if(Tls==null)Console.WriteLine("  Local only. Do not send this address to remote staff.");
+    if(Tls==null)Console.WriteLine(T("  Local only. Do not send this address to remote staff."));
     else{
-     Console.WriteLine("  Staff HTTPS address: "+Origin+"/");
-     Console.WriteLine(C.B("managedFirewall")?"  Windows staff rule configured for TCP "+Url.Port+". Check provider and router rules separately.":"  Limit TCP "+Url.Port+" to staff IPs in your firewall.");
+     Console.WriteLine(T("  Staff HTTPS address: ")+Origin+"/");
+     Console.WriteLine(C.B("managedFirewall")?T("  Windows staff rule configured for TCP ")+Url.Port+T(". Check provider and router rules separately."):T("  Limit TCP ")+Url.Port+T(" to staff IPs in your firewall."));
      if(C.B("localCertificate"))PrintTrust(Tls);
     }
-    Console.WriteLine("  Create staff logins in the web panel under Staff > Grant access.");
+    Console.WriteLine(T("  Create staff logins in the web panel under Staff > Grant access."));
     var login=P(Priv,"first-login.txt");
-    if(File.Exists(login))Console.WriteLine("  Your first login is in "+login);
-    Console.WriteLine("  Keep this window open. Type /panel to open the browser.");
-    if(Desktop){if(!C.B("localCertificate"))Open();else Console.WriteLine("  Trust the verified public certificate first, then type /panel.");if(File.Exists(login))try{Process.Start(P(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"/select,\""+login+"\"");}catch{}}
+    if(File.Exists(login))Console.WriteLine(T("  Your first login is in ")+login);
+    Console.WriteLine(T("  Keep this window open. Type /panel to open the browser."));
+    if(Desktop){if(!C.B("localCertificate"))Open();else Console.WriteLine(T("  Trust the verified public certificate first, then type /panel."));if(File.Exists(login))try{Process.Start(P(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"/select,\""+login+"\"");}catch{}}
     Console.CancelKeyPress+=(s,e)=>{e.Cancel=true;Closing=true;};
     Background(Input);
     if(Manager==""){if(Desktop||mode=="start"||C.B("autoStart"))Start();}else MonitorManager();
@@ -205,10 +393,10 @@ public static partial class BM {
     if(Manager==""&&Running())Stop(false,false);
    }
    return 0;
-  }catch(Exception e){Console.ForegroundColor=ConsoleColor.Yellow;Console.WriteLine("  "+(e is IOException&&e.Message.Contains("panel.lock")?"VxConsole is already running. Check the existing window.":e.Message));Console.ResetColor();return 1;}
+  }catch(Exception e){Console.ForegroundColor=ConsoleColor.Yellow;Console.WriteLine("  "+T(e is IOException&&e.Message.Contains("panel.lock")?"VxConsole is already running. Check the existing window.":e.Message));Console.ResetColor();return 1;}
  }
  static void Background(Action act){var t=new Thread(()=>{try{act();}catch(Exception e){Log(e.Message);}});t.IsBackground=true;t.Start();}
- static void Open(){try{Process.Start(new ProcessStartInfo(Origin+"/"){UseShellExecute=true});}catch{Console.WriteLine("Open "+Origin+" in your browser.");}}
+ static void Open(){try{Process.Start(new ProcessStartInfo(Origin+"/"){UseShellExecute=true});}catch{Console.WriteLine(T("Open ")+Origin+T(" in your browser."));}}
 
 }
 

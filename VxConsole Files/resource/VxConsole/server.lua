@@ -164,7 +164,7 @@ local function execute(j)
         return ExecuteCommand(j.text)
     elseif j.op=='announce' then
         local restart=j.sound=='restart'
-        return TriggerClientEvent('VxConsole:notice',-1,restart and 'Server restart' or 'Server announcement',j.text,restart and 'restart' or 'announce')
+        return TriggerClientEvent('VxConsole:notice',-1,restart and 'Server restart' or 'Server announcement',j.text,restart and 'restart' or 'announce',cfg.locale,j.system or restart)
     elseif j.op=='unban' then
         for i,b in ipairs(bans) do if b.ref==j.ref then table.remove(bans,i) persist() return end end
         error('Ban no longer active')
@@ -178,7 +178,7 @@ local function execute(j)
         persist()
     end
     if j.op=='kick' or j.op=='ban' then DropPlayer(id,j.op..': '..j.text)
-    elseif j.op=='warn' or j.op=='message' then TriggerClientEvent('VxConsole:notice',tonumber(id),j.op=='warn' and 'Staff warning' or 'Staff message',j.text) end
+    elseif j.op=='warn' or j.op=='message' then TriggerClientEvent('VxConsole:notice',tonumber(id),j.op=='warn' and 'Staff warning' or 'Staff message',j.text,nil,cfg.locale,false) end
 end
 local function sync()
     if not cfg and not reloadPair() then return end
@@ -206,6 +206,7 @@ local function sync()
         for _,j in ipairs(jobs) do
             if j.op=='staffSync' then
                 roles=j.roles or {}
+                cfg.locale=j.locale or 'en'
                 validUntil=GetGameTimer()+6500
             elseif os.time()*1000<j['until'] then
                 local ok,err=pcall(execute,j)

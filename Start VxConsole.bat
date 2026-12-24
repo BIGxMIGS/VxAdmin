@@ -9,12 +9,12 @@ if not exist "Core.cs" if exist "runtime\Core.cs" cd /d "runtime"
 if not exist "Core.cs" goto missing
 echo.
 echo   VxConsole   /   VI:MP
-echo   Starting the panel. Keep this window open.
+echo   Windows   /   0.2.6
 echo.
 set "VX_ACTION=desktop"
-for %%A in (setup login account remove deploy panel start) do if /i "%~1"=="%%A" set "VX_ACTION=%%A"
+for %%A in (setup network language login account remove deploy panel start) do if /i "%~1"=="%%A" set "VX_ACTION=%%A"
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -Command ^
- "$ErrorActionPreference='Stop'; try {" ^
+ "$ErrorActionPreference='Stop'; try { [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);" ^
  "$folder=[Environment]::CurrentDirectory; $source=@('Core','Access','Host','Panel','Maintenance','Resources','Editor') | ForEach-Object { [IO.Path]::Combine($folder,$_+'.cs') };" ^
  "if([IO.File]::Exists([IO.Path]::Combine($folder,'Legacy.cs'))){$source+=[IO.Path]::Combine($folder,'Legacy.cs')};" ^
  "Add-Type -Path $source -ReferencedAssemblies System.Web.Extensions,System.Net.Http,System.IO.Compression,System.Security,System,System.Core,System.Xml;" ^

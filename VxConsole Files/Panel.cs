@@ -93,7 +93,7 @@ public static partial class BM {
     if(a.B("staffSync")){
      var roles=new D();
      foreach(var p in Snap.Rows("players")){var r=Assigned(p.S("ref"));if(r!=null)roles[p.S("ref")]=r.ToDictionary(k=>k,k=>true);}
-     jobs.Insert(0,O("op","staffSync","roles",roles));
+     jobs.Insert(0,O("op","staffSync","roles",roles,"locale",Locale));
     }
     return jobs;
    }
@@ -118,7 +118,7 @@ public static partial class BM {
    }
    var logs=Logs.Cast<D>().Where(x=>x.N("id")>cursor).ToList();int limit=game?40:400;
    string phase=Retry>0?"Recovering":Stopping?"Stopping":Manager!=""&&Identity==""?"Checking":!Running()?"Offline":live?"Online":"Waiting for bridge";
-   var state=O("who",who,"rights",rights,"live",live,"phase",phase,"uptime",Running()?Math.Max(1,(Now()-Started)/1000):0,
+   var state=O("listing",ListingStatus(),"locale",Locale,"who",who,"rights",rights,"live",live,"phase",phase,"uptime",Running()?Math.Max(1,(Now()-Started)/1000):0,
     "host",game?null:O("total",mem.total,"free",mem.free,"cores",Environment.ProcessorCount),"players",players,
     "resources",live&&can("resources")?Snap.A("resources"):can("updates")?Inventory():new L(),"bans",live&&can("ban")?Snap.A("bans"):new L(),"max",live?Snap.Get("max"):0,
     "times",State.A("times"),"broadcasts",can("schedule")?State.A("broadcasts"):new L(),
@@ -156,7 +156,7 @@ public static partial class BM {
     Job("announce",O("sound","restart","text","Server restarting in "+minutes+" min."),who);
     Due=Now()+minutes*60000;SecondsLeft=minutes*60;detail=minutes+" min";response="Restart countdown started";
    }
-  }else if(op=="cancelCountdown"){need("restart");Must(Due>0,"No pending countdown");Due=0;Announce("The manual server restart has been cancelled.",false);}
+  }else if(op=="cancelCountdown"){need("restart");Must(Due>0,"No pending countdown");Due=0;Announce("The manual server restart has been cancelled.",false,true);}
   else if(op=="console"){
    need("console");var line=Valid(a.S("text"),150);var match=Regex.Match(line,@"^(start|ensure|stop|restart) ([\w.-]+)$");
    if(match.Success)return ActionFor(who,rights,O("op","resource","name",match.Groups[2].Value,"verb",match.Groups[1].Value),game);

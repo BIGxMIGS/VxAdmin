@@ -1,6 +1,83 @@
 'use strict'
 const $=s=>document.querySelector(s),game=typeof GetParentResourceName==='function'
 document.body.className=game?'game':'web'
+// Only translate interface strings. Player names, command input and raw server logs stay intact.
+const dictionary=JSON.parse(document.getElementById('vx-strings').textContent)
+const languages=['en','es','de','ru','fr']
+const languageNames=['English','Español','Deutsch','Русский','Français']
+const preferenceKey='vxconsole.locale'
+let preferred=''
+try{preferred=localStorage.getItem(preferenceKey)||''}catch{}
+let defaultLang=document.documentElement.lang
+let lang=languages.includes(preferred)?preferred:defaultLang
+function tr(s){
+ if(typeof s!=='string'||lang==='en')return s
+ const k=s.trim(),row=dictionary[k]
+ return Array.isArray(row)?s.replace(k,()=>row[languages.indexOf(lang)-1]||k):s
+}
+function systemMessage(s){
+ if(typeof s!=='string'||lang==='en'||!s)return s
+ const restart=s.match(/^Server restarting in (\d+) (min|seconds)\.$/)
+ if(restart)return tr('Server restarting in')+' '+restart[1]+' '+(restart[2]==='min'?'min':tr('seconds'))+'.'
+ if(tr(s)!==s)return tr(s)
+ for(const prefix of ['Update available','Up to date','Saved group','Deleted','Requested •','Assigned','Maintenance:','Checked','GitHub HTTP','Revive sent to #','Local edit','Check failed','Installed','Restart in','Saved','Linked','Removed','Invalid','Disconnected','Signed in until','Player left','Server restart']){
+  if(s.startsWith(prefix+' '))return tr(prefix)+s.slice(prefix.length)
+ }
+ return s
+}
+const fixedUI=[]
+for(const el of document.querySelectorAll('body *:not(script):not(style)')){
+ for(const node of el.childNodes){
+  if(node.nodeType!==3||!node.data.trim())continue
+  const text=node.data
+  if(el.id==='flightTip')continue
+  fixedUI.push(()=>{
+   if(text.includes('MANAGEMENT'))node.data=text.replace('MANAGEMENT',tr('MANAGEMENT'))
+   else if(text.includes('Sign in')&&text.includes('→'))node.data=text.replace('Sign in',tr('Sign in'))
+   else node.data=tr(text)
+  })
+ }
+ for(const attr of ['placeholder','aria-label','title']){
+  if(!el.hasAttribute(attr))continue
+  const text=el.getAttribute(attr)
+  fixedUI.push(()=>el.setAttribute(attr,tr(text)))
+ }
+}
+function applyLocale(){
+ document.documentElement.lang=lang
+ for(const update of fixedUI)update()
+ for(const b of document.querySelectorAll('.languageButton')){
+  b.textContent=tr('Language')+' · '+languageNames[languages.indexOf(lang)]
+ }
+}
+function serverLocale(code){
+ if(!languages.includes(code))return
+ defaultLang=code
+ if(!languages.includes(preferred)&&lang!==code){lang=code;applyLocale()}
+}
+applyLocale()
+for(const b of document.querySelectorAll('.languageButton'))b.onclick=()=>{
+ const dialog=document.getElementById('languages')
+ dialog.replaceChildren()
+ for(const [i,title] of [tr('Use default language'),...languageNames].entries()){
+  const option=document.createElement('button')
+  option.type='button';option.textContent=title
+  option.onclick=()=>{
+   preferred=languages[i-1]||''
+   try{localStorage.setItem(preferenceKey,preferred)}catch{}
+   lang=preferred||defaultLang
+   dialog.close();applyLocale()
+   if(state&&active){
+    delete document.querySelector('#expiry').dataset.expiry
+    if(game)useKeys(bindings)
+    render({...state,logs:[]},true)
+   }
+  }
+  dialog.append(option)
+ }
+ dialog.showModal()
+}
+
 const paths={
  Staff:'M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8 12l3 3 5-6',
  'Server.cfg':'M5 3h10l4 4v14H5z M14 3v6h5 M8 13h8 M8 17h6',
@@ -18,12 +95,12 @@ const paths={
 }
 const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>'
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
-const button=(op,title,cls='',key='')=>'<button type="button" class="'+cls+'" data-op="'+op+'" data-key="'+esc(key)+'">'+esc(title)+'</button>'
-const card=(title,body,tools='')=>'<section class="card"><div class="bar"><h2>'+esc(title)+'</h2>'+tools+'</div>'+body+'</section>'
+const button=(op,title,cls='',key='')=>'<button type="button" class="'+cls+'" data-op="'+op+'" data-key="'+esc(key)+'">'+esc(tr(title))+'</button>'
+const card=(title,body,tools='')=>'<section class="card"><div class="bar"><h2>'+esc(tr(title))+'</h2>'+tools+'</div>'+body+'</section>'
 const item=(title,sub,tools='')=>'<div class="item"><div><b>'+esc(title)+'</b><p>'+esc(sub)+'</p></div><div class="row">'+tools+'</div></div>'
 const empty=s=>'<div class="empty">'+esc(s)+'</div>'
-const field=(label,key,placeholder='',value='',req=true)=>'<label>'+esc(label)+'<input name="'+key+'" placeholder="'+esc(placeholder)+'" value="'+esc(value)+'" '+(req?'required':'')+'></label>'
-const area=(label,key,value='')=>'<label>'+esc(label)+'<textarea name="'+key+'">'+esc(value)+'</textarea></label>'
+const field=(label,key,placeholder='',value='',req=true)=>'<label>'+esc(tr(label))+'<input name="'+key+'" placeholder="'+esc(placeholder)+'" value="'+esc(value)+'" '+(req?'required':'')+'></label>'
+const area=(label,key,value='')=>'<label>'+esc(tr(label))+'<textarea name="'+key+'">'+esc(value)+'</textarea></label>'
 let state,page='Overview',cursor=0,lines=[],query='',active=!game,polling=false,toastTimer,noticeTimer,reqId=0,submit,epoch=0
 const pending=new Map(),can=p=>state.rights.includes(p)
 let compact=false,switchKey='Tab',openKey='F11'
@@ -33,7 +110,7 @@ const bindKeys=[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',...Array.from({length:
 function useKeys(keys){
  bindings=keys
  switchKey=keys.switch??'TAB';openKey=keys.panel??'F11'
- $('#flightTip').textContent='NOCLIP   ·   '+[keys.forward,keys.left,keys.back,keys.right].join(' ')+' move   /   '+keys.rise+' ↑   '+keys.descend+' ↓   '+keys.fast+' fast'
+ $('#flightTip').textContent='NOCLIP   ·   '+[keys.forward,keys.left,keys.back,keys.right].join(' ')+tr(" move   /   ")+keys.rise+' ↑   '+keys.descend+' ↓   '+keys.fast+tr(" fast")
 }
 // Embedded game browsers may not draw native popup windows. Keep the original
 // controls for form submission and render the choices inside the game surface.
@@ -47,9 +124,9 @@ function gamePickers(root){
   trigger.className='pickButton'
   trigger.dataset.field=field.name||field.id
   trigger.setAttribute('aria-haspopup','dialog')
-  const title=bindNames[field.name]||field.getAttribute('aria-label')||({minutes:'Delay',kind:'Event type'})[field.name||field.id]||'Choose an option'
+  const title=tr(bindNames[field.name])||field.getAttribute('aria-label')||({minutes:tr("Delay"),kind:tr("Event type")})[field.name||field.id]||tr("Choose an option")
   function sync(){
-   trigger.textContent=field.selectedOptions[0]?.text||title
+   trigger.textContent=field.selectedOptions[0]?.text||tr(title)
    trigger.setAttribute('aria-label',title+' · '+trigger.textContent)
   }
   field.hidden=true
@@ -60,7 +137,7 @@ function gamePickers(root){
    const grid=$('#choices')
    grid.replaceChildren()
    grid.classList.toggle('keyGrid',!!bindNames[field.name])
-   $('#pickTitle').textContent=title
+   $('#pickTitle').textContent=tr(title)
    for(const option of field.options){
     const choice=document.createElement('button')
     choice.type='button'
@@ -90,19 +167,19 @@ function showKeys(){
   if(['noclip','reviveSelf','revivePlayer'].includes(name)&&!state.tools?.[name])continue
   if(name==='panel'||name==='forward'){
    const section=document.createElement('small')
-   section.textContent=movement?'NOCLIP MOVEMENT':'MENU & ACTIONS'
+   section.textContent=movement?tr("NOCLIP MOVEMENT"):tr("MENU & ACTIONS")
    fields.append(section)
   }
   const row=document.createElement('label'),input=document.createElement('select')
-  input.name=name;row.textContent=label
-  if(!movement)input.add(new Option('Unbound',''))
+  input.name=name;row.textContent=tr(label)
+  if(!movement)input.add(new Option(tr('Unbound'),''))
   for(const key of bindKeys)input.add(new Option(key,key))
   input.value=bindings[name]||''
   row.append(input);fields.append(row)
  }
  $('#keyError').textContent=''
  if(state.tools?.noclip){
-  fields.insertAdjacentHTML('beforeend','<label class="pitchSetting">Follow camera pitch · forward / back<input id="followPitch" type="checkbox"></label>')
+  fields.insertAdjacentHTML('beforeend',("<label class=\"pitchSetting\">"+esc(tr("Follow camera pitch · forward / back"))+"<input id=\"followPitch\" type=\"checkbox\"></label>"))
   $('#followPitch').checked=followPitch
  }
  gamePickers(fields)
@@ -113,16 +190,16 @@ async function saveKeys(reset){
  const used=new Map()
  if(!reset)for(const [name,key] of Object.entries(keys)){
   if(!key)continue
-  if(used.has(key)){$('#keyError').textContent=key+' is assigned to both '+used.get(key)+' and '+bindNames[name]+'.';return}
-  used.set(key,bindNames[name])
+  if(used.has(key)){$('#keyError').textContent=key+tr(" is assigned to both ")+used.get(key)+tr(" and ")+tr(bindNames[name])+'.';return}
+  used.set(key,tr(bindNames[name]))
  }
  try{
   const saved=await (await nui('bindings',{reset,keys,followPitch:$('#followPitch')?.checked})).json()
   if(saved.error)throw Error(saved.error)
   followPitch=saved.followPitch??(reset?true:$('#followPitch')?.checked??followPitch)
   useKeys(saved.keys);quick();$('#keysDialog').close()
-  toast(reset?'Default controls restored':'Keybinds saved')
- }catch(e){$('#keyError').textContent=e.message}
+  toast(reset?tr("Default controls restored"):tr("Keybinds saved"))
+ }catch(e){$('#keyError').textContent=systemMessage(e.message)}
 }
 $('#miniKeys').onclick=showKeys
 $('#fullKeys').onclick=showKeys
@@ -135,7 +212,7 @@ function playerById(){
 }
 function targetChanged(){
  const p=playerById()
- $('#targetName').textContent=p?p.name:$('#target').value?'No other player with that ID':''
+ $('#targetName').textContent=p?p.name:$('#target').value?tr("No other player with that ID"):''
  $('#byid button').disabled=!p
 }
 function quick(){
@@ -145,16 +222,16 @@ function quick(){
  $('#fullKeys').hidden=!game
  if(!compact)return
  const tools=state.tools||{}
- $('#identity').textContent=state.who.replace(/^ACE /,'')+'   ·   '+state.players.length+' online'
+ $('#identity').textContent=state.who.replace(/^ACE /,'')+'   ·   '+state.players.length+tr(" online")
  $('#flight').hidden=!tools.noclip
- $('#mode').textContent=(bindings.noclip?bindings.noclip+' · ':'')+(state.flying?'ON':'OFF')
+ $('#mode').textContent=(bindings.noclip?bindings.noclip+' · ':'')+(state.flying?tr("ON"):tr("OFF"))
  $('#restore kbd').hidden=!bindings.reviveSelf
  $('#restore kbd').textContent=bindings.reviveSelf||''
  $('#restore').hidden=!tools.reviveSelf
  $('#byid').hidden=!tools.revivePlayer
  $('#quickAnnounce').hidden=!can('announce')
  $('#quickConsole').hidden=!can('logs')
- const shortcuts={heal:'Heal self',back:'Teleport back',repair:'Repair vehicle',flip:'Flip vehicle'}
+ const shortcuts={heal:tr("Heal self"),back:tr("Teleport back"),repair:tr("Repair vehicle"),flip:tr("Flip vehicle")}
  setMarkup($('#staffShortcuts'),Object.entries(shortcuts).filter(([k])=>tools[k]).map(([k,label])=>button('utility',label,'',k)).join(''))
  $('#expand kbd').textContent=switchKey||'→'
  targetChanged()
@@ -183,10 +260,17 @@ $('#restore').onclick=()=>tool({op:'reviveSelf'})
 $('#byid').onsubmit=e=>{
  e.preventDefault()
  const p=playerById()
- if(p)modal('Revive #'+p.id+' · '+p.name,'<p>Send a revive to this player?</p>','Revive',()=>({op:'revivePlayer',target:String(p.id),ref:p.ref}))
+ if(p)modal(tr("Revive #")+p.id+' · '+p.name,("<p>"+esc(tr("Send a revive to this player?"))+"</p>"),tr("Revive"),()=>({op:'revivePlayer',target:String(p.id),ref:p.ref}))
 }
 document.addEventListener('keydown',e=>{
  if(!game||!active||e.isComposing)return
+ if($('#languages').open){
+  if(e.key==='Backspace'||e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();$('#languages').close()}
+  else if(['ArrowDown','ArrowUp'].includes(e.key)){
+   e.preventDefault();const opts=[...$('#languages').children];opts[(opts.indexOf(e.target)+(e.key==='ArrowUp'?-1:1)+opts.length)%opts.length].focus()
+  }
+  return
+ }
  if(picker.open){
   if(['Backspace','Escape'].includes(e.key)){
    e.preventDefault();e.stopImmediatePropagation();picker.close()
@@ -240,10 +324,11 @@ document.addEventListener('keydown',e=>{
  }
 })
 function toast(s){
- clearTimeout(toastTimer);$('#toast').hidden=false;$('#toast').textContent=s
+ clearTimeout(toastTimer);$('#toast').hidden=false;$('#toast').textContent=systemMessage(s)
  toastTimer=setTimeout(()=>$('#toast').hidden=true,4500)
 }
 function reset(){
+ $('#languages').close()
  cfgDraft=null
  picker.close()
  frozen=null
@@ -257,13 +342,13 @@ const nui=(path,data)=>fetch('https://'+GetParentResourceName()+'/'+path,{method
 if(game)window.addEventListener('message',e=>{
  const a=e.data
  if(a.kind==='open')followPitch=a.followPitch!==false
- if(a.kind==='open'){useKeys(a.keys||{});compact=a.mini!==false;active=true;render(JSON.parse(a.payload).data,true);if(a.focusPlayer&&!$('#byid').hidden)$('#target').focus();else if(compact)focusMini()}
+ if(a.kind==='open'){serverLocale(JSON.parse(a.payload).data.locale);useKeys(a.keys||{});compact=a.mini!==false;active=true;render(JSON.parse(a.payload).data,true);if(a.focusPlayer&&!$('#byid').hidden)$('#target').focus();else if(compact)focusMini()}
  if(a.kind==='flight'){if(a.keys)useKeys(a.keys);$('#flightTip').hidden=!a.on;if(state)state.flying=a.on}
  if(a.kind==='close')reset()
  if(a.kind==='reply')pending.get(a.id)?.(JSON.parse(a.payload))
  if(a.kind==='notice'){
   if(a.sound==='announce'||a.sound==='restart')playAlert(a.sound,a.volume)
-  clearTimeout(noticeTimer);$('#notice').hidden=false;$('#notice b').textContent=a.title;$('#notice div').textContent=a.text
+  clearTimeout(noticeTimer);$('#notice').hidden=false;serverLocale(a.locale);$('#notice b').textContent=tr(a.title);$('#notice div').textContent=a.system||['Staff tools','VxConsole','Noclip'].includes(a.title)?systemMessage(a.text):a.text
   noticeTimer=setTimeout(()=>$('#notice').hidden=true,9000)
  }
 })
@@ -283,17 +368,17 @@ async function saveStaff(request){
    if(response.status===401)reset()
    return await response.json()
   }catch(err){
-   if(response&&!response.ok)throw Error('Staff save rejected (HTTP '+response.status+'). Check your session and panel address.')
+   if(response&&!response.ok)throw Error(tr("Staff save rejected (HTTP ")+response.status+tr("). Check your session and panel address."))
   }
  }
- throw Error('Could not confirm this save. Reconnect using the address in VxConsole, then check Staff before trying again. If a login exists without a password, revoke it and grant access again.')
+ throw Error(tr("Could not confirm this save. Reconnect using the address in VxConsole, then check Staff before trying again. If a login exists without a password, revoke it and grant access again."))
 }
 async function api(request){
  let result
  if(game){
   result=await new Promise((resolve,reject)=>{
    const id=++reqId
-   const timer=setTimeout(()=>{pending.delete(id);reject(Error('Staff request timed out'))},7500)
+   const timer=setTimeout(()=>{pending.delete(id);reject(Error(tr("Staff request timed out")))},7500)
    pending.set(id,r=>{clearTimeout(timer);pending.delete(id);resolve(r)})
    nui('api',{id,request}).catch(reject)
   })
@@ -304,7 +389,7 @@ async function api(request){
   if(r.status===401)reset()
   result=await r.json()
  }
- if(result.error)throw Error(result.error)
+ if(result.error)throw Error(systemMessage(result.error))
  return result.data
 }
 async function poll(){
@@ -317,7 +402,7 @@ async function poll(){
   if(active&&epoch===id&&page===requested&&(!state||!$('dialog[open]')&&performance.now()>=typingUntil))render(s,!state)
  }catch(e){
   if(game&&/access denied|permission denied/i.test(e.message))return $('#exit').click()
-  if(active){$('#phase').textContent='Reconnecting…';$('#phase').className='';if(!state)toast(e.message)}
+  if(active){$('#phase').textContent=tr("Reconnecting…");$('#phase').className='';if(!state)toast(e.message)}
  }finally{polling=false}
 }
 let typingUntil=0,searchTimer,nextPoll=0
@@ -333,15 +418,16 @@ $('#auth').onsubmit=async e=>{
  try{
   await api({op:'login',...Object.fromEntries(new FormData(e.target))})
   e.target.reset();active=true;await poll()
- }catch(err){$('#error').textContent=err.message}
+ }catch(err){$('#error').textContent=systemMessage(err.message)}
 }
 $('#exit').onclick=async()=>{
  try{if(game)await nui('close',{});else await api({op:'logout'});reset()}
- catch{if(active)toast('Could not sign out. Reconnect and try again.')}
+ catch{if(active)toast(tr("Could not sign out. Reconnect and try again."))}
 }
 document.addEventListener('keydown',e=>{if(game&&active&&e.key==='Escape'&&!$('dialog[open]'))$('#exit').click()})
 function duration(n){return Math.floor(n/3600)+'h '+Math.floor(n%3600/60)+'m '+n%60+'s'}
 function render(s,first){
+ serverLocale(s.locale)
  const restarted=!game&&state&&s.instance!==state.instance
  const switched=!game&&state&&s.who!==state.who
  if(restarted||switched){
@@ -357,25 +443,25 @@ function render(s,first){
   $('#expiry').hidden=false
   if($('#expiry').dataset.expiry!==String(s.sessionExpires)){
    $('#expiry').dataset.expiry=s.sessionExpires
-   $('#expiry').textContent='Signed in until '+new Date(s.sessionExpires).toLocaleString(undefined,{weekday:'short',hour:'2-digit',minute:'2-digit'})
+   $('#expiry').textContent=tr("Signed in until ")+new Date(s.sessionExpires).toLocaleString(lang,{weekday:'short',hour:'2-digit',minute:'2-digit'})
   }
  }
  if(changed){
   if(!first)page='Overview'
-  $('#who').textContent=s.who;$('#exit').textContent=game?'Close panel':'Sign out'
+  $('#who').textContent=s.who;$('#exit').textContent=game?tr("Close panel"):tr("Sign out")
   const pages={Overview:'view',Console:'logs',Monitor:'view',Players:'view',Staff:'staff',Resources:'resources','Server.cfg':'updates',Bans:'ban',Schedule:'schedule',Activity:'audit',Settings:'updates',Updates:can('updates')?'none':'view'}
-  $('nav').innerHTML=Object.entries(pages).filter(([,r])=>can(r)).map(([k])=>'<button data-page="'+k+'">'+icon(k)+k+'</button>').join('')
+  $('nav').innerHTML=Object.entries(pages).filter(([,r])=>can(r)).map(([k])=>'<button data-page="'+k+'">'+icon(k)+esc(tr(k))+'</button>').join('')
   $('#announce').hidden=!can('announce')
  }
- if($('#phase').textContent!==s.phase)$('#phase').textContent=s.phase
+ if($('#phase').textContent!==tr(s.phase))$('#phase').textContent=tr(s.phase)
  $('#phase').classList.toggle('online',s.live)
  $('#countdown').hidden=!s.countdown
- if(s.countdown)$('#countdown').innerHTML='<b>Restart in '+duration(Math.max(0,Math.ceil((s.countdown-s.clock)/1000)))+'</b>'+(can('restart')?button('cancelCountdown','Cancel restart'):'')
- const stats=[['Players',s.live?s.players.length+' / '+s.max:'—','Players'],['Uptime',s.uptime?duration(s.uptime):'—','Schedule']]
- if(can('resources'))stats.push(['Running resources',s.live?s.resources.filter(r=>r.state==='started').length:'—','Resources'])
- if(s.host)stats.push(['Host memory',Math.round((1-s.host.free/s.host.total)*100)+'% used','Activity'])
+ if(s.countdown)$('#countdown').innerHTML=("<b>"+esc(tr("Restart in "))+"")+duration(Math.max(0,Math.ceil((s.countdown-s.clock)/1000)))+'</b>'+(can('restart')?button('cancelCountdown',tr("Cancel restart")):'')
+ const stats=[['Players',s.live?s.players.length+' / '+s.max:'—','Players'],[tr("Uptime"),s.uptime?duration(s.uptime):'—','Schedule']]
+ if(can('resources'))stats.push([tr("Running resources"),s.live?s.resources.filter(r=>r.state==='started').length:'—','Resources'])
+ if(s.host)stats.push([tr("Host memory"),Math.round((1-s.host.free/s.host.total)*100)+tr("% used"),'Activity'])
  const statBox=$('#stats')
- if(statBox.childElementCount!==stats.length||changed)statBox.innerHTML=stats.map(([k,v,i])=>'<article>'+icon(i)+'<small>'+k.toUpperCase()+'</small><b>'+esc(v)+'</b></article>').join('')
+ if(statBox.childElementCount!==stats.length||changed)statBox.innerHTML=stats.map(([k,v,i])=>'<article>'+icon(i)+'<small>'+esc(tr(k).toUpperCase())+'</small><b>'+esc(v)+'</b></article>').join('')
  else stats.forEach(([,v],i)=>{const el=statBox.children[i].querySelector('b');if(el.textContent!==String(v))el.textContent=v})
  if(s.logs.length){lines=lines.concat(s.logs).slice(-800);cursor=lines.at(-1).id}
  if(game){quick();if(compact)return}
@@ -384,29 +470,38 @@ function render(s,first){
 }
 let frozen=null
 function versionRows(s,detail=false){
- if(!s.versions)return empty('Waiting for version information')
+ if(!s.versions)return empty(tr("Waiting for version information"))
  return ['server','panel'].map(k=>{
-  const v=s.versions[k],name=k==='server'?'VI:MP server':'VxConsole'
+  const v=s.versions[k],name=k==='server'?tr("VI:MP server"):'VxConsole'
   if(!v)return ''
   const actionable=['missing','update','unknown','pending'].includes(v.kind)
   const dest=v.kind==='missing'?'paths':k
   const click=!detail&&actionable
   const tag=click?'button':'div'
-  return '<'+tag+' class="versionRow '+esc(v.kind)+'"'+(click?' data-op="versionDetail" data-key="'+dest+'"':'')+'><span><b>'+name+'</b><em>'+esc(v.version?'v'+v.version:'—')+'</em></span><span class="versionStatus">'+esc(v.label)+(v.latest?' · '+esc(v.latest):'')+(click?'  →':'')+'</span></'+tag+'>'
+  return '<'+tag+' class="versionRow '+esc(v.kind)+'"'+(click?' data-op="versionDetail" data-key="'+dest+'"':'')+'><span><b>'+name+'</b><em>'+esc(v.version?'v'+v.version:'—')+'</em></span><span class="versionStatus">'+esc(systemMessage(v.label))+(v.latest?' · '+esc(v.latest):'')+(click?'  →':'')+'</span></'+tag+'>'
  }).join('')
+}
+function listingCard(s){
+ const {status='Checking',localOnly=false,port=''}=s.listing||{}
+ const tone=localOnly||status==='Connection failed'||status==='Unverified'?'bad':status==='Verified'?'good':'muted'
+ const hint=localOnly?'Listed but local only. Run the network command.':status==='Unverified'?'Check the game port and firewall.':status==='Private'?'Listing off. Direct connections may still work.':''
+ return card(tr('Masterlist'),'<div class="pad listing"><strong class="'+tone+'">'+esc(tr(status))+'</strong>'+
+   (port?' <code>· '+esc(tr('Game port'))+' '+esc(port)+'</code>':'')+
+   (hint?'<p class="'+tone+'">'+esc(tr(hint))+'</p>':'')+
+   (localOnly?'<code>&amp; &#39;.\\Start VxConsole.bat&#39; network</code>':'')+'</div>')
 }
 function versionCard(s){
  const checked=s.versions?.updatedAt
- return card('Versions',versionRows(s)+'<div class="checked">'+(checked?'Checked '+new Date(checked).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+' · every 6h':'Checking releases…')+'</div>',button('versionDetail','View','', 'versions'))
+ return card(tr("Versions"),versionRows(s)+'<div class="checked">'+(checked?tr("Checked ")+new Date(checked).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+tr(" · every 6h"):tr("Checking releases…"))+'</div>',button('versionDetail',tr("View"),'', 'versions'))
 }
 function activityEntry(time,label,message,kind){
  const date=new Date(time)
  const stamp=(kind==='staff'?date.toLocaleDateString('en-GB',{day:'2-digit',month:'short'})+' ':'')+date.toLocaleTimeString('en-GB')
- return '<div class="activityRow '+esc(kind)+'" tabindex="0" title="'+esc(date.toLocaleString()+' · '+label+' · '+message)+'"><time>'+esc(stamp)+'</time><b>'+esc(label)+'</b><span>'+esc(message)+'</span></div>'
+ return '<div class="activityRow '+esc(kind)+'" tabindex="0" title="'+esc(date.toLocaleString(lang)+' · '+label+' · '+message)+'"><time>'+esc(stamp)+'</time><b>'+esc(label)+'</b><span>'+esc(message)+'</span></div>'
 }
 function activityRows(s,n=5,filter=''){
  const rows=s.events.filter(e=>(!filter||filter===e.kind)&&(page!=='Monitor'||[e.label,e.message].join(' ').toLowerCase().includes(query))).slice(0,n)
- return rows.map(e=>activityEntry(e.time,e.label,e.message,e.kind)).join('')||empty('No matching activity yet.')
+ return rows.map(e=>activityEntry(e.time,e.kind==='player'||e.kind==='resource'?e.label:tr(e.label),e.message,e.kind)).join('')||empty(tr("No matching activity yet."))
 }
 function graph(s,key,title,unit=''){
  const data=s.samples.filter(i=>i[key]!=null)
@@ -414,12 +509,12 @@ function graph(s,key,title,unit=''){
  const max=Math.max(1,...data.map(i=>i[key])),last=data.at(-1)
  const points=data.map((d,i)=>[Math.round((i+120-data.length)*320/119),Math.round(73-d[key]*62/max)])
  const path=points.map(([x,y])=>x+','+y).join(' ')
- return '<section class="chart"><small>'+title+'</small><div><b>'+last[key]+unit+'</b> <span>Peak '+max+unit+'</span></div><svg viewBox="0 0 326 80" preserveAspectRatio="none" aria-label="'+title+' trend"><path d="M0 12H320M0 42H320M0 73H320" stroke="#263442" stroke-dasharray="3 5"/><polyline points="'+path+'" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="320" cy="'+points.at(-1)[1]+'" r="3" fill="currentColor"/></svg></section>'
+ return '<section class="chart"><small>'+title+'</small><div><b>'+last[key]+unit+("</b> <span>"+esc(tr("Peak "))+"")+max+unit+'</span></div><svg viewBox="0 0 326 80" preserveAspectRatio="none" aria-label="'+title+' trend"><path d="M0 12H320M0 42H320M0 73H320" stroke="#263442" stroke-dasharray="3 5"/><polyline points="'+path+'" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="320" cy="'+points.at(-1)[1]+'" r="3" fill="currentColor"/></svg></section>'
 }
 function diagnostics(m){
- const labels={root:'Server folder',exe:'vimp-server.exe',data:'Data folder',cfg:'server.cfg',resources:'Resources folder',target:'VxConsole',metadata:'installed.json'}
+ const labels={root:tr("Server folder"),exe:'vimp-server.exe',data:tr("Data folder"),cfg:'server.cfg',resources:tr("Resources folder"),target:'VxConsole',metadata:'installed.json'}
  const entries=Object.entries(m.errors||{})
- return entries.length?entries.map(([k,v])=>'<p class="bad">'+esc(labels[k]||k)+' · '+esc(v)+'</p>').join(''):'<p class="good">Server and bridge files detected</p>'
+ return entries.length?entries.map(([k,v])=>'<p class="bad">'+esc(tr(labels[k]||k))+' · '+esc(systemMessage(v))+'</p>').join(''):("<p class=\"good\">"+esc(tr("Server and bridge files detected"))+"</p>")
 }
 function jumpToVersions(key){
  page=can('updates')?'Settings':'Updates'
@@ -432,7 +527,7 @@ function jumpToVersions(key){
  }
 }
 function logTools(){
- return '<div class="logTools"><input type="search" id="logQuery" aria-label="Search log" placeholder="Search console"><select id="sourceFilter" aria-label="Filter by script"></select><select id="severity" aria-label="Filter by severity"><option value="">All levels</option><option value="warn">Warnings</option><option value="error">Errors</option></select></div>'
+ return ("<div class=\"logTools\"><input type=\"search\" id=\"logQuery\" aria-label=\""+esc(tr("Search log"))+"\" placeholder=\""+esc(tr("Search console"))+"\"><select id=\"sourceFilter\" aria-label=\""+esc(tr("Filter by script"))+"\"></select><select id=\"severity\" aria-label=\""+esc(tr("Filter by severity"))+"\"><option value=\"\">"+esc(tr("All levels"))+"</option><option value=\"warn\">"+esc(tr("Warnings"))+"</option><option value=\"error\">"+esc(tr("Errors"))+"</option></select></div>")
 }
 
 function visibleLogs(){
@@ -445,9 +540,9 @@ function refreshFeed(feed){
  const names=[...new Set((frozen||lines).map(l=>l.source).filter(Boolean).concat(selected||[]))].sort()
  const list=names.join('|')
  if(filter.dataset.list!==list){
-  filter.replaceChildren(new Option('All scripts',''),...names.map(name=>new Option(name,name)))
+  filter.replaceChildren(new Option(tr("All scripts"),''),...names.map(name=>new Option(name,name)))
   filter.value=selected
-  if(game)filter.nextElementSibling.textContent=filter.selectedOptions[0]?.text||'All scripts'
+  if(game)filter.nextElementSibling.textContent=filter.selectedOptions[0]?.text||tr("All scripts")
   filter.dataset.list=list
  }
  const follow=!feed.dataset.last||feed.scrollHeight-feed.scrollTop-feed.clientHeight<60
@@ -466,7 +561,7 @@ function refreshFeed(feed){
   if(l.level){
    const flag=document.createElement('b')
    flag.className=l.level==='warn'?'warn':'bad'
-   flag.textContent=l.level==='warn'?'WARN':'ERROR'
+   flag.textContent=l.level==='warn'?tr("WARN"):tr("ERROR")
    row.append(flag)
   }
   row.append(document.createTextNode(stamp?l.text.slice(stamp[0].length):l.text))
@@ -474,41 +569,41 @@ function refreshFeed(feed){
  }
  if(append)feed.append(rows)
  else if(rows.childElementCount)feed.replaceChildren(rows)
- else feed.innerHTML=empty(lines.length?'No log entries match these filters.':'Console output will appear when VI:MP starts.')
+ else feed.innerHTML=empty(lines.length?tr("No log entries match these filters."):tr("Console output will appear when VI:MP starts."))
  feed.dataset.last=cursor
  if(follow)feed.scrollTop=feed.scrollHeight
 }
 function show(){
  query='';frozen=null
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page))
- $('#title').textContent=page
+ $('#title').textContent=tr(page)
  if(page==='Server.cfg'){showConfig();return}
  let html=''
  if(page==='Overview'||page==='Console'){
-  const consoleBox=card('Live console',logTools()+'<div id="feed"></div>'+(can('console')?'<form id="cmd"><b>›</b><input aria-label="VI:MP command" placeholder="players, resources, refresh, ensure name…" autocomplete="off" required maxlength="512"><button>Send</button></form>':''),'<div class="row">'+button('pause','Pause')+button('copy','Copy log')+'</div>')
-  html='<div class="grid"><div class="column">'+(can('logs')?consoleBox:card('Connected players','<div id="list"></div>'))+card('Recent activity','<div id="recent"></div>',button('monitor','View history'))+'</div><div id="side" class="stack"></div></div>'
+  const consoleBox=card(tr("Live console"),logTools()+'<div id="feed"></div>'+(can('console')?("<form id=\"cmd\"><b>›</b><input aria-label=\""+esc(tr("VI:MP command"))+"\" placeholder=\"players, resources, refresh, ensure name…\" autocomplete=\"off\" required maxlength=\"512\"><button>"+esc(tr("Send"))+"</button></form>"):''),'<div class="row">'+button('pause',tr("Pause"))+button('copy',tr("Copy log"))+'</div>')
+  html='<div class="grid"><div class="column">'+(can('logs')?consoleBox:card(tr("Connected players"),'<div id="list"></div>'))+card(tr("Recent activity"),'<div id="recent"></div>',button('monitor',tr("View history")))+'</div><div id="side" class="stack"></div></div>'
   if(page==='Console')html='<div class="consolePage">'+consoleBox+'</div>'
  }else if(page==='Staff'){
-  const address=location.protocol==='https:'?item(location.origin+'/','Share this link with your staff.',button('staffUrl','Copy staff URL')):'<p class="pad">Local access only. To invite remote staff, run setup and choose option 2.</p>'
-  html=card('Web logins',address+'<div id="webUsers"></div>',button('webCreate','Grant access','primary'))+
-   card('In-game staff groups','<p class="pad">Groups control the F11 menu. Assign one group per license. A group replaces VxConsole ACE grants while assigned. Removing membership restores ACE permissions.</p><div id="groups"></div>',button('groupEdit','+ Group','primary'))+
-   card('Members','<div id="members"></div>',button('memberEdit','Assign player','primary'))
+  const address=location.protocol==='https:'?item(location.origin+'/',tr("Share this link with your staff."),button('staffUrl',tr("Copy staff URL"))):("<p class=\"pad\">"+esc(tr("Local access only. To invite remote staff, run setup and choose option 2."))+"</p>")
+  html=card(tr("Web logins"),address+'<div id="webUsers"></div>',button('webCreate',tr("Grant access"),'primary'))+
+   card(tr("In-game staff groups"),("<p class=\"pad\">"+esc(tr("Groups control the F11 menu. Assign one group per license. A group replaces VxConsole ACE grants while assigned. Removing membership restores ACE permissions."))+"</p><div id=\"groups\"></div>"),button('groupEdit',tr("+ Group"),'primary'))+
+   card(tr("Members"),'<div id="members"></div>',button('memberEdit',tr("Assign player"),'primary'))
  }else if(page==='Monitor'){
-  html='<div class="column">'+card('Server history','<div id="charts"></div><p class="pad" id="sampleNote"></p>')+card('Event history','<div id="events"></div>','<div class="row"><input id="search" type="search" placeholder="Search events"><select id="kind"><option value="">All events</option><option value="player">Players</option>'+(can('resources')?'<option value="resource">Resources</option>':'')+'<option value="bridge">Bridge</option></select></div>')+'</div>'
+  html='<div class="column">'+card(tr("Server history"),'<div id="charts"></div><p class="pad" id="sampleNote"></p>')+card(tr("Event history"),'<div id="events"></div>',("<div class=\"row\"><input id=\"search\" type=\"search\" placeholder=\""+esc(tr("Search events"))+"\"><select id=\"kind\"><option value=\"\">"+esc(tr("All events"))+"</option><option value=\"player\">"+esc(tr("Players"))+"</option>")+(can('resources')?("<option value=\"resource\">"+esc(tr("Resources"))+"</option>"):'')+("<option value=\"bridge\">"+esc(tr("Bridge"))+"</option></select></div>"))+'</div>'
  }else if(page==='Updates'){
-  html=card('Software updates','<div id="readOnly"></div><p class="pad">Updates and folder repairs require the owner account in the web panel. Open Settings there to review and install.</p>')
+  html=card(tr("Software updates"),("<div id=\"readOnly\"></div><p class=\"pad\">"+esc(tr("Updates and folder repairs require the owner account in the web panel. Open Settings there to review and install."))+"</p>"))
  }else if(page==='Settings'){
   const m=state.maintenance
-  const hints=m.locked?'Your JDM launcher pins these folders. Changing them also requires moving the JDM installation.':'Stop VI:MP before saving. Select an existing paired installation of this build. The resources folder must belong to the data directory.'
-  const channels='<div class="pad"><label>VI:MP release channel<select id="serverChannel"><option value="stable">Stable</option><option value="beta">Beta</option></select></label><p>Beta includes preview builds. Switching checks for newer versions without installing or downgrading.'+(m.locked?' The separate JDM startup updater follows server.cfg.':'')+'</p></div>'
+  const hints=m.locked?tr("Your JDM launcher pins these folders. Changing them also requires moving the JDM installation."):tr("Stop VI:MP before saving. Select an existing paired installation of this build. The resources folder must belong to the data directory.")
+  const channels=("<div class=\"pad\"><label>"+esc(tr("VI:MP release channel"))+"<select id=\"serverChannel\"><option value=\"stable\">"+esc(tr("Stable"))+"</option><option value=\"beta\">"+esc(tr("Beta"))+"</option></select></label><p>"+esc(tr("Beta includes preview builds. Switching checks for newer versions without installing or downgrading."))+"")+(m.locked?tr(" The separate JDM startup updater follows server.cfg."):'')+'</p></div>'
   const remote=location.protocol==='https:'
-  const access=remote?item(location.origin+'/','TCP '+(location.port||443)+' · Use separate staff accounts. Check provider and router rules if access fails.',button('staffUrl','Copy staff URL')):item(location.origin+'/','Local only. To enable staff HTTPS, stop the game and panel, then run "Start VxConsole.bat" setup. Opening a firewall port alone will not work.')
-  html='<div class="stack settings">'+card('Web access',access)+card('Software updates',channels+'<div id="versions"></div>',button('versions','Check now'))+
-   card('Server folders','<form class="pad" id="paths"><div id="diagnostics"></div><p>'+hints+'</p>'+field('Server folder · vimp-server.exe','root','',m.root)+field('Data folder · server.cfg','data','',m.data)+field('Resources folder','resources','',m.resources)+(m.locked?'':'<button class="primary">Save paths</button>')+'</form>')+
-   card('Update protection','<p class="pad">VI:MP updates replace only vimp-server.exe and record the previous build in server-updates. Your server.cfg, resources, database and keys stay in place. VxConsole backups are stored in private/self-backups.</p>')+'</div>'
+  const access=remote?item(location.origin+'/','TCP '+(location.port||443)+tr(" · Use separate staff accounts. Check provider and router rules if access fails."),button('staffUrl',tr("Copy staff URL"))):item(location.origin+'/',tr("Local only. To enable staff HTTPS, stop the game and panel, then run \"Start VxConsole.bat\" setup. Opening a firewall port alone will not work."))
+  html='<div class="stack settings">'+card(tr("Web access"),access)+card(tr("Software updates"),channels+'<div id="versions"></div>',button('versions',tr("Check now")))+
+   card(tr("Server folders"),'<form class="pad" id="paths"><div id="diagnostics"></div><p>'+hints+'</p>'+field(tr("Server folder · vimp-server.exe"),'root','',m.root)+field(tr("Data folder · server.cfg"),'data','',m.data)+field(tr("Resources folder"),'resources','',m.resources)+(m.locked?'':("<button class=\"primary\">"+esc(tr("Save paths"))+"</button>"))+'</form>')+
+   card(tr("Update protection"),("<p class=\"pad\">"+esc(tr("VI:MP updates replace only vimp-server.exe and record the previous build in server-updates. Your server.cfg, resources, database and keys stay in place. VxConsole backups are stored in private/self-backups."))+"</p>"))+'</div>'
  }else if(page==='Schedule'){
-  html=card('Daily schedule · UTC','<form id="schedule" class="pad"><p>Enter one restart time per line in 24-hour format. Warnings go out 15, 10, 5, 3, 2 and 1 minute before each restart.</p>'+area('Restart times · e.g. 04:00','times',state.times.join('\n'))+area('Announcements · one per line, e.g. 18:30 Welcome to the server','broadcasts',state.broadcasts.map(b=>b.time+' '+b.text).join('\n'))+'<button class="primary">Save schedule</button></form>')
- }else html=card(page==='Activity'?'Staff activity':page,'<div id="list"></div>','<div class="row"><input id="search" type="search" placeholder="Filter '+page.toLowerCase()+'">'+(page==='Resources'?(can('updates')?button('check','Check updates'):'')+button('refresh','Refresh'):'')+'</div>')
+  html=card(tr("Daily schedule · UTC"),("<form id=\"schedule\" class=\"pad\"><p>"+esc(tr("Enter one restart time per line in 24-hour format. Warnings go out 15, 10, 5, 3, 2 and 1 minute before each restart."))+"</p>")+area(tr("Restart times · e.g. 04:00"),'times',state.times.join('\n'))+area(tr("Announcements · one per line, e.g. 18:30 Welcome to the server"),'broadcasts',state.broadcasts.map(b=>b.time+' '+b.text).join('\n'))+("<button class=\"primary\">"+esc(tr("Save schedule"))+"</button></form>"))
+ }else html=card(page==='Activity'?tr("Staff activity"):page,'<div id="list"></div>','<div class="row"><input id="search" type="search" placeholder="Filter '+page.toLowerCase()+'">'+(page==='Resources'?(can('updates')?button('check',tr("Check updates")):'')+button('refresh',tr("Refresh")):'')+'</div>')
  $('#content').innerHTML=html
  gamePickers($('#content'))
  if($('#sourceFilter'))for(const id of ['#sourceFilter','#logQuery','#severity'])$(id).oninput=()=>{
@@ -549,35 +644,35 @@ function show(){
  update()
 }
 function playerRow(p,s){
- const tools={teleport:'Go to',bring:'Bring',passenger:'Join vehicle',revivePlayer:'Revive'}
+ const tools={teleport:tr("Go to"),bring:tr("Bring"),passenger:tr("Join vehicle"),revivePlayer:tr("Revive")}
  const movement=game&&String(p.id)!==String(s.selfId)?Object.entries(tools).filter(([op])=>s.tools?.[op]).map(([op,label])=>button(op,label,'',p.ref)).join(''):''
- const controls=movement+(can('moderate')?['Message','Warn','Kick'].map(k=>button(k.toLowerCase(),k,k==='Kick'?'danger':'',p.ref)).join(''):'')+(can('ban')?button('ban','Ban','danger',p.ref):'')+(can('staff')&&p.license?button('memberEdit','Staff group','',p.ref):'')
- const details=(p.ping==null?'Connected':p.ping+' ms')+(p.since?' · observed '+duration(Math.max(0,Math.floor((s.clock-p.since)/1000))):'')
+ const controls=movement+(can('moderate')?['Message','Warn','Kick'].map(k=>button(k.toLowerCase(),k,k==='Kick'?'danger':'',p.ref)).join(''):'')+(can('ban')?button('ban',tr("Ban"),'danger',p.ref):'')+(can('staff')&&p.license?button('memberEdit',tr("Staff group"),'',p.ref):'')
+ const details=(p.ping==null?tr("Connected"):p.ping+' ms')+(p.since?tr(" · observed ")+duration(Math.max(0,Math.floor((s.clock-p.since)/1000))):'')
  const show=page==='Players'&&can('licenses')
- const license=show?(p.license?'<div class="licenseLine"><code>'+esc(p.license)+'</code><div class="row">'+button('copyLicense','Copy license','',p.ref)+button('copyPrincipal','Copy ACE ID','',p.ref)+'</div></div>':'<p>License unavailable</p>'):''
+ const license=show?(p.license?'<div class="licenseLine"><code>'+esc(p.license)+'</code><div class="row">'+button('copyLicense',tr("Copy license"),'',p.ref)+button('copyPrincipal',tr("Copy ACE ID"),'',p.ref)+'</div></div>':("<p>"+esc(tr("License unavailable"))+"</p>")):''
  return '<div class="item playerEntry"><div><b>#'+esc(p.id)+' · '+esc(p.name)+'</b><p>'+esc(details)+'</p>'+license+'</div><div class="row">'+controls+'</div></div>'
 }
 function update(){
  const s=state,feed=$('#feed'),list=$('#list')
  if($('#groups')&&s.staff){
   const {groups,members,web=[]}=s.staff
-  setMarkup($('#webUsers'),web.map(u=>item(u.name,u.role,button('webRole','Change role','',u.name)+button('webRemove','Revoke','danger',u.name))).join('')||empty('No staff logins yet. Grant access to create one.'))
-  setMarkup($('#groups'),groups.map(g=>item(g.name,g.rights.length+' permissions · '+members.filter(m=>m.group===g.id).length+' members',button('groupEdit','Edit','',g.id)+button('groupDelete','Delete','danger',g.id))).join('')||empty('No groups yet. Existing ACE permissions apply.'))
-  setMarkup($('#members'),members.map(m=>item(m.name,groups.find(g=>g.id===m.group)?.name||'Unknown',button('memberRemove','Restore ACE','danger',m.id))).join('')||empty('Assign an online player here or from Players.'))
+  setMarkup($('#webUsers'),web.map(u=>item(u.name,tr(u.role),button('webRole',tr("Change role"),'',u.name)+button('webRemove',tr("Revoke"),'danger',u.name))).join('')||empty(tr("No staff logins yet. Grant access to create one.")))
+  setMarkup($('#groups'),groups.map(g=>item(g.name,g.rights.length+tr(" permissions · ")+members.filter(m=>m.group===g.id).length+tr(" members"),button('groupEdit',tr("Edit"),'',g.id)+button('groupDelete',tr("Delete"),'danger',g.id))).join('')||empty(tr("No groups yet. Existing ACE permissions apply.")))
+  setMarkup($('#members'),members.map(m=>item(m.name,groups.find(g=>g.id===m.group)?.name||tr("Unknown"),button('memberRemove',tr("Restore ACE"),'danger',m.id))).join('')||empty(tr("Assign an online player here or from Players.")))
  }
  if($('#readOnly'))setMarkup($('#readOnly'),versionRows(s,true))
  if($('#recent'))setMarkup($('#recent'),activityRows(s,4))
  if($('#events')){
   setMarkup($('#events'),activityRows(s,150,$('#kind').value))
-  setMarkup($('#charts'),graph(s,'players','PLAYERS')+graph(s,'running','RUNNING RESOURCES')+graph(s,'memory','HOST MEMORY','%')||empty('Waiting for the first sample.'))
-  $('#sampleNote').textContent=s.samples.length+' sample'+(s.samples.length===1?'':'s')+' · every 30 seconds while connected · peak '+s.peak+' players since panel startup'
+  setMarkup($('#charts'),graph(s,'players',tr("PLAYERS"))+graph(s,'running',tr("RUNNING RESOURCES"))+graph(s,'memory',tr("HOST MEMORY"),'%')||empty(tr("Waiting for the first sample.")))
+  $('#sampleNote').textContent=s.samples.length+tr(" sample")+(s.samples.length===1?'':'s')+tr(" · every 30 seconds while connected · peak ")+s.peak+tr(" players since panel startup")
  }
  if($('#versions')){
   const m=s.maintenance
   setMarkup($('#diagnostics'),diagnostics(m))
-  const parts=item('VI:MP server  ·  '+(m.version||'Unknown')+'  /  '+m.channel,m.serverNote,button('serverUpdate','Update now','primary'))+
-   item('VxConsole  ·  '+m.current,m.repo+' · '+m.consoleNote,button('selfUpdate','Update console'))+
-   '<p class="pad">'+esc(m.checking?'Checking releases…':m.updatedAt?'Checked '+new Date(m.updatedAt).toLocaleString()+' · every 6 hours':'Waiting for check')+'</p>'
+  const parts=item(tr("VI:MP server  ·  ")+(m.version||tr("Unknown"))+'  /  '+m.channel,systemMessage(m.serverNote),button('serverUpdate',tr("Update now"),'primary'))+
+   item('VxConsole  ·  '+m.current,m.repo+' · '+systemMessage(m.consoleNote),button('selfUpdate',tr("Update console")))+
+   '<p class="pad">'+esc(m.checking?tr("Checking releases…"):m.updatedAt?tr("Checked ")+new Date(m.updatedAt).toLocaleString(lang)+tr(" · every 6 hours"):tr("Waiting for check"))+'</p>'
   if($('#versions').dataset.view!==parts){$('#versions').innerHTML=parts;$('#versions').dataset.view=parts}
   const selector=$('#serverChannel')
   if(!selector.dataset.pending)selector.value=m.channel
@@ -589,23 +684,23 @@ function update(){
  const match=(...fields)=>fields.join(' ').toLowerCase().includes(query)
  if(feed&&!frozen&&feed.dataset.last!==String(cursor))refreshFeed(feed)
  if($('#side')){
-  const power=(can('power')&&s.phase==='Offline'?button('start','Start server','primary'):'')+(can('restart')&&s.uptime?button('restart','Restart server'):'')+(can('power')&&s.phase!=='Offline'?button('stop','Stop server','danger'):'')
+  const power=(can('power')&&s.phase==='Offline'?button('start',tr("Start server"),'primary'):'')+(can('restart')&&s.uptime?button('restart',tr("Restart server")):'')+(can('power')&&s.phase!=='Offline'?button('stop',tr("Stop server"),'danger'):'')
   const t=new Date(s.clock).toISOString().slice(11,16),next=s.times.find(x=>x>t)||s.times[0]
-  const timer=can('restart')&&s.live&&!s.countdown?button('countdown','Restart with warning'):''
-  const side=(power?card('Server controls','<div class="power">'+power+timer+'</div>'):'')+versionCard(s)+card('Operations',item(next?next+' UTC':'None scheduled','Daily restart · '+t+' UTC now')+item(s.live?'Connected':'Disconnected','Game bridge'+(s.live?' · syncing':' · check resource')))
+  const timer=can('restart')&&s.live&&!s.countdown?button('countdown',tr("Restart with warning")):''
+  const side=(power?card(tr("Server controls"),'<div class="power">'+power+timer+'</div>'):'')+listingCard(s)+versionCard(s)+card(tr("Operations"),item(next?next+' UTC':tr("None scheduled"),tr("Daily restart · ")+t+tr(" UTC now"))+item(s.live?tr("Connected"):tr("Disconnected"),tr("Game bridge")+(s.live?tr(" · syncing"):tr(" · check resource"))))
   if($('#side').dataset.view!==side){$('#side').innerHTML=side;$('#side').dataset.view=side}
  }
  if(!list)return
  let rows=[]
  if(['Players','Overview'].includes(page))rows=s.players.filter(p=>match(p.name,p.id,p.license)).map(p=>playerRow(p,s))
  if(page==='Resources')rows=resourceRows(s,match)
- if(page==='Bans')rows=s.bans.filter(b=>match(b.name,b.text)).map(b=>item(b.name,b.text+' · '+(b.expires?new Date(b.expires).toLocaleString():'Permanent'),button('unban','Revoke','',b.ref)))
- if(page==='Activity')rows=s.audit.filter(a=>match(a.who,a.event)).map(a=>activityEntry(a.time,a.who,a.event,'staff'))
- const html=rows.join('')||empty(!s.live&&page!=='Activity'?'Waiting for the game bridge.':'No matching entries.')
+ if(page==='Bans')rows=s.bans.filter(b=>match(b.name,b.text)).map(b=>item(b.name,b.text+' · '+(b.expires?new Date(b.expires).toLocaleString(lang):tr("Permanent")),button('unban',tr("Revoke"),'',b.ref)))
+ if(page==='Activity')rows=s.audit.filter(a=>match(a.who,a.event)).map(a=>activityEntry(a.time,a.who,systemMessage(a.event),'staff'))
+ const html=rows.join('')||empty(!s.live&&page!=='Activity'?tr("Waiting for the game bridge."):tr("No matching entries."))
  if(list.lastRows!==html){list.innerHTML=html;list.lastRows=html}
 }
 function modal(title,html,label,fn){
- $('#modal').innerHTML='<h2>'+esc(title)+'</h2>'+html+'<p class="bad" id="problem"></p><footer>'+button('cancel','Cancel')+'<button class="primary">'+esc(label)+'</button></footer>'
+ $('#modal').innerHTML='<h2>'+esc(tr(title))+'</h2>'+html+'<p class="bad" id="problem"></p><footer>'+button('cancel',tr("Cancel"))+'<button class="primary">'+esc(label)+'</button></footer>'
  gamePickers($('#modal'))
  submit=fn;$('dialog').showModal()
 }
@@ -622,7 +717,7 @@ $('#modal').onsubmit=async e=>{
  if(!b||b.disabled)return
  b.disabled=true
  const caption=b.textContent
- b.textContent='Working…'
+ b.textContent=tr("Working…")
  $('#problem').textContent=''
  try{
   const request=submit(Object.fromEntries(new FormData(e.target)))
@@ -632,8 +727,8 @@ $('#modal').onsubmit=async e=>{
   if(request.op==='webCreate'){
    if(!active||page!=='Staff'||!b.isConnected)return
    const box=$('#modal')
-   box.innerHTML='<h2>Login created</h2><p>Send this privately. The password is shown once.</p><label>Staff login<textarea id="staffSecret" readonly rows="5"></textarea></label><footer>'+button('cancel','Done')+button('copyStaff','Copy login','primary')+'</footer>'
-   $('#staffSecret').value=(location.protocol==='https:'?location.origin+'/\n':'Local panel only\n')+'Username: '+result.name+'\nRole: '+result.role+'\nPassword: '+result.password
+   box.innerHTML=("<h2>"+esc(tr("Login created"))+"</h2><p>"+esc(tr("Send this privately. The password is shown once."))+"</p><label>"+esc(tr("Staff login"))+"<textarea id=\"staffSecret\" readonly rows=\"5\"></textarea></label><footer>")+button('cancel',tr("Done"))+button('copyStaff',tr("Copy login"),'primary')+'</footer>'
+   $('#staffSecret').value=(location.protocol==='https:'?location.origin+'/\n':tr("Local panel only\n"))+tr("Username: ")+result.name+tr("\nRole: ")+result.role+tr("\nPassword: ")+result.password
    submit=null
    $('dialog').showModal()
    return
@@ -641,19 +736,19 @@ $('#modal').onsubmit=async e=>{
   if(request.op==='cfgSave'){
    cfgDraft=null
    if(active&&page==='Server.cfg')showConfig()
-   toast('server.cfg saved · backup '+result.backup)
+   toast(tr("server.cfg saved · backup ")+result.backup)
    return
   }
   typingUntil=0
   if(['resource','refresh'].includes(request.op))nextPoll=Date.now()+1500
   toast(result);poll()
- }catch(err){if(b.isConnected)$('#problem').textContent=err.message;else toast(err.message)}
+ }catch(err){if(b.isConnected)$('#problem').textContent=systemMessage(err.message);else toast(err.message)}
  finally{e.target.inert=false;b.disabled=false;b.textContent=caption}
 }
 async function run(a){
  try{const r=await api(a);toast(r);poll();return true}catch(e){toast(e.message);return false}
 }
-$('#announce').onclick=()=>modal('Server announcement',area('Message for all connected players','text'),'Broadcast',f=>({op:'announce',...f}))
+$('#announce').onclick=()=>modal(tr("Server announcement"),area(tr("Message for all connected players"),'text'),tr("Broadcast"),f=>({op:'announce',...f}))
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button')
  if(!b)return
@@ -663,52 +758,52 @@ document.addEventListener('click',async e=>{
  if(op==='utility')return tool({op:key})
  if(['teleport','bring','passenger','revivePlayer'].includes(op)){
   const p=state.players.find(x=>x.ref===key)
-  if(!p)return toast('Player left')
-  const note={teleport:'Move to this player on foot.',bring:'Move this player to you. They must be on foot.',passenger:'Join an available passenger seat in this player’s vehicle.',revivePlayer:'Send a revive request.'}
-  return modal(b.textContent+' · #'+p.id+' '+p.name,'<p>'+note[op]+'</p>','Confirm',()=>({op,target:String(p.id),ref:key}))
+  if(!p)return toast(tr("Player left"))
+  const note={teleport:tr("Move to this player on foot."),bring:tr("Move this player to you. They must be on foot."),passenger:tr("Join an available passenger seat in this player’s vehicle."),revivePlayer:tr("Send a revive request.")}
+  return modal(b.textContent+' · #'+p.id+' '+p.name,'<p>'+note[op]+'</p>',tr("Confirm"),()=>({op,target:String(p.id),ref:key}))
  }
  if(op==='webCreate'||op==='webRole'){
   const creating=op==='webCreate',current=state.staff.web.find(u=>u.name===key)?.role
-  const roles=[['viewer','Viewer · view status and players'],['moderator','Moderator · messages, kicks and announcements'],['operator','Operator · bans, server controls, resources, logs and schedules']]
-  const pick='<label>Web role<select name="role" required>'+roles.map(([v,label])=>'<option value="'+v+'" '+(v===current?'selected':'')+'>'+label+'</option>').join('')+'</select></label>'
-  return modal(creating?'Grant staff access':'Change role for '+key,(creating?field('Username','name','e.g. Alex'):'')+pick+'<p>'+(creating?'A unique password will be shown once.':'Changing the role signs this user out.')+' F11 permissions are managed separately below.</p>',creating?'Create login':'Save role',f=>({op,name:creating?f.name:key,role:f.role}))
+  const roles=[['viewer',tr("Viewer · view status and players")],['moderator',tr("Moderator · messages, kicks and announcements")],['operator',tr("Operator · bans, server controls, resources, logs and schedules")]]
+  const pick=("<label>"+esc(tr("Web role"))+"<select name=\"role\" required>")+roles.map(([v,label])=>'<option value="'+v+'" '+(v===current?'selected':'')+'>'+label+'</option>').join('')+'</select></label>'
+  return modal(creating?tr("Grant staff access"):tr("Change role for ")+key,(creating?field(tr("Username"),'name',tr("e.g. Alex")):'')+pick+'<p>'+(creating?tr("A unique password will be shown once."):tr("Changing the role signs this user out."))+(""+esc(tr(" F11 permissions are managed separately below."))+"</p>"),creating?tr("Create login"):tr("Save role"),f=>({op,name:creating?f.name:key,role:f.role}))
  }
- if(op==='webRemove')return modal('Revoke access for '+key,'<p>Remove this web login and sign out all its sessions? In-game permissions stay unchanged.</p>','Revoke access',()=>({op,name:key}))
+ if(op==='webRemove')return modal(tr("Revoke access for ")+key,("<p>"+esc(tr("Remove this web login and sign out all its sessions? In-game permissions stay unchanged."))+"</p>"),tr("Revoke access"),()=>({op,name:key}))
  if(op==='groupEdit'){
   const g=state.staff.groups.find(g=>g.id===key)
-  const choices=Object.entries(state.staff.capabilities).map(([k,v])=>'<label><input type="checkbox" name="'+k+'" '+((g?g.rights.includes(k):k==='open')?'checked':'')+'>'+esc(v)+'</label>').join('')
-  return modal(g?'Edit staff group':'New staff group',field('Group name','name','Support',g?.name||'')+'<p>Open staff menu is required for access. Console commands also enable log access. Resource commands need Manage resources.</p><div class="staffChecks">'+choices+'</div>','Save group',f=>({op:'groupSave',name:f.name,group:key,rights:Object.keys(state.staff.capabilities).filter(k=>f[k])}))
+  const choices=Object.entries(state.staff.capabilities).map(([k,v])=>'<label><input type="checkbox" name="'+k+'" '+((g?g.rights.includes(k):k==='open')?'checked':'')+'>'+esc(tr(v))+'</label>').join('')
+  return modal(g?tr("Edit staff group"):tr("New staff group"),field(tr("Group name"),'name','Support',g?.name||'')+("<p>"+esc(tr("Open staff menu is required for access. Console commands also enable log access. Resource commands need Manage resources."))+"</p><div class=\"staffChecks\">")+choices+'</div>',tr("Save group"),f=>({op:'groupSave',name:f.name,group:key,rights:Object.keys(state.staff.capabilities).filter(k=>f[k])}))
  }
  if(op==='memberEdit'){
-  if(!state.staff.groups.length)return toast('Create a group in Staff first.')
-  if(!state.players.length)return toast('No players online.')
-  const choose=(label,name,options)=>'<label>'+label+'<select required name="'+name+'"><option value="">Choose…</option>'+options.join('')+'</select></label>'
+  if(!state.staff.groups.length)return toast(tr("Create a group in Staff first."))
+  if(!state.players.length)return toast(tr("No players online."))
+  const choose=(label,name,options)=>'<label>'+esc(tr(label))+'<select required name="'+name+("\"><option value=\"\">"+esc(tr("Choose…"))+"</option>")+options.join('')+'</select></label>'
   const players=state.players.filter(p=>!key||p.ref===key).map(p=>'<option value="'+esc(p.ref)+'" '+(key?'selected':'')+'>#'+esc(p.id)+' · '+esc(p.name)+'</option>')
   const groups=state.staff.groups.map(g=>'<option value="'+esc(g.id)+'">'+esc(g.name)+'</option>')
-  return modal('Assign staff group',choose('Player','ref',players)+choose('Group','group',groups)+'<p>Replaces the player’s VxConsole permissions until removed. Other scripts keep their ACE permissions.</p>','Assign',f=>({op:'memberAssign',...f}))
+  return modal(tr("Assign staff group"),choose(tr("Player"),'ref',players)+choose(tr("Group"),'group',groups)+("<p>"+esc(tr("Replaces the player’s VxConsole permissions until removed. Other scripts keep their ACE permissions."))+"</p>"),tr("Assign"),f=>({op:'memberAssign',...f}))
  }
- if(op==='groupDelete'||op==='memberRemove')return modal(b.textContent,op==='groupDelete'?'Delete this empty group?':'Remove this assignment and restore the player’s ACE permissions?','Confirm',()=>({op,group:key,member:key}))
+ if(op==='groupDelete'||op==='memberRemove')return modal(b.textContent,op==='groupDelete'?tr("Delete this empty group?"):tr("Remove this assignment and restore the player’s ACE permissions?"),tr("Confirm"),()=>({op,group:key,member:key}))
  if(op==='copyStaff'){
   const value=$('#staffSecret')
-  try{await navigator.clipboard.writeText(value.value);toast('Staff login copied')}catch{value.select();toast('Press Ctrl+C to copy')}
+  try{await navigator.clipboard.writeText(value.value);toast(tr("Staff login copied"))}catch{value.select();toast(tr("Press Ctrl+C to copy"))}
   return
  }
  if(op==='staffUrl'&&!game&&location.protocol==='https:'){
-  try{await navigator.clipboard.writeText(location.origin+'/');toast('Staff URL copied')}
-  catch{toast('Copy the address shown under Web access')}
+  try{await navigator.clipboard.writeText(location.origin+'/');toast(tr("Staff URL copied"))}
+  catch{toast(tr("Copy the address shown under Web access"))}
   return
  }
  if(op==='copyLicense'||op==='copyPrincipal'){
   const player=state.players.find(p=>p.ref===key)
-  if(page!=='Players'||!can('licenses')||!player?.license)return toast('License unavailable')
+  if(page!=='Players'||!can('licenses')||!player?.license)return toast(tr("License unavailable"))
   const principal=op==='copyPrincipal'
   const value=(principal?'identifier.':'')+player.license
-  try{await navigator.clipboard.writeText(value);toast(principal?'ACE identifier copied':'License copied')}
+  try{await navigator.clipboard.writeText(value);toast(principal?tr("ACE identifier copied"):tr("License copied"))}
   catch{
    if(page!=='Players'||!active||!state?.rights.includes('licenses'))return
-   modal(principal?'Copy ACE identifier':'Copy license','<p>Press Ctrl+C to copy this player identifier.</p><input readonly value="'+esc(value)+'">','Close',()=>null)
+   modal(principal?tr("Copy ACE identifier"):tr("Copy license"),("<p>"+esc(tr("Press Ctrl+C to copy this player identifier."))+"</p><input readonly value=\"")+esc(value)+'">',tr("Close"),()=>null)
    $('#modal .primary').remove()
-   $('#modal [data-op=cancel]').textContent='Close'
+   $('#modal [data-op=cancel]').textContent=tr("Close")
    $('#modal input').select()
   }
   return
@@ -718,48 +813,48 @@ document.addEventListener('click',async e=>{
  if(op==='monitor'){page='Monitor';show();poll();return}
  if(op==='pause'){
   frozen=frozen?null:lines.slice()
-  b.textContent=frozen?'Resume':'Pause'
+  b.textContent=frozen?tr("Resume"):tr("Pause")
   b.classList.toggle('paused',!!frozen)
   if(!frozen){delete $('#feed').dataset.last;refreshFeed($('#feed'))}
   return
  }
- if(op==='countdown')return modal('Restart with warning','<p>Players receive an announcement now and reminders before the restart. You can cancel from the dashboard.</p><label>Delay<select name="minutes">'+[1,5,10,15,30,60].map(n=>'<option '+(n===5?'selected ':'')+'value="'+n+'">'+n+' min</option>').join('')+'</select></label>','Start countdown',f=>({op,minutes:Number(f.minutes)}))
+ if(op==='countdown')return modal(tr("Restart with warning"),("<p>"+esc(tr("Players receive an announcement now and reminders before the restart. You can cancel from the dashboard."))+"</p><label>"+esc(tr("Delay"))+"<select name=\"minutes\">")+[1,5,10,15,30,60].map(n=>'<option '+(n===5?tr("selected "):'')+'value="'+n+'">'+n+' min</option>').join('')+'</select></label>',tr("Start countdown"),f=>({op,minutes:Number(f.minutes)}))
  if(op==='cancelCountdown')return run({op})
  if(op==='versions')return run({op})
  if(op==='serverUpdate'){
   const tag=state.maintenance.serverTag,cycle=Boolean(state.uptime)
-  return modal('Update VI:MP to '+tag+'?','<p>Download and verify the official Windows release, back up the current executable and replace it.'+(cycle?' All players will disconnect when the server restarts.':' The server will stay offline.')+' If installation fails after stopping, check the backup before starting.</p>','Update now',()=>({op,tag,cycle}))
+  return modal(tr("Update VI:MP to ")+tag+'?',("<p>"+esc(tr("Download and verify the official Windows release, back up the current executable and replace it."))+"")+(cycle?tr(" All players will disconnect when the server restarts."):tr(" The server will stay offline."))+(""+esc(tr(" If installation fails after stopping, check the backup before starting."))+"</p>"),tr("Update now"),()=>({op,tag,cycle}))
  }
  if(op==='selfUpdate'){
   const {consoleTag:tag,commit,repo}=state.maintenance
-  if(state.phase!=='Offline')return toast('Stop VI:MP before updating VxConsole.')
-  return modal('Install VxConsole '+tag+'?','<p>Review the release on '+esc(repo)+'. This installs new code on your host. Restart the panel after installation to activate it.</p><pre>'+esc(commit)+'</pre>','Install update',()=>({op,tag,commit}))
+  if(state.phase!=='Offline')return toast(tr("Stop VI:MP before updating VxConsole."))
+  return modal(tr("Install VxConsole ")+tag+'?',("<p>"+esc(tr("Review the release on "))+"")+esc(repo)+'. This installs new code on your host. Restart the panel after installation to activate it.</p><pre>'+esc(commit)+'</pre>',tr("Install update"),()=>({op,tag,commit}))
  }
  if(op==='copy'){
-  try{await navigator.clipboard.writeText(visibleLogs().map(l=>l.text).join('\n'));toast('Log copied')}catch{toast('Clipboard unavailable')}
+  try{await navigator.clipboard.writeText(visibleLogs().map(l=>l.text).join('\n'));toast(tr("Log copied"))}catch{toast(tr("Clipboard unavailable"))}
   return
  }
  if(['check','refresh','start'].includes(op))return run({op})
  if(['message','warn','kick','ban'].includes(op)){
   const p=state.players.find(p=>p.ref===key)
   if(!p)return
-  return modal(b.textContent+' · '+p.name,area('Message or reason','text')+(op==='ban'?field('Duration in hours · 0 for permanent','hours','','0'):''),b.textContent,f=>({op,ref:key,...f}))
+  return modal(b.textContent+' · '+p.name,area(tr("Message or reason"),'text')+(op==='ban'?field(tr("Duration in hours · 0 for permanent"),'hours','','0'):''),b.textContent,f=>({op,ref:key,...f}))
  }
  if(op==='link')return releaseSettings(key)
  if(['preview','unlink','rollback'].includes(op)&&$('dialog').open)$('dialog').close()
  if(op==='preview'){
-  const label=b.textContent;b.disabled=true;b.textContent='Checking…'
+  const label=b.textContent;b.disabled=true;b.textContent=tr("Checking…")
   try{
    const p=await api({op,name:key})
    if(!active)return
    if(page==='Resources'&&!$('dialog[open]'))reviewFiles(p)
-  }catch(err){toast(err.message)}finally{b.disabled=false;b.textContent=label}
+  }catch(err){toast(err.message)}finally{b.disabled=false;b.textContent=tr(label)}
   return
  }
  const resource=op.startsWith('res')&&op!=='restart'
  const action=resource?{op:'resource',name:key,verb:op.slice(3).toLowerCase()}:{op,name:key,ref:key}
- const warning=op==='rollback'?'Restore the previous release and retain current configuration and protected files. The current folder will be backed up.':op==='restart'||op==='stop'?'All connected players will disconnect. The web panel stays online.':'Confirm this action on the server.'
- modal(b.textContent+(key?' · '+key:''),'<p>'+warning+'</p>','Confirm',()=>action)
+ const warning=op==='rollback'?tr("Restore the previous release and retain current configuration and protected files. The current folder will be backed up."):op==='restart'||op==='stop'?tr("All connected players will disconnect. The web panel stays online."):tr("Confirm this action on the server.")
+ modal(b.textContent+(key?' · '+key:''),'<p>'+warning+'</p>',tr("Confirm"),()=>action)
 })
 
 function setMarkup(el,value){if(el.lastMarkup!==value){el.innerHTML=value;el.lastMarkup=value}}
@@ -778,54 +873,54 @@ function resourceRows(s,match){
  return [...all.values()].filter(r=>match(r.name,r.state,r.version,links.get(r.name)?.repo)).sort((a,b)=>a.name.localeCompare(b.name)).map(r=>{
   const key=r.name,u=links.get(key),running=r.state==='started'
   const system=['vxconsole','bm_console'].includes(key.toLowerCase()),version=r.version||u?.tag||'—'
-  let actions=system||!s.live||r.state==='Unavailable'?'':(running?['Restart','Stop']:['Start']).map(k=>button('res'+k,k,k==='Stop'?'danger':'',key)).join('')
+  let actions=system||!s.live||r.state==='Unavailable'?'':(running?['Restart','Stop']:['Start']).map(k=>button('res'+k,tr(k),k==='Stop'?'danger':'',key)).join('')
   if(can('updates')){
    if(system)actions=button('versionDetail','Settings','','panel')
    else if(key!=='jdm_admin'){
-    const updates=(hasUpdate(u)?button('preview','Update','primary',key):'')+button('link','+Updater','',key)
+    const updates=(hasUpdate(u)?button('preview',tr("Update"),'primary',key):'')+button('link',tr("+Updater"),'',key)
     actions='<span class="resourceActions">'+updates+'</span>'+(actions?'<span class="resourceActions">'+actions+'</span>':'')
    }
   }
-  return '<div class="resourceRow"><strong title="'+esc(u?.repo||key)+'">'+esc(key)+'</strong><div class="rMeta"><span class="'+(running?'running':'')+'">'+esc(r.state)+'</span><code>'+esc(version)+'</code></div><div class="row">'+(u?.error?'<span class="bad" title="'+esc(u.error)+'">Check failed</span>':'')+actions+'</div></div>'
+  return '<div class="resourceRow"><strong title="'+esc(u?.repo||key)+'">'+esc(key)+'</strong><div class="rMeta"><span class="'+(running?'running':'')+'">'+esc(tr(r.state))+'</span><code>'+esc(version)+'</code></div><div class="row">'+(u?.error?'<span class="bad" title="'+esc(systemMessage(u.error))+("\">"+esc(tr("Check failed"))+"</span>"):'')+actions+'</div></div>'
  })
 }
 async function releaseSettings(key){
  const u=state.links.find(x=>x.name===key)
  if(u){
-  const controls=button('preview','Review files','',key)+(u.backup?button('rollback','Rollback','',key):'')+button('unlink','Unlink','danger',key)
-  modal('Updater · '+key,'<p>GitHub · '+esc(u.repo+(u.folder?' / '+u.folder:''))+'</p><p>'+esc((u.tag||'Unknown')+' → '+u.latest)+(u.partial?' · '+u.partial+' skipped':'')+'</p>'+
-   (u.error?'<p class="bad">'+esc(u.error)+'</p>':'')+'<div class="row">'+controls+'</div>'+
-   field('Additional protected paths · comma-separated','extra','shared/custom.lua, translations',u.extra.join(', '),false)+
-   '<p>Configuration files stay locked. Save changes before reviewing files.</p>','Save protection',f=>({op:'protect',name:key,extra:f.extra}))
+  const controls=button('preview',tr("Review files"),'',key)+(u.backup?button('rollback',tr("Rollback"),'',key):'')+button('unlink',tr("Unlink"),'danger',key)
+  modal(tr("Updater · ")+key,'<p>GitHub · '+esc(u.repo+(u.folder?' / '+u.folder:''))+'</p><p>'+esc((u.tag||tr("Unknown"))+' → '+u.latest)+(u.partial?' · '+u.partial+tr(" skipped"):'')+'</p>'+
+   (u.error?'<p class="bad">'+esc(systemMessage(u.error))+'</p>':'')+'<div class="row">'+controls+'</div>'+
+   field(tr("Additional protected paths · comma-separated"),'extra','shared/custom.lua, translations',u.extra.join(', '),false)+
+   ("<p>"+esc(tr("Configuration files stay locked. Save changes before reviewing files."))+"</p>"),tr("Save protection"),f=>({op:'protect',name:key,extra:f.extra}))
   return
  }
- const html=field('GitHub repository or release URL','url','https://github.com/owner/repo/releases')+
-  '<p id="detected">Reading installed manifest…</p>'+
-  field('Additional protected paths · comma-separated','extra','shared/custom.lua, translations','',false)+
-  '<details><summary>Advanced options</summary>'+field('Installed tag','tag','Auto-detect','',false)+field('GitHub subfolder','folder','Auto-detect','',false)+'</details>'
- modal('Updater · '+key,html,'Link GitHub',f=>({op:'link',name:key,...f}))
+ const html=field(tr("GitHub repository or release URL"),'url','https://github.com/owner/repo/releases')+
+  ("<p id=\"detected\">"+esc(tr("Reading installed manifest…"))+"</p>")+
+  field(tr("Additional protected paths · comma-separated"),'extra','shared/custom.lua, translations','',false)+
+  ("<details><summary>"+esc(tr("Advanced options"))+"</summary>")+field(tr("Installed tag"),'tag','Auto-detect','',false)+field(tr("GitHub subfolder"),'folder','Auto-detect','',false)+'</details>'
+ modal(tr("Updater · ")+key,html,tr("Link GitHub"),f=>({op:'link',name:key,...f}))
  const form=$('#modal'),url=form.elements.url,note=$('#detected')
  form.autocomplete='off';form.spellcheck=false;url.focus()
  try{
   const data=await api({op:'discover',name:key})
   if(!note.isConnected)return
   if(!url.value)url.value=data.url
-  note.textContent=(data.version?'Installed '+data.version+'. ':'')+'Verify the publisher before linking. Configuration files stay protected.'
- }catch(e){note.textContent=e.message}
+  note.textContent=(data.version?tr("Installed ")+data.version+'. ':'')+tr("Verify the publisher before linking. Configuration files stay protected.")
+ }catch(e){note.textContent=systemMessage(e.message)}
 }
 function reviewFiles(p){
  const cycle=Boolean(state.uptime)
- const labels={add:'Add',replace:'Replace',conflict:'Local edit',remove:'Remove',keep:'Locked'}
- const rows=p.rows.map((r,i)=>'<div class="fileRow '+r.kind+'"><label><input type="checkbox" data-index="'+i+'" '+(r.locked?'disabled':r.kind==='conflict'?'':'checked')+'><span>'+labels[r.kind]+'</span><code>'+esc(r.file)+'</code></label>'+(r.locked?'':button('compare','Diff','',String(i)))+'</div>').join('')
- const intro='<p>Checked files follow GitHub, including marked removals. Unchecked files stay as they are. Configuration and protected paths are locked.</p>'
- const tools='<div class="reviewTools">'+button('keepAll','Keep all')+button('replaceAll','Use GitHub for all')+'<b id="picked"></b></div>'
- const warning=cycle?'<p class="bad">Installing disconnects all players. VI:MP restarts after a successful update.</p>':'<p>VI:MP will remain offline.</p>'
- modal(p.name+' → '+p.tag,intro+tools+'<div id="fileRows">'+(rows||empty('No file differences'))+'</div><small>Commit '+esc(p.commit)+'</small>'+warning,cycle?'Stop, install & start':'Install selected',()=>({op:'apply',id:p.id,name:p.name,cycle,selected:chosen()}))
+ const labels={add:tr("Add"),replace:tr("Replace"),conflict:tr("Local edit"),remove:tr("Remove"),keep:tr("Locked")}
+ const rows=p.rows.map((r,i)=>'<div class="fileRow '+r.kind+'"><label><input type="checkbox" data-index="'+i+'" '+(r.locked?'disabled':r.kind==='conflict'?'':'checked')+'><span>'+labels[r.kind]+'</span><code>'+esc(r.file)+'</code></label>'+(r.locked?'':button('compare',tr("Diff"),'',String(i)))+'</div>').join('')
+ const intro=("<p>"+esc(tr("Checked files follow GitHub, including marked removals. Unchecked files stay as they are. Configuration and protected paths are locked."))+"</p>")
+ const tools='<div class="reviewTools">'+button('keepAll',tr("Keep all"))+button('replaceAll',tr("Use GitHub for all"))+'<b id="picked"></b></div>'
+ const warning=cycle?("<p class=\"bad\">"+esc(tr("Installing disconnects all players. VI:MP restarts after a successful update."))+"</p>"):("<p>"+esc(tr("VI:MP will remain offline."))+"</p>")
+ modal(p.name+' → '+p.tag,intro+tools+'<div id="fileRows">'+(rows||empty(tr("No file differences")))+("</div><small>"+esc(tr("Commit "))+"")+esc(p.commit)+'</small>'+warning,cycle?tr("Stop, install & start"):tr("Install selected"),()=>({op:'apply',id:p.id,name:p.name,cycle,selected:chosen()}))
  const list=$('#fileRows'),boxes=[...list.querySelectorAll('input:not(:disabled)')]
  const chosen=()=>boxes.filter(el=>el.checked).map(el=>Number(el.dataset.index))
  function count(){
   const ids=chosen(),removed=ids.filter(i=>p.rows[i].kind==='remove').length
-  $('#picked').textContent=ids.length+' selected · '+removed+' removals'
+  $('#picked').textContent=ids.length+tr(" selected · ")+removed+tr(" removals")
   $('#modal .primary').disabled=!ids.length
  }
  count()
@@ -840,21 +935,21 @@ function reviewFiles(p){
   if(!b)return
   e.stopPropagation()
   const row=b.closest('.fileRow')
-  if(row.querySelector('pre')){row.querySelector('pre').remove();b.textContent='Diff';return}
+  if(row.querySelector('pre')){row.querySelector('pre').remove();b.textContent=tr("Diff");return}
   const pre=document.createElement('pre')
-  pre.textContent='Comparing…';row.append(pre);b.textContent='Hide'
+  pre.textContent=tr("Comparing…");row.append(pre);b.textContent=tr("Hide")
   try{
    const d=await api({op:'compare',name:p.name,id:p.id,index:Number(b.dataset.key)})
-   pre.textContent='Local '+d.local+' bytes   /   GitHub '+d.release+' bytes\n'
-   if(!d.rows)pre.append('Binary or large file. Text preview unavailable.')
+   pre.textContent=tr("Local ")+d.local+tr(" bytes   /   GitHub ")+d.release+tr(" bytes\n")
+   if(!d.rows)pre.append(tr("Binary or large file. Text preview unavailable."))
    else for(const [op,n,text] of d.rows){
     const span=document.createElement('span')
     span.className=op==='+'?'running':'bad'
     span.textContent=op+' '+n+'  '+text+'\n'
     pre.append(span)
    }
-   if(d.truncated)pre.append('Preview truncated. Review the complete file before replacing.')
-  }catch(err){pre.textContent=err.message}
+   if(d.truncated)pre.append(tr("Preview truncated. Review the complete file before replacing."))
+  }catch(err){pre.textContent=systemMessage(err.message)}
  }
 }
 
@@ -870,26 +965,26 @@ function cfgChanges(){
 }
 window.addEventListener('beforeunload',e=>{if(cfgChanges().length){e.preventDefault();e.returnValue=''}})
 async function showConfig(){
- const html=card('server.cfg','<div class="cfgTools"><input type="search" id="cfgFind" placeholder="Find a line, setting or resource" aria-label="Search configuration"><button id="cfgNew">+ Line</button></div><div id="cfgLines">Reading server.cfg…</div><div id="cfgFoot"><span id="cfgCount"></span><button id="cfgReview" class="primary" disabled>Review changes</button></div>','<button id="cfgReload">Reload</button>')+
- card('VI:MP options','<div class="cfgTools"><input id="cfgSearch" type="search" placeholder="Search options, e.g. ped amounts" aria-label="Search VI:MP options"><select id="cfgFilter" aria-label="Option status"><option value="">All</option><option>Missing</option><option>Active</option><option>Commented</option></select></div><p id="cfgSource">Checking installed build…</p><div id="cfgOptions"></div>','<button id="cfgRefresh">Refresh</button>')
- $('#content').innerHTML='<div class="cfgGrid">'+html+'</div><p class="cfgNote">Edits stay in this tab until you review and save. Sensitive and panel startup lines are locked. Command-line flags can override settings. Included files are separate. Saving never restarts VI:MP.</p>'
+ const html=card('server.cfg',("<div class=\"cfgTools\"><input type=\"search\" id=\"cfgFind\" placeholder=\""+esc(tr("Find a line, setting or resource"))+"\" aria-label=\""+esc(tr("Search configuration"))+"\"><button id=\"cfgNew\">"+esc(tr("+ Line"))+"</button></div><div id=\"cfgLines\">"+esc(tr("Reading server.cfg…"))+"</div><div id=\"cfgFoot\"><span id=\"cfgCount\"></span><button id=\"cfgReview\" class=\"primary\" disabled>"+esc(tr("Review changes"))+"</button></div>"),("<button id=\"cfgReload\">"+esc(tr("Reload"))+"</button>"))+
+ card(tr("VI:MP options"),("<div class=\"cfgTools\"><input id=\"cfgSearch\" type=\"search\" placeholder=\""+esc(tr("Search options, e.g. ped amounts"))+"\" aria-label=\""+esc(tr("Search VI:MP options"))+"\"><select id=\"cfgFilter\" aria-label=\""+esc(tr("Option status"))+"\"><option value=\"\">"+esc(tr("All"))+"</option><option value=\"Missing\">"+esc(tr("Missing"))+"</option><option value=\"Active\">"+esc(tr("Active"))+"</option><option value=\"Commented\">"+esc(tr("Commented"))+"</option></select></div><p id=\"cfgSource\">"+esc(tr("Checking installed build…"))+"</p><div id=\"cfgOptions\"></div>"),("<button id=\"cfgRefresh\">"+esc(tr("Refresh"))+"</button>"))
+ $('#content').innerHTML='<div class="cfgGrid">'+html+("</div><p class=\"cfgNote\">"+esc(tr("Edits stay in this tab until you review and save. Sensitive and panel startup lines are locked. Command-line flags can override settings. Included files are separate. Saving never restarts VI:MP."))+"</p>")
  const list=$('#cfgLines'),catalog=$('#cfgOptions'),source=$('#cfgSource')
  let doc,options=[],timer,sequence=0
  $('#cfgReload').onclick=()=>{
-  if(cfgChanges().length&&!confirm('Discard the unsaved draft and read server.cfg from disk?'))return
+  if(cfgChanges().length&&!confirm(tr("Discard the unsaved draft and read server.cfg from disk?")))return
   cfgDraft=null;showConfig()
  }
  async function fetchOptions(refresh){
   const seq=++sequence
-  source.textContent='Fetching the example for your build…'
+  source.textContent=tr("Fetching the example for your build…")
   try{
    const data=await api({op:'cfgOptions',refresh})
    if(!list.isConnected||seq!==sequence)return
    options=data.options
-   source.innerHTML=(data.url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(data.url)+'">'+esc(data.source)+'</a>':esc(data.source))+' · '+options.length+' examples'
-   if(!options.length)source.textContent='No matching example available. Check GitHub access and the installed version.'
+   source.innerHTML=(data.url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(data.url)+'">'+esc(data.source)+'</a>':esc(data.source))+' · '+options.length+tr(" examples")
+   if(!options.length)source.textContent=tr("No matching example available. Check GitHub access and the installed version.")
    if(doc)renderOptions()
-  }catch(e){source.textContent=e.message}
+  }catch(e){source.textContent=systemMessage(e.message)}
  }
  $('#cfgRefresh').onclick=()=>fetchOptions(true)
  fetchOptions(false)
@@ -900,23 +995,23 @@ async function showConfig(){
    cfgDraft={revision,rows:lines.map((value,index)=>({index,original:value,value,masked:masked?.[index]}))}
   }
   doc=cfgDraft
- }catch(e){list.textContent=e.message;return}
+ }catch(e){list.textContent=systemMessage(e.message);return}
  const rows=doc.rows
- const control=(act,label,title=label)=>'<button type="button" data-cfg="'+act+'" title="'+esc(title)+'" aria-label="'+esc(title)+'">'+esc(label)+'</button>'
+ const control=(act,label,title=label)=>'<button type="button" data-cfg="'+act+'" title="'+esc(title)+'" aria-label="'+esc(title)+'">'+esc(tr(label))+'</button>'
  function updateCount(){
   const n=cfgChanges().length
-  $('#cfgCount').textContent=n?n+' unsaved change'+(n===1?'':'s'):rows.length+' lines · saved'
+  $('#cfgCount').textContent=n?n+tr(" unsaved change")+(n===1?'':'s'):rows.length+tr(" lines · saved")
   $('#cfgReview').disabled=!n
  }
  function drawRow(i){
   const row=rows[i],value=row.value,locked=row.original===null,deleted=value===null&&!locked
   const el=row.el||document.createElement('div')
   row.el=el;el.dataset.index=i
-  el.className='cfgLine'+(value!==row.original?' modified':'')+(deleted?' deleted':'')
+  el.className='cfgLine'+(value!==row.original?tr(" modified"):'')+(deleted?tr(" deleted"):'')
   const label=row.index<0?'+':i+1
   const off=/^\s*(#|\/\/)/.test(value)
-  el.innerHTML='<small>'+label+'</small>'+(locked?'<span>'+esc(row.masked||'Protected')+' · edit on the host</span>':deleted?'<del>'+esc(row.original||'New line')+'</del>'+control('undo','Undo'):
-   '<input aria-label="Configuration line '+label+'" spellcheck="false" autocomplete="off" maxlength="4096" value="'+esc(value)+'">'+control('hash',off?'On':'#',off?'Uncomment line':'Comment out line')+control('copy','⧉','Copy line')+control('remove','×','Remove line'))
+  el.innerHTML='<small>'+label+'</small>'+(locked?'<span>'+esc(row.masked||tr("Protected"))+(""+esc(tr(" · edit on the host"))+"</span>"):deleted?'<del>'+esc(row.original||tr("New line"))+'</del>'+control('undo',tr("Undo")):
+   '<input aria-label="Configuration line '+label+'" spellcheck="false" autocomplete="off" maxlength="4096" value="'+esc(value)+'">'+control('hash',off?tr("On"):'#',off?tr("Uncomment line"):tr("Comment out line"))+control('copy','⧉',tr("Copy line"))+control('remove','×',tr("Remove line")))
   if(!el.isConnected)list.append(el)
  }
  function reveal(i,focus=true){
@@ -938,8 +1033,8 @@ async function showConfig(){
   changed(i)
  }
  async function copy(line){
-  try{await navigator.clipboard.writeText(line);toast('Copied to clipboard')}
-  catch{modal('Copy line','<textarea readonly>'+esc(line)+'</textarea>','Close',()=>null);$('#modal .primary').remove();$('#modal textarea').select()}
+  try{await navigator.clipboard.writeText(line);toast(tr("Copied to clipboard"))}
+  catch{modal(tr("Copy line"),'<textarea readonly>'+esc(line)+'</textarea>',tr("Close"),()=>null);$('#modal .primary').remove();$('#modal textarea').select()}
  }
  function filterLines(){
   const q=$('#cfgFind').value.trim().toLowerCase()
@@ -957,20 +1052,20 @@ async function showConfig(){
   const q=$('#cfgSearch').value.trim().toLowerCase(),filter=$('#cfgFilter').value
   const ped=/\b(peds?|pedestrians?|npcs?|population)\b/.test(q)
   const entries=options.slice()
-  if(keys.has('vimp_npc_max')&&!options.some(o=>o.key==='vimp_npc_max'))entries.unshift({section:'Local setting',key:'vimp_npc_max',cmd:'set vimp_npc_max',local:true,tip:'Pedestrian / NPC limit in your file. This build’s example does not document it. It may have no effect.'})
+  if(keys.has('vimp_npc_max')&&!options.some(o=>o.key==='vimp_npc_max'))entries.unshift({section:tr("Local setting"),key:'vimp_npc_max',cmd:'set vimp_npc_max',local:true,tip:tr("Pedestrian / NPC limit in your file. This build’s example does not document it. It may have no effect.")})
   const html=[]
   for(const [id,o] of entries.entries()){
-   const term=(o.key+' '+o.cmd+' '+o.tip+' '+o.section).toLowerCase()
+   const term=(o.key+' '+o.cmd+' '+tr(o.tip)+' '+o.tip+' '+o.section).toLowerCase()
    if(q&&!term.includes(q)&&!(ped&&/npc|pedestrian|vimp_world_mode|vimp_ped_/.test(term)))continue
    const hits=keys.get(cfgLine(o.cmd).key)||[],live=hits.filter(x=>!x.off)
    const status=live.length?'Active':hits.length?'Commented':'Missing'
    if(filter&&filter!==status)continue
    const hit=live[0]||hits[0],locked=o.locked
-   const actions=locked?'<small>Host edit only</small>':hit?control('find','Find')+control('toggle',hit.off?'Enable':'# Disable')+control('delete','Remove'):control('add','+ Add')
-   html.push('<article data-option="'+id+'" data-hit="'+(hit?.i??'')+'"><div><small>'+esc(o.section)+'</small><b class="'+(live.length?'running':'')+'">'+status+(live.length>1?' × '+live.length:'')+'</b></div><code>'+esc(o.local?rows[hit.i].value:o.cmd)+'</code><p>'+esc(o.tip)+'</p><div>'+actions+control('copy','Copy')+'</div></article>')
+   const actions=locked?("<small>"+esc(tr("Host edit only"))+"</small>"):hit?control('find',tr("Find"))+control('toggle',hit.off?tr("Enable"):'# Disable')+control('delete',tr("Remove")):control('add',tr("+ Add"))
+   html.push('<article data-option="'+id+'" data-hit="'+(hit?.i??'')+'"><div><small>'+esc(tr(o.section))+'</small><b class="'+(live.length?'running':'')+'">'+esc(tr(status))+(live.length>1?' × '+live.length:'')+'</b></div><code>'+esc(o.local?rows[hit.i].value:o.cmd)+'</code><p>'+esc(tr(o.tip))+'</p><div>'+actions+control('copy',tr("Copy"))+'</div></article>')
   }
   catalog.entriesShown=entries
-  catalog.innerHTML=html.join('')||empty('No matching settings.')
+  catalog.innerHTML=html.join('')||empty(tr("No matching settings."))
  }
  list.replaceChildren()
  rows.forEach((row,i)=>{row.el=null;drawRow(i)})
@@ -1011,8 +1106,8 @@ async function showConfig(){
  $('#cfgReview').onclick=()=>{
   const pending=cfgChanges()
   const changes=pending.map(({index,value})=>({index,value}))
-  const summary=pending.map(r=>'<section><small>'+(r.index<0?'New line':'Line '+(r.index+1))+'</small>'+(r.index<0?'':'<code class="bad">− '+esc(r.original)+'</code>')+(r.value===null?'':'<code class="running">+ '+esc(r.value)+'</code>')+'</section>').join('')
-  modal('Review server.cfg','<p>A backup will be saved in private/cfg-backups before the file is replaced. Restart VI:MP separately to apply changes.</p><div id="cfgDiff">'+summary+'</div>','Save server.cfg',()=>({op:'cfgSave',revision:doc.revision,changes}))
+  const summary=pending.map(r=>'<section><small>'+(r.index<0?tr("New line"):tr("Line ")+(r.index+1))+'</small>'+(r.index<0?'':'<code class="bad">− '+esc(r.original)+'</code>')+(r.value===null?'':'<code class="running">+ '+esc(r.value)+'</code>')+'</section>').join('')
+  modal(tr("Review server.cfg"),("<p>"+esc(tr("A backup will be saved in private/cfg-backups before the file is replaced. Restart VI:MP separately to apply changes."))+"</p><div id=\"cfgDiff\">")+summary+'</div>',tr("Save server.cfg"),()=>({op:'cfgSave',revision:doc.revision,changes}))
  }
 }
 

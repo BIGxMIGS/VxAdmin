@@ -1,0 +1,311 @@
+# VxConsole 0.2.6 · Windows
+
+[English](#english) · [Español](#español) · [Deutsch](#deutsch) · [Русский](#русский) · [Français](#français)
+
+## English
+
+1. Stop VI:MP and back up the server. Extract **VxConsole.zip** beside `vimp-server.exe`. Keep **Start VxConsole.bat** and **VxConsole Files** together.
+2. Double-click **Start VxConsole.bat**. Choose **1** for English. Press **Enter** at the web panel prompt for local access or choose **2** for staff HTTPS. The BAT starts the panel and game. Keep it open.
+   Existing game addresses are preserved. If asked, choose 1 for local play, 2 for public listing or 3 to reuse the detected address. Keep the game port or enter your own. The web access question is separate.
+3. Open `VxConsole Files\private\first-login.txt`. Save the login before signing in. The file disappears after the first owner login. Type `/panel` in the server window. Check **Resources → VxConsole**.
+4. **Staff → Grant access** creates web logins. For F11, create a group, enable **Open staff menu** and assign the connected player. **Tab** opens the full panel. Use **Language** to change only your device.
+
+For remote access, enter the server IP or domain without a port. Confirm with **Y**. Anyone who reaches TCP 40120 can see the login page. Check your provider firewall. Keep 40121 private. Use the printed HTTPS link. Verify a generated certificate before trusting it.
+
+**Recovery** — In PowerShell beside the BAT, use the commands below. The encrypted desktop backup needs the same Windows account. To reset, stop the game and close the panel, enter the exact owner name, then `owner`. Existing installations keep their settings and skip the language prompt. Use the language command with the manager closed.
+
+Language · View login · Reset login · Network settings
+
+```powershell
+& '.\Start VxConsole.bat' language
+& '.\Start VxConsole.bat' login
+& '.\Start VxConsole.bat' account
+& '.\Start VxConsole.bat' setup
+```
+
+Stop the game and close the panel before changing the network. Public mode needs the game port open on TCP and UDP. Check the masterlist on Overview after restarting.
+
+`& '.\Start VxConsole.bat' network`
+
+**HTTPS** — Option 1 is local only. Option 2 allows all addresses. Option 3 limits access to the IPv4 addresses you enter. On a VPS, use the public address. HTTPS replaces local HTTP. On each Windows device, open PowerShell in the certificate folder and run the check below. Compare the result with the server window through a separate trusted channel. Only if they match, double-click the certificate and install it for the current user under Trusted Root Certification Authorities. Never bypass browser warnings. Share only the public certificate.
+
+```powershell
+Get-FileHash '.\Staff HTTPS.cer' -Algorithm SHA256
+```
+
+**Updates** — Back up, stop the game and use **Settings → Check now → Update console**. Close the panel, copy only the new BAT from the ZIP beside the old launcher and restart. Keep your existing folders. Owners should sign in again to create an encrypted backup. Anyone using your Windows account can view it. Never share credentials or private files.
+
+## Español
+
+1. Detén VI:MP y haz una copia de seguridad. Extrae **VxConsole.zip** junto a `vimp-server.exe`. Mantén juntos **Start VxConsole.bat** y **VxConsole Files**.
+2. Abre **Start VxConsole.bat** y elige **2** para español. En la pregunta sobre el panel web pulsa **Intro** para acceso local o **2** para HTTPS. El BAT inicia el panel y el juego. Deja la ventana abierta.
+   Se conservan las direcciones del juego. Si se solicita, elige 1 para jugar en local, 2 para publicar o 3 para usar la dirección detectada. Conserva el puerto o indica otro. El acceso web se configura aparte.
+3. Guarda los datos de `VxConsole Files\private\first-login.txt` antes de entrar. El archivo se elimina al iniciar sesión el propietario. Escribe `/panel` en la ventana del servidor y comprueba **Recursos → VxConsole**.
+4. Crea cuentas web en **Personal → Dar acceso**. Para F11, crea un grupo, activa **Abrir menú del personal** y asigna al jugador conectado. **Tab** abre la consola completa. **Idioma** solo cambia este dispositivo.
+
+Para el acceso remoto, introduce la IP o el dominio del servidor sin puerto. Confirma con **Y**. Cualquiera que alcance TCP 40120 puede ver el inicio de sesión. Comprueba el firewall del proveedor y mantén 40121 privado. Usa el enlace HTTPS mostrado. Verifica el certificado generado antes de confiar en él.
+
+**Recuperación** — Abre PowerShell en la carpeta del BAT. La copia cifrada del escritorio requiere la misma cuenta de Windows. Para restablecer la contraseña, detén el juego, cierra el panel y escribe el nombre exacto del propietario y después `owner`. Las instalaciones existentes conservan los ajustes. Cambia el idioma del servidor con el panel cerrado.
+
+Idioma · Ver acceso · Restablecer acceso · Red
+
+```powershell
+& '.\Start VxConsole.bat' language
+& '.\Start VxConsole.bat' login
+& '.\Start VxConsole.bat' account
+& '.\Start VxConsole.bat' setup
+```
+
+Detén el juego y cierra el panel antes de cambiar la red. Abre el puerto del juego en TCP y UDP para el modo público. Revisa la lista en Resumen al reiniciar.
+
+`& '.\Start VxConsole.bat' network`
+
+**HTTPS** — La opción 1 es local. La 2 permite todas las direcciones. La 3 limita el acceso a las IPv4 indicadas. En un VPS usa la dirección pública. HTTPS sustituye a HTTP local. En cada equipo Windows, abre PowerShell en la carpeta del certificado y ejecuta la comprobación de abajo. Compara la huella con la ventana del servidor por otro canal seguro. Solo si coincide, abre el certificado e instálalo para el usuario actual en Entidades de certificación raíz de confianza. Nunca ignores las advertencias. Comparte únicamente el certificado público.
+
+```powershell
+Get-FileHash '.\Staff HTTPS.cer' -Algorithm SHA256
+```
+
+**Actualizaciones** — Haz una copia de seguridad, detén el juego y usa **Ajustes → Comprobar ahora → Actualizar consola**. Cierra el panel, copia solo el nuevo BAT del ZIP junto al anterior y reinicia. Conserva las carpetas originales. Vuelve a entrar como propietario para crear la copia cifrada. Quien use tu cuenta de Windows puede leerla. No compartas contraseñas ni archivos privados.
+
+## Deutsch
+
+1. Beende VI:MP und sichere den Serverordner. Entpacke **VxConsole.zip** neben `vimp-server.exe`. **Start VxConsole.bat** und **VxConsole Files** müssen zusammenbleiben.
+2. Starte **Start VxConsole.bat** und wähle **3** für Deutsch. Drücke bei der Frage zum Webpanel **Eingabe** für lokalen Zugriff oder **2** für HTTPS. Die BAT startet Panel und Spiel. Lass das Fenster offen.
+   Bestehende Spieladressen bleiben erhalten. Falls gefragt, wähle 1 für lokal, 2 für öffentlich oder 3 für die erkannte Adresse. Spielport behalten oder ändern. Der Webzugriff wird separat eingerichtet.
+3. Sichere die Zugangsdaten aus `VxConsole Files\private\first-login.txt` vor der Anmeldung. Nach der ersten Anmeldung des Inhabers wird die Datei gelöscht. Gib im Serverfenster `/panel` ein und prüfe **Ressourcen → VxConsole**.
+4. Erstelle Webkonten unter **Team → Zugriff gewähren**. Erstelle für F11 eine Gruppe, aktiviere **Teammenü öffnen** und weise den verbundenen Spieler zu. **Tab** öffnet die vollständige Konsole. **Sprache** gilt nur für dieses Gerät.
+
+Für Fernzugriff gib die Server-IP oder Domain ohne Port ein und bestätige mit **Y**. Wer TCP 40120 erreicht, sieht die Anmeldung. Prüfe die Firewall des Anbieters. Port 40121 bleibt privat. Verwende den angezeigten HTTPS-Link und prüfe ein erzeugtes Zertifikat, bevor du ihm vertraust.
+
+**Wiederherstellung** — Öffne PowerShell im BAT-Ordner. Die verschlüsselte Desktopsicherung benötigt dasselbe Windows-Konto. Zum Zurücksetzen beende Spiel und Panel und gib den genauen Inhabernamen und dann `owner` ein. Bestehende Installationen behalten ihre Einstellungen. Ändere die Serversprache bei geschlossenem Panel.
+
+Sprache · Zugang anzeigen · Zugang zurücksetzen · Netzwerk
+
+```powershell
+& '.\Start VxConsole.bat' language
+& '.\Start VxConsole.bat' login
+& '.\Start VxConsole.bat' account
+& '.\Start VxConsole.bat' setup
+```
+
+Vor der Änderung Spiel und Panel schließen. Für öffentlichen Zugriff den Spielport für TCP und UDP freigeben. Nach dem Neustart die Serverliste in der Übersicht prüfen.
+
+`& '.\Start VxConsole.bat' network`
+
+**HTTPS** — Option 1 ist lokal. Option 2 erlaubt alle Adressen, Option 3 nur die angegebenen IPv4-Adressen. Nutze auf einem VPS die öffentliche Adresse. HTTPS ersetzt lokales HTTP. Öffne auf jedem Windows-Gerät PowerShell im Zertifikatsordner und führe die folgende Prüfung aus. Vergleiche den Fingerabdruck über einen zweiten sicheren Kanal mit dem Serverfenster. Nur bei Übereinstimmung das Zertifikat öffnen und für den aktuellen Benutzer unter Vertrauenswürdige Stammzertifizierungsstellen installieren. Keine Browserwarnungen umgehen. Nur das öffentliche Zertifikat weitergeben.
+
+```powershell
+Get-FileHash '.\Staff HTTPS.cer' -Algorithm SHA256
+```
+
+**Updates** — Sicherung erstellen, Spiel beenden und **Einstellungen → Jetzt prüfen → Konsole aktualisieren** wählen. Panel schließen, nur die neue BAT aus dem ZIP neben den bisherigen Starter kopieren und neu starten. Bestehende Ordner behalten. Als Inhaber erneut anmelden, um die verschlüsselte Sicherung zu erstellen. Wer dein Windows-Konto verwendet, kann sie lesen. Passwörter und private Dateien geheim halten.
+
+## Русский
+
+1. Остановите VI:MP и создайте резервную копию сервера. Распакуйте **VxConsole.zip** рядом с `vimp-server.exe`. Оставьте **Start VxConsole.bat** и **VxConsole Files** в одной папке.
+2. Запустите **Start VxConsole.bat** и выберите **4** для русского языка. В вопросе о веб-панели нажмите **Enter** для локального доступа или **2** для HTTPS. BAT запускает панель и игру. Не закрывайте окно.
+   Имеющиеся адреса игры сохраняются. При запросе выберите 1 для локальной игры, 2 для публикации или 3 для найденного адреса. Оставьте порт или введите свой. Веб-доступ настраивается отдельно.
+3. Сохраните данные из `VxConsole Files\private\first-login.txt` до входа. Файл удаляется после первого входа владельца. Введите `/panel` в окне сервера и проверьте **Ресурсы → VxConsole**.
+4. Создайте веб-аккаунты в разделе **Персонал → Дать доступ**. Для F11 создайте группу, включите **Открыть меню персонала** и назначьте группу подключённому игроку. **Tab** открывает полную консоль. **Язык** меняет настройки только этого устройства.
+
+Для удалённого доступа введите IP или домен сервера без порта и подтвердите клавишей **Y**. Страница входа доступна всем, кто может подключиться к TCP 40120. Проверьте брандмауэр провайдера. Не открывайте 40121. Используйте указанный адрес HTTPS. Проверьте созданный сертификат перед добавлением в доверенные.
+
+**Восстановление** — Откройте PowerShell в папке BAT. Для зашифрованной копии на рабочем столе нужна та же учётная запись Windows. Для сброса остановите игру, закройте панель, введите точное имя владельца и затем `owner`. При обновлении настройки сохраняются. Меняйте язык сервера при закрытой панели.
+
+Язык · Показать пароль · Сбросить пароль · Сеть
+
+```powershell
+& '.\Start VxConsole.bat' language
+& '.\Start VxConsole.bat' login
+& '.\Start VxConsole.bat' account
+& '.\Start VxConsole.bat' setup
+```
+
+Перед изменением сети остановите игру и закройте панель. Для публикации откройте порт игры по TCP и UDP. После перезапуска проверьте список серверов в разделе «Обзор».
+
+`& '.\Start VxConsole.bat' network`
+
+**HTTPS** — Вариант 1 только для локального доступа. Вариант 2 разрешает все адреса, вариант 3 только указанные IPv4. Для VPS используйте публичный адрес. HTTPS заменяет локальный HTTP. На каждом устройстве Windows откройте PowerShell в папке сертификата и выполните проверку ниже. Сверьте отпечаток с окном сервера через другой надёжный канал. Только при совпадении откройте сертификат и установите его для текущего пользователя в «Доверенные корневые центры сертификации». Не игнорируйте предупреждения браузера. Передавайте только открытый сертификат.
+
+```powershell
+Get-FileHash '.\Staff HTTPS.cer' -Algorithm SHA256
+```
+
+**Обновления** — Сделайте резервную копию, остановите игру и выберите **Настройки → Проверить сейчас → Обновить консоль**. Закройте панель, скопируйте только новый BAT из архива рядом со старым и перезапустите. Сохраните прежние папки. Войдите снова как владелец для создания зашифрованной копии. Все, у кого есть доступ к вашей учётной записи Windows, могут её прочитать. Не передавайте пароли и закрытые файлы.
+
+## Français
+
+1. Arrêtez VI:MP et sauvegardez le serveur. Extrayez **VxConsole.zip** à côté de `vimp-server.exe`. Gardez **Start VxConsole.bat** et **VxConsole Files** ensemble.
+2. Lancez **Start VxConsole.bat** et choisissez **5** pour le français. À la question sur le panneau web, appuyez sur **Entrée** pour un accès local ou sur **2** pour HTTPS. Le BAT lance le panneau et le jeu. Gardez la fenêtre ouverte.
+   Les adresses de jeu existantes sont conservées. Si demandé, choisissez 1 pour jouer localement, 2 pour publier ou 3 pour reprendre l’adresse détectée. Gardez le port ou saisissez le vôtre. L’accès web se règle séparément.
+3. Conservez les identifiants de `VxConsole Files\private\first-login.txt` avant de vous connecter. Le fichier disparaît à la première connexion du propriétaire. Tapez `/panel` dans la fenêtre du serveur et vérifiez **Ressources → VxConsole**.
+4. Créez les comptes web dans **Équipe → Accorder l’accès**. Pour F11, créez un groupe, activez **Ouvrir le menu de l’équipe** et affectez le joueur connecté. **Tab** ouvre la console complète. **Langue** ne modifie que cet appareil.
+
+Pour l’accès distant, saisissez l’IP ou le domaine du serveur sans port et confirmez avec **Y**. Toute personne pouvant atteindre TCP 40120 voit la page de connexion. Vérifiez le pare-feu de l’hébergeur. Gardez 40121 privé. Utilisez le lien HTTPS affiché. Vérifiez le certificat généré avant de lui faire confiance.
+
+**Récupération** — Ouvrez PowerShell dans le dossier du BAT. La sauvegarde chiffrée du bureau exige le même compte Windows. Pour réinitialiser le mot de passe, arrêtez le jeu, fermez le panneau et saisissez le nom exact du propriétaire puis `owner`. Les mises à jour conservent les paramètres. Changez la langue du serveur lorsque le panneau est fermé.
+
+Langue · Afficher les identifiants · Réinitialiser le compte · Réseau
+
+```powershell
+& '.\Start VxConsole.bat' language
+& '.\Start VxConsole.bat' login
+& '.\Start VxConsole.bat' account
+& '.\Start VxConsole.bat' setup
+```
+
+Arrêtez le jeu et fermez le panneau avant de modifier le réseau. En mode public, ouvrez le port du jeu en TCP et UDP. Après redémarrage, vérifiez la liste dans Vue d’ensemble.
+
+`& '.\Start VxConsole.bat' network`
+
+**HTTPS** — L’option 1 est locale. La 2 accepte toutes les adresses et la 3 limite l’accès aux IPv4 indiquées. Sur un VPS, utilisez l’adresse publique. HTTPS remplace HTTP local. Sur chaque appareil Windows, ouvrez PowerShell dans le dossier du certificat et lancez la vérification ci-dessous. Comparez l’empreinte avec celle du serveur par un autre canal sûr. Uniquement si elles correspondent, ouvrez le certificat et installez-le pour l’utilisateur actuel dans Autorités de certification racines de confiance. Ne contournez jamais un avertissement. Partagez seulement le certificat public.
+
+```powershell
+Get-FileHash '.\Staff HTTPS.cer' -Algorithm SHA256
+```
+
+**Mises à jour** — Sauvegardez le serveur, arrêtez le jeu puis choisissez **Paramètres → Vérifier maintenant → Mettre à jour la console**. Fermez le panneau, copiez seulement le nouveau BAT du ZIP à côté de l’ancien et relancez-le. Conservez les dossiers existants. Reconnectez-vous comme propriétaire pour créer la sauvegarde chiffrée. Toute personne utilisant votre compte Windows peut la lire. Ne partagez pas vos mots de passe ni vos fichiers privés.
+
+<details>
+<summary>English reference · installation, legacy upgrades, web roles and ACE</summary>
+
+## Upgrading from BM Console?
+
+Keep your current manager and private folder. Back up, stop VI:MP from the panel and use **Settings → Check now → Update console**. Close the manager after installation. Copy only **Start VxConsole.bat** from the new ZIP beside your existing launcher and use it from now on. The old folder, resource name, ACE permissions and custom config stay in place. Do not install a second resource. The compatibility ZIP is for the old updater only.
+
+## Game access and masterlist
+
+Existing VxConsole arguments take priority. Without an explicit bind, VI:MP reads the first active endpoint_add_tcp or endpoint_add_udp in server.cfg. An older launcher or log is a suggestion only. Option 3 reuses that address without changing listing settings. Enter preserves the current behavior, which defaults to localhost if no endpoint exists.
+
+To change game access later, stop VI:MP, close the panel and run the network command above with the new BAT. Options 1 and 2 back up the config, set --bind and append set sv_master 0 or 1. They do not change Windows Firewall or web access. Check TCP and UDP for your game port, including provider rules and router forwarding. Keep port 40121 private.
+
+Overview shows the last masterlist response from VI:MP. Verified means the masterlist confirmed the entry. Unverified means listing was requested but not verified. Connection failed means the heartbeat failed or was refused. Private means listing is off. A custom unlisted server may still allow direct connections. Online refers to the game bridge.
+
+## 1. Install and start
+
+On a VPS, sign in with Remote Desktop first. Use Windows PowerShell 5.1 and .NET Framework 4.8. No Node.js installation is needed.
+
+1. Stop VI:MP and back up your server folder.
+2. Extract the release ZIP. Place both items beside the server program.
+
+```text
+VI-MP server folder
+├── vimp-server.exe
+├── Start VxConsole.bat
+├── VxConsole Files
+└── server
+    ├── server.cfg
+    └── resources
+```
+
+3. Double-click **Start VxConsole.bat**. It starts the panel and VI:MP. Keep the window open and use this BAT every time. Leave the original launcher closed.
+4. Select a language, then choose who can open the panel. Setup remembers your choice.
+
+| Choose | Who can connect | Address |
+| --- | --- | --- |
+| **Enter** or **1** | This computer only | http://127.0.0.1:40120 |
+| **2** | Staff with logins. Anyone who can reach the server can see the sign-in page. | Printed HTTPS link |
+| **3** | Host and listed IPv4 addresses only. Login required. | Printed HTTPS link |
+
+For **2** or **3**, follow [Remote access](#remote-access) before signing in. HTTPS replaces the local HTTP address, including on the VPS.
+
+## 2. Sign in
+
+1. Open `VxConsole Files\private\first-login.txt` on the server. No one needs to join the game.
+2. Save the unique username and password privately. **The file disappears after the first owner login.**
+3. Use the address printed in the VxConsole window. Type `/panel` there to reopen it.
+4. Check **Online** and **Resources → VxConsole → Started**. Use **Restart server** to restart VI:MP while the panel stays open.
+
+## 3. Give staff access
+
+**Web panel** — As owner, open **Staff → Grant access**. Enter a username, choose a role and click **Create login**. Use **Copy login** and send it privately. The password appears once. Use **Copy staff URL** for the HTTPS link.
+
+- **Viewer** sees status and players.
+- **Moderator** can also message, warn, kick and announce.
+- **Operator** can also manage bans, resources, server power and schedules, and read logs and audit history.
+
+**Change role** and **Revoke** sign that user out. If a save loses connection, check Staff before repeating it. If a login exists but you missed its password, revoke it and grant access again.
+
+**In-game menu** — Join VI:MP. In the owner's web panel, select **Staff → + Group**, enable **Open staff menu**, select the tools needed and save. Choose **Assign player**, then the connected player and group. Press **F11** in game and **Tab** for the full panel. Web logins are separate.
+
+## Find or reset the owner password
+
+**Open PowerShell** on the server. In File Explorer, open the folder containing the BAT, type `powershell` in the address bar and press **Enter**.
+
+### View the encrypted desktop backup
+
+Run this with the v0.2.6 BAT under the same Windows account that started VxConsole. The server can stay running.
+
+```powershell
+& '.\Start VxConsole.bat' login
+```
+
+Close the terminal afterwards. Each owner has an encrypted **VxConsole Login - … .txt** on the server desktop. Setup, password resets and successful owner sign-ins refresh it. After upgrading, sign in with your password once. An existing browser session cannot create the backup.
+
+Anyone using that Windows account can retrieve the login. Keep desktop copies private and remove obsolete backups. Staff passwords are excluded. Never share the owner login, `private` folder or `bridge.json`.
+
+### No backup or older launcher
+
+1. Stop VI:MP, close VxConsole and back up the `private` folder securely.
+2. In PowerShell, run the following command.
+
+```powershell
+& '.\Start VxConsole.bat' account
+```
+
+3. With v0.2.6 and an older BAT, enter **?** at **Account name** to check the backup. If none exists, run the command again.
+4. To reset, enter the **exact existing owner name** shown, then enter **owner** for the role. A different name creates another account.
+5. Save the new password, close PowerShell and double-click the BAT.
+
+Still on v0.2.3? Use your original BAT and folder names. Run this in PowerShell to find the owner name before step 2.
+
+```powershell
+(Get-Content '.\BM Console Files\private\config.json' -Raw | ConvertFrom-Json).accounts | Where-Object role -eq 'owner' | Select-Object -ExpandProperty name
+```
+
+## Remote access
+
+1. At the access prompt, choose **2** for staff logins or **3** to restrict staff IPs. Enter the VPS public IPv4 address or domain, or the server's LAN address for the same network. Omit `https://`, ports and paths.
+2. Confirm with **Y** and approve the Windows Firewall prompt. Option 2 allows any source on TCP **40120**. Check your VPS firewall or router separately. For LAN only, leave port forwarding off. Keep bridge port **40121** private.
+3. If setup uses a trusted certificate, open the printed HTTPS link. If it generates one, privately share only `VxConsole Files\Staff HTTPS.cer`. On each Windows device, open PowerShell in the certificate folder and run this check.
+
+```powershell
+Get-FileHash '.\Staff HTTPS.cer' -Algorithm SHA256
+```
+
+4. Compare the result with the server window through a separate trusted channel. **Stop if they differ.** If they match, double-click the certificate and select **Install Certificate → Current User → Place all certificates in the following store → Trusted Root Certification Authorities → Finish**. This changes trust for that Windows user. Never bypass a browser warning.
+5. Open the exact HTTPS link. Staff can sign in without joining VI:MP. Updates run on the server listed under **Settings → Server folders**.
+
+To change access, renew a certificate within 30 days of expiry or change the address, stop VI:MP and close VxConsole. Run the command below, choose an option and restart the BAT. Option **1** returns to local access. Approve Windows rule removal and remove any provider or router rules separately.
+
+```powershell
+& '.\Start VxConsole.bat' setup
+```
+
+<details>
+<summary>Optional server-wide ACE admin</summary>
+
+
+First setup backs up `server.cfg`, installs the resource, pairs the bridge and adds missing startup and permission entries. It does not choose an admin. Assigned groups replace VxConsole ACE grants until removed. Other scripts keep their ACE permissions.
+
+For a trusted server-wide admin, join the game and use **Players → Copy ACE ID** in the owner panel. Replace the entire middle value below with the copied ID in `server\server.cfg`. Add the line once, save and restart when players can disconnect. Other scripts may also grant admin rights.
+
+```cfg
+add_principal identifier.license:YOUR_LICENSE_HERE group.admin
+```
+
+</details>
+
+<details>
+<summary>Updating older installations</summary>
+
+
+Back up first. Use **Settings → Check now → Update console** when the release is available. Close the manager after installation and start the BAT again.
+
+- **0.2.0 or 0.2.1** — First stop VI:MP and close VxConsole. Extract [the repair ZIP](https://github.com/BIGxMIGS/VxConsole/releases/download/v0.2.2/bm_console-updater-repair.zip) beside the BAT. Run **Repair BM Console.bat** with **Updater.fix** beside it. Open the panel and update as above.
+- **0.1.x** — Keep the legacy runtime and backups. See the [archived 0.2.4 migration files](https://github.com/BIGxMIGS/VxConsole/tree/v0.2.4) before upgrading. The legacy Node.js installer is no longer shipped.
+
+</details>
+
+</details>

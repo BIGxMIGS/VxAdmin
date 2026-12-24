@@ -361,3 +361,26 @@ dialog:has(#fileRows){width:min(840px,95vw)}
 .credit strong{color:var(--mint);font-weight:700;letter-spacing:.5px}
 @media(min-width:821px){aside nav{min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}aside .brand,aside .account,.credit{flex:none}}
 @media(max-width:820px){.credit{grid-column:1/-1;padding:0 7px}}
+
+.languageButton{font:inherit;font-size:12px;color:var(--mint);padding:7px 10px}
+#auth .languageButton{margin-bottom:14px}
+#languages[open]{display:grid;width:min(320px,90vw);gap:6px;padding:14px}
+#languages button{text-align:left}
+html:not([lang="en"]) :is(button,.bar h2,.quick label,.account){white-space:normal;overflow-wrap:anywhere}
+html:not([lang="en"]) :is(.bar,header,.keyHints){flex-wrap:wrap}
+html:not([lang="en"]) nav button{line-height:1.25}
+html:not([lang="en"]) nav svg{flex-shrink:0}
+html:not([lang="en"]) #auth{max-height:96vh;overflow:auto}
+
+@media(min-width:821px) and (max-height:875px){
+ aside,.game aside{padding-block:14px}
+ aside nav{margin-block:14px 10px;gap:2px}
+ aside nav button{padding-block:7px}
+ aside .account{padding-top:8px;gap:4px}
+ aside .credit{padding-top:9px}
+}
+
+#cmd input{min-width:0;flex:1 1 auto}
+#cmd button{flex:none;white-space:nowrap}
+
+.listing{overflow-wrap:anywhere}.listing p{margin:7px 0 0}.listing code{font-size:12px;color:var(--dim)}

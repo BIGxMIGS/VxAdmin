@@ -57,7 +57,7 @@ public static partial class BM {
      "Older launcher? Close the manager, run the BAT with account and enter ? at Account name.\r\nKeep this file private.\r\n\r\n";
     Write(file,U.GetBytes(note+Convert.ToBase64String(encrypted)+"\r\n"));
    }finally{Array.Clear(clear,0,clear.Length);}
-  }catch(Exception){Console.WriteLine("  Desktop backup unavailable. Save the owner login in a password manager.");}
+  }catch(Exception){Console.WriteLine(T("  Desktop backup unavailable. Save the owner login in a password manager."));}
  }
  static void ShowOwnerLogins(){
   bool found=false;
@@ -71,18 +71,18 @@ public static partial class BM {
      var entry=(D)Parse(U.GetString(clear));
      string password=entry.S("password");
      if(entry.S("name")!=owner.S("name")||!Equal(Derive(password,owner.S("salt")),owner.S("hash")))continue;
-     Console.WriteLine("  Panel: "+C.S("origin")+"\n  Username: "+entry.S("name")+"\n  Password: "+password);
+     Console.WriteLine(T("  Panel: ")+C.S("origin")+T("\n  Username: ")+entry.S("name")+T("\n  Password: ")+password);
      found=true;
     }finally{Array.Clear(clear,0,clear.Length);}
    }catch(Exception){continue;}
   }
-  if(!found)Console.WriteLine("  No valid desktop backup for this Windows account. Sign in as owner or use the account command to reset.");
-  else Console.WriteLine("  Keep these details private. Close this terminal when finished.");
+  if(!found)Console.WriteLine(T("  No valid desktop backup for this Windows account. Sign in as owner or use the account command to reset."));
+  else Console.WriteLine(T("  Keep these details private. Close this terminal when finished."));
  }
  static void ManageAccount(bool remove=false){
-  Console.WriteLine("  Owner accounts: "+String.Join(", ",C.Rows("accounts").Where(x=>x.S("role")=="owner").Select(x=>x.S("name"))));
-  Console.WriteLine("  Enter the exact existing name to reset its password. A new name creates an account.");
-  if(!remove)Console.WriteLine("  Enter ? to view saved desktop logins without changing accounts.");
+  Console.WriteLine(T("  Owner accounts: ")+String.Join(", ",C.Rows("accounts").Where(x=>x.S("role")=="owner").Select(x=>x.S("name"))));
+  Console.WriteLine(T("  Enter the exact existing name to reset its password. A new name creates an account."));
+  if(!remove)Console.WriteLine(T("  Enter ? to view saved desktop logins without changing accounts."));
   var name=Ask("Account name >");
   if(!remove&&name=="?"){ShowOwnerLogins();return;}
   Must(Regex.IsMatch(name,@"^[a-zA-Z0-9_-]{2,32}$"),"Invalid username");
@@ -94,9 +94,9 @@ public static partial class BM {
   }else Must(old!=null,"Account not found");
   Must(C.Rows("accounts").Any(a=>a.S("role")=="owner"),"Keep at least one owner");
   Backup(Config);Save(Config,C);string first=P(Priv,"first-login.txt");
-  if(File.Exists(first)&&File.ReadAllLines(first).Contains("Username: "+name))File.Delete(first);
+  if(File.Exists(first)&&File.ReadAllLines(first).Any(line=>line.EndsWith(" "+name,StringComparison.Ordinal)))File.Delete(first);
   if(!remove&&User(name).S("role")=="owner")SaveOwnerLogin(name,password);
-  if(!remove)Console.WriteLine("Save this login now. Username: "+name+"  Password: "+password);
+  if(!remove)Console.WriteLine(T("Save this login now. Username: ")+name+T("  Password: ")+password);
  }
  static void Uninstall(){ManageAccount(true);}
  static void Redeploy(){
@@ -107,7 +107,7 @@ public static partial class BM {
    if(File.Exists(path)){if(f=="config.lua")continue;Folder(Path.GetDirectoryName(P(dir,f)));File.Copy(path,P(dir,f));}
    Write(path,File.ReadAllBytes(P(Template,f)));
   }
-  Install(false);Console.WriteLine("Bridge files deployed.");
+  Install(false);Console.WriteLine(T("Bridge files deployed."));
  }
 const int PanelPort=40120;
  static bool Address(string s){
@@ -246,39 +246,39 @@ static object ManageWebLogin(string who,D a){
   return ReadLocal(host);
  }
  static void PrintTrust(X509Certificate2 cert){
-  Console.WriteLine("  Public certificate: "+P(Home,"Staff HTTPS.cer"));
+  Console.WriteLine(T("  Public certificate: ")+P(Home,"Staff HTTPS.cer"));
   Console.WriteLine("  SHA-256: "+Hash(cert.RawData));
-  Console.WriteLine("  Valid until "+cert.NotAfter.ToString("yyyy-MM-dd")+". Verify the fingerprint before trusting this certificate.");
-  Console.WriteLine("  Share only the .cer and URL. Never bypass browser security warnings.");
+  Console.WriteLine(T("  Valid until ")+cert.NotAfter.ToString("yyyy-MM-dd")+T(". Verify the fingerprint before trusting this certificate."));
+  Console.WriteLine(T("  Share only the .cer and URL. Never bypass browser security warnings."));
  }
  static bool ChooseAccess(){
   bool existing=File.Exists(Config);
-  Console.WriteLine("\n  Who needs to open the web panel?");
-  Console.WriteLine("  1  This computer only. No open firewall port needed.");
-  Console.WriteLine("  2  Staff sign-in. Open HTTPS on TCP 40120. No staff IPs needed.");
-  Console.WriteLine("  3  Advanced: restrict staff sign-in to specific IPv4 addresses.");
-  Console.WriteLine("     Use Staff > Grant access to create logins. The game bridge stays private.");
-  if(existing)Console.WriteLine("  Current address: "+C.S("origin"));
+  Console.WriteLine(T("\n  Who needs to open the web panel?"));
+  Console.WriteLine(T("  1  This computer only. No open firewall port needed."));
+  Console.WriteLine(T("  2  Staff sign-in. Open HTTPS on TCP 40120. No staff IPs needed."));
+  Console.WriteLine(T("  3  Advanced: restrict staff sign-in to specific IPv4 addresses."));
+  Console.WriteLine(T("     Use Staff > Grant access to create logins. The game bridge stays private."));
+  if(existing)Console.WriteLine(T("  Current address: ")+C.S("origin"));
   while(true){
    var answer=Ask(existing?"  Choose 1, 2 or 3 (Enter keeps current settings) >":"  Choose 1, 2 or 3 (Enter for local only) >");
    if(answer==""&&existing)return false;
    if(answer=="1"||answer==""){
     if(C.B("managedFirewall")){
-     Console.WriteLine("  Windows will request permission to remove this installation's staff rule.");
-     try{Firewall(new string[0]);}catch(Notice e){Console.WriteLine("  "+e.Message+" Remove the rule manually: "+RuleId());}
+     Console.WriteLine(T("  Windows will request permission to remove this installation's staff rule."));
+     try{Firewall(new string[0]);}catch(Notice e){Console.WriteLine("  "+e.Message+T(" Remove the rule manually: ")+RuleId());}
     }
     if(C.B("managedFirewall"))C["allowedIPs"]=new L();
     C.Set("origin","http://127.0.0.1:40120").Set("bind","127.0.0.1").Set("managedFirewall",false).Set("localCertificate",false);
-    Console.WriteLine("  Local only. No firewall rule needed.");return true;
+    Console.WriteLine(T("  Local only. No firewall rule needed."));return true;
    }
-   if(answer!="2"&&answer!="3"){Console.WriteLine("  Please type 1, 2 or 3.");continue;}
+   if(answer!="2"&&answer!="3"){Console.WriteLine(T("  Please type 1, 2 or 3."));continue;}
    bool network=answer=="2";
-   Console.WriteLine("  VPS: enter the public server IP or domain. Same Wi-Fi: use the server LAN IP.");
+   Console.WriteLine(T("  VPS: enter the public server IP or domain. Same Wi-Fi: use the server LAN IP."));
    var local=LocalAddresses();
-   if(local.Length>0)Console.WriteLine("  Addresses on this server: "+String.Join(", ",local));
+   if(local.Length>0)Console.WriteLine(T("  Addresses on this server: ")+String.Join(", ",local));
    string host=Ask("  Server address (Enter to go back) >").ToLowerInvariant();
    if(host=="")continue;
-   if(!HostName(host)){Console.WriteLine("  Use a reachable hostname or IPv4 address without https://, a port or a path.");continue;}
+   if(!HostName(host)){Console.WriteLine(T("  Use a reachable hostname or IPv4 address without https://, a port or a path."));continue;}
    string scope=network?"":Ask("  Allowed IPv4 addresses, separated by commas (Enter to go back) >");
    if(!network&&scope=="")continue;
    try{
@@ -286,11 +286,11 @@ static object ManageWebLogin(string who,D a){
     var candidate=(D)Parse(Json(C));
     string url="https://"+host+":"+PanelPort;
     using(var trusted=Trusted(host)){
-     Console.WriteLine("  Staff URL: "+url+"/");
-     if(network)Console.WriteLine("  Anyone who can reach this server can see the sign-in page. Only accounts you grant can sign in.");
-     else Console.WriteLine("  Allow TCP 40120 from "+String.Join(", ",ips)+" only. Local access stays available.");
-     Console.WriteLine(trusted==null?"  No matching trusted certificate. Create one locally. Each staff device must verify and trust it once.":"  Using your Windows certificate for "+host+".");
-     Console.WriteLine("  Approve the Windows prompt to apply the firewall rule. Provider and router rules are separate.");
+     Console.WriteLine(T("  Staff URL: ")+url+"/");
+     if(network)Console.WriteLine(T("  Anyone who can reach this server can see the sign-in page. Only accounts you grant can sign in."));
+     else Console.WriteLine(T("  Allow TCP 40120 from ")+String.Join(", ",ips)+T(" only. Local access stays available."));
+     Console.WriteLine(trusted==null?T("  No matching trusted certificate. Create one locally. Each staff device must verify and trust it once."):T("  Using your Windows certificate for ")+host+".");
+     Console.WriteLine(T("  Approve the Windows prompt to apply the firewall rule. Provider and router rules are separate."));
      if(!Ask("  Set up staff access? [y/N] >").Equals("y",StringComparison.OrdinalIgnoreCase))continue;
      using(var cert=trusted??LocalCertificate(host)){
       var allowed=network?new L():ips.Concat(LocalAddresses()).Concat(new[]{"127.0.0.1"}).Distinct().Cast<object>().ToList();
@@ -298,13 +298,13 @@ static object ManageWebLogin(string who,D a){
       if(trusted==null){Write(P(Home,"Staff HTTPS.cer"),cert.RawData);PrintTrust(cert);}
       Firewall(ips);
       C=candidate;
-      Console.WriteLine("  Staff access ready. Sign in as owner, then open Staff > Grant access.");
+      Console.WriteLine(T("  Staff access ready. Sign in as owner, then open Staff > Grant access."));
       return true;
      }
     }
    }catch(Exception e){
-    Console.WriteLine("  Staff access was not saved. "+e.Message);
-    Console.WriteLine("  Check Windows Firewall for "+RuleId()+" before retrying. Choose 1 for local access.");
+    Console.WriteLine(T("  Staff access was not saved. ")+T(e.Message));
+    Console.WriteLine(T("  Check Windows Firewall for ")+RuleId()+T(" before retrying. Choose 1 for local access."));
    }
   }
  }
@@ -430,6 +430,7 @@ static object ManageWebLogin(string who,D a){
   if(Url.Scheme=="https")Tls=Certificate(Url.Host);
   else Must(Url.Scheme=="http"&&C.S("bind")=="127.0.0.1"&&Url.Host=="127.0.0.1","Remote access requires HTTPS");
   foreach(string f in new[]{"index.html","style.css","app.js"})Assets.Add("/"+f,File.ReadAllBytes(P(Template,"ui",f)));
+  Assets["/index.html"]=U.GetBytes(U.GetString(Assets["/index.html"]).Replace("<html lang=\"en\">","<html lang=\""+Locale+"\">"));
   foreach(var x in C.A("allowedIPs"))IPAddress.Parse((string)x);
   try{Serve(new TcpListener(IPAddress.Loopback,(int)C.N("bridgePort")),true);Serve(new TcpListener(IPAddress.Parse(C.S("bind")),Url.Port),false);}
   catch(SocketException){throw new Notice("Panel or bridge port in use. Check for an open VxConsole before starting again.");}

@@ -29,7 +29,7 @@ public static partial class BM {
  static int Failures;
  static bool Running(){return Manager!=""?Identity!=""&&Identity!="offline":Child!=null&&!Child.HasExited;}
  static bool Live(){return Running()&&Now()-Ping<6500;}
- static void Clear(){Ping=Due=0;Jobs.Clear();Snap=new D();}
+ static void Clear(){ResetListing();Ping=Due=0;Jobs.Clear();Snap=new D();}
  static string InvokeManager(string args){
   var p=new ProcessStartInfo(Manager,args){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true};
   using(var proc=Process.Start(p)){
@@ -103,6 +103,7 @@ public static partial class BM {
   if(String.IsNullOrWhiteSpace(line))return;
   string text=Regex.Replace(Cut(line,4096),@"\x1B\[[0-9;?]*[A-Za-z]|\^\d|[\x00-\x1f]","");text=Cut(text,1500);
   if(C==null)return;
+  ObserveListing(text);
   if(!false.Equals(C.Obj("console").Get("hidePeriodicStats"))&&Regex.IsMatch(text,@"^(?:\[?\d\d:\d\d:\d\d\]?\s+){0,2}\d+ player\(s\) \[.*?\], \d+ entities \| in [\d.]+ pkt/s \| out .*?loop: longest pass .*?datagram\(s\) a pass\s*$"))return;
   var v=Regex.Match(text,@"^\[\d\d:\d\d:\d\d\] VI:MP server .* v(\d+\.\d+\.\d+(?:-beta\.\d+)?) on ");
   if(v.Success&&v.Groups[1].Value!=C.S("detectedVersion"))lock(Gate){C["detectedVersion"]=v.Groups[1].Value;NextCheck=Now()+3000;}
@@ -128,9 +129,9 @@ public static partial class BM {
  static void Job(string op,D d,string who){
   lock(Gate){Must(Live()&&Jobs.Count<50,"Game bridge unavailable or busy");Jobs.Add(d.Set("op",op).Set("actor",who).Set("id",Token()).Set("until",Now()+10000));}
  }
- static void Announce(string text,bool restart){
+ static void Announce(string text,bool restart,bool system=false){
   if(!Live())return;
-  Job("announce",O("text",text,"sound",restart?"restart":"announce"),"scheduler");Audit("scheduler",text);
+  Job("announce",O("text",text,"system",system,"sound",restart?"restart":"announce"),"scheduler");Audit("scheduler",text);
  }
  static string Clock(long t){return DateTimeOffset.FromUnixTimeMilliseconds(t).UtcDateTime.ToString("HH:mm",CultureInfo.InvariantCulture);}
  static void Tick(){
