@@ -43,7 +43,7 @@ AddEventHandler('playerConnecting',function(name,deny)
 end)
 AddEventHandler('playerDropped',function()
     local id=tostring(source)
-    if flight[id] then TriggerClientEvent('bm_console:mask',-1,tonumber(id),false) end
+    if flight[id] then TriggerClientEvent('VxConsole:mask',-1,tonumber(id),false) end
     refs[id]=nil
     limits[id]=nil
     flight[id]=nil
@@ -52,7 +52,7 @@ local function allowed(id,p)
     if GetGameTimer()>=validUntil then return false end
     local role=roles[refs[id]]
     if role then return role[p]==true end
-    return IsPlayerAceAllowed(tonumber(id),'bm_console.'..p)
+    return IsPlayerAceAllowed(tonumber(id),res..'.'..p)
 end
 local selfTools={heal=true,repair=true,flip=true,back=true}
 local playerTools={teleport=true,bring=true,passenger=true}
@@ -63,15 +63,15 @@ local function movement(id,op,target)
     if not ped or ped==0 then return false end
     local pos=GetEntityCoords(ped)
     if not pos or (pos.x==0 and pos.y==0 and pos.z==0) then return false end
-    TriggerClientEvent('bm_console:move',tonumber(moved),op,tonumber(anchor),pos.x,pos.y,pos.z)
+    TriggerClientEvent('VxConsole:move',tonumber(moved),op,tonumber(anchor),pos.x,pos.y,pos.z)
     return true
 end
 local function flightState(id,on)
     flight[id]=on or nil
-    TriggerClientEvent('bm_console:flight',tonumber(id),on)
-    TriggerClientEvent('bm_console:mask',-1,tonumber(id),on)
+    TriggerClientEvent('VxConsole:flight',tonumber(id),on)
+    TriggerClientEvent('VxConsole:mask',-1,tonumber(id),on)
 end
-RegisterNetEvent('bm_console:land',function()
+RegisterNetEvent('VxConsole:land',function()
     local id=tostring(source)
     if flight[id] then flightState(id,false) end
 end)
@@ -84,10 +84,10 @@ CreateThread(function()
         end
     end
 end)
-RegisterNetEvent('bm_console:request',function(request,n)
+RegisterNetEvent('VxConsole:request',function(request,n)
     local id=tostring(source)
     if not tonumber(id) or tonumber(id)<=0 or type(n)~='number' or type(request)~='table' or type(request.op)~='string' then return end
-    local function send(result) TriggerClientEvent('bm_console:reply',tonumber(id),n,json.encode(result)) end
+    local function send(result) TriggerClientEvent('VxConsole:reply',tonumber(id),n,json.encode(result)) end
     if (limits[id] or 0)>GetGameTimer() then return end
     limits[id]=GetGameTimer()+(request.op=='state' and 30 or 250)
     if not allowed(id,'open') then return send({error='ACE access denied'}) end
@@ -104,7 +104,7 @@ RegisterNetEvent('bm_console:request',function(request,n)
             local ok,moved=pcall(movement,id,op,target)
             if not ok or not moved then return send({error='Target position unavailable.'}) end
         else
-            TriggerClientEvent('bm_console:utility',tonumber(id),op)
+            TriggerClientEvent('VxConsole:utility',tonumber(id),op)
         end
         print(('Staff #%s requested %s%s'):format(id,op,playerTools[op] and ' # '..target or ''))
         return send({data='Request sent'})
@@ -164,7 +164,7 @@ local function execute(j)
         return ExecuteCommand(j.text)
     elseif j.op=='announce' then
         local restart=j.sound=='restart'
-        return TriggerClientEvent('bm_console:notice',-1,restart and 'Server restart' or 'Server announcement',j.text,restart and 'restart' or 'announce')
+        return TriggerClientEvent('VxConsole:notice',-1,restart and 'Server restart' or 'Server announcement',j.text,restart and 'restart' or 'announce')
     elseif j.op=='unban' then
         for i,b in ipairs(bans) do if b.ref==j.ref then table.remove(bans,i) persist() return end end
         error('Ban no longer active')
@@ -178,7 +178,7 @@ local function execute(j)
         persist()
     end
     if j.op=='kick' or j.op=='ban' then DropPlayer(id,j.op..': '..j.text)
-    elseif j.op=='warn' or j.op=='message' then TriggerClientEvent('bm_console:notice',tonumber(id),j.op=='warn' and 'Staff warning' or 'Staff message',j.text) end
+    elseif j.op=='warn' or j.op=='message' then TriggerClientEvent('VxConsole:notice',tonumber(id),j.op=='warn' and 'Staff warning' or 'Staff message',j.text) end
 end
 local function sync()
     if not cfg and not reloadPair() then return end
@@ -216,12 +216,12 @@ local function sync()
     while not done do Wait(100) end
 end
 print('^5=========================================================^7')
-print('^5  BM CONSOLE   ^7'..(reloadPair() and cfg.origin and cfg.origin..'/' or 'Waiting for manager pairing'))
+print('^5  VxConsole   ^7'..(reloadPair() and cfg.origin and cfg.origin..'/' or 'Waiting for manager pairing'))
 print('^5=========================================================^7')
 CreateThread(function()
     while true do
         local ok,err=pcall(sync)
-        if not ok then print('bm_console sync error: '..tostring(err)) end
+        if not ok then print('VxConsole sync error: '..tostring(err)) end
         Wait(ok and 900 or 5000)
     end
 end)

@@ -174,7 +174,7 @@ public static partial class BM {
   }else if(op=="announce"){need("announce");detail=Valid(a.S("text"));Job(op,O("text",detail),who);}
   else if(op=="resource"){
    need("resources");string name=Valid(a.S("name"),100),verb=a.S("verb");
-   Must(new[]{"start","stop","ensure","restart"}.Contains(verb)&&Regex.IsMatch(name,@"^[\w-][\w.-]*$")&&!name.Equals("bm_console",StringComparison.OrdinalIgnoreCase)&&Snap.Rows("resources").Any(r=>r.S("name")==name),"Invalid or protected resource");
+   Must(new[]{"start","stop","ensure","restart"}.Contains(verb)&&Regex.IsMatch(name,@"^[\w-][\w.-]*$")&&!OwnResource(name)&&Snap.Rows("resources").Any(r=>r.S("name")==name),"Invalid or protected resource");
    Job(op,O("name",name,"verb",verb),who);detail=verb+" "+name;
   }else if(op=="refresh"){need("resources");Job(op,new D(),who);}
   else if(new[]{"kick","warn","message","ban"}.Contains(op)){

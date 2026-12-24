@@ -44,7 +44,7 @@ public static partial class BM {
  static string OwnerFile(string name){
   string desktop=Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
   Must(!String.IsNullOrWhiteSpace(desktop)&&Directory.Exists(desktop),"Windows Desktop unavailable");
-  return Safe(P(desktop,"BM Console Login - "+Hash(C.S("key")+"|"+name).Substring(0,16)+".txt"));
+  return Safe(P(desktop,"VxConsole Login - "+Hash(C.S("key")+"|"+name).Substring(0,16)+".txt"));
  }
  static void SaveOwnerLogin(string name,string password){
   try{
@@ -52,8 +52,8 @@ public static partial class BM {
    byte[] clear=U.GetBytes(Json(O("name",name,"password",password)));
    try{
     var encrypted=ProtectedData.Protect(clear,null,DataProtectionScope.CurrentUser);
-    string note="BM Console owner login - encrypted for this Windows account.\r\n"+
-     "Open PowerShell beside Start BM Console.bat and run:\r\n& '.\\Start BM Console.bat' login\r\n"+
+    string note="VxConsole owner login - encrypted for this Windows account.\r\n"+
+     "Open PowerShell beside Start VxConsole.bat and run:\r\n& '.\\Start VxConsole.bat' login\r\n"+
      "Older launcher? Close the manager, run the BAT with account and enter ? at Account name.\r\nKeep this file private.\r\n\r\n";
     Write(file,U.GetBytes(note+Convert.ToBase64String(encrypted)+"\r\n"));
    }finally{Array.Clear(clear,0,clear.Length);}
@@ -64,6 +64,7 @@ public static partial class BM {
   foreach(var owner in C.Rows("accounts").Where(x=>x.S("role")=="owner")){
    try{
     string file=OwnerFile(owner.S("name"));
+    if(!File.Exists(file))file=Safe(P(Path.GetDirectoryName(file),Path.GetFileName(file).Replace("VxConsole Login - ","BM Console Login - ")));
     if(!File.Exists(file))continue;
     byte[] clear=ProtectedData.Unprotect(Convert.FromBase64String(File.ReadAllLines(file).Last()),null,DataProtectionScope.CurrentUser);
     try{
@@ -163,7 +164,7 @@ static object ManageWebLogin(string who,D a){
    .SelectMany(n=>n.GetIPProperties().UnicastAddresses).Select(x=>x.Address.ToString())
    .Where(Address).Distinct().ToArray();
  }
- static string RuleId(){return "BMConsole-"+Hash(Path.GetFullPath(Home).ToLowerInvariant()).Substring(0,20);}
+ static string RuleId(){return (LegacyLayout?"BMConsole-":"VxConsole-")+Hash(Path.GetFullPath(Home).ToLowerInvariant()).Substring(0,20);}
  static string RuleScript(string[] ips){
   bool remove=ips.Length==0;
   bool network=ips.Length==1&&ips[0]=="Any";
@@ -171,7 +172,7 @@ static object ManageWebLogin(string who,D a){
   // All dynamic values are generated hex or canonical IPv4 literals. No user-provided script paths.
   string ps="$ErrorActionPreference='Stop';try {"+
    "Import-Module (Join-Path $PSHOME 'Modules\\NetSecurity\\NetSecurity.psd1') -Force;"+
-   "$id='"+RuleId()+"';$label='BM Console staff HTTPS (TCP 40120)';"+
+   "$id='"+RuleId()+"';$label='VxConsole staff HTTPS (TCP 40120)';"+
    "$rule=Get-NetFirewallRule -PolicyStore PersistentStore -Name $id -ErrorAction SilentlyContinue;"+
    "if($rule -and $rule.DisplayName -ne $label){throw 'Name in use'};";
   if(remove)ps+="if($rule){Remove-NetFirewallRule -PolicyStore PersistentStore -Name $id};";
@@ -228,7 +229,7 @@ static object ManageWebLogin(string who,D a){
    Backup(path);
   }
   using(var key=new RSACng(3072)){
-   var req=new CertificateRequest("CN="+(host.Length<=64?host:"BM Console"),key,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
+   var req=new CertificateRequest("CN="+(host.Length<=64?host:"VxConsole"),key,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
    var names=new SubjectAlternativeNameBuilder();
    if(Address(host))names.AddIpAddress(IPAddress.Parse(host));else names.AddDnsName(host);
    req.CertificateExtensions.Add(names.Build());
@@ -431,7 +432,7 @@ static object ManageWebLogin(string who,D a){
   foreach(string f in new[]{"index.html","style.css","app.js"})Assets.Add("/"+f,File.ReadAllBytes(P(Template,"ui",f)));
   foreach(var x in C.A("allowedIPs"))IPAddress.Parse((string)x);
   try{Serve(new TcpListener(IPAddress.Loopback,(int)C.N("bridgePort")),true);Serve(new TcpListener(IPAddress.Parse(C.S("bind")),Url.Port),false);}
-  catch(SocketException){throw new Notice("Panel or bridge port in use. Check for an open BM Console before starting again.");}
+  catch(SocketException){throw new Notice("Panel or bridge port in use. Check for an open VxConsole before starting again.");}
  }
  static void Serve(TcpListener server,bool bridge){
   server.ExclusiveAddressUse=true;server.Start(64);var slots=new Semaphore(bridge?10:32,bridge?10:32);
@@ -483,7 +484,7 @@ static object ManageWebLogin(string who,D a){
      output=U.GetBytes(Json(O("error",e is Notice||e is HttpFailure?e.Message:"Request failed. Check the manager window.")));
      if(!(e is Notice||e is HttpFailure)&&e is IOException)Log(e.Message);
     }
-    string headers="HTTP/1.1 "+code+(code==200?" OK":" Error")+"\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'\r\n"+extra+"Content-Type: "+type+"\r\nContent-Length: "+output.Length+"\r\n\r\n";
+    string headers="HTTP/1.1 "+code+(code==200?" OK":" Error")+"\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'\r\n"+extra+"Content-Type: "+type+"\r\nContent-Length: "+output.Length+"\r\n\r\n";
     var data=Encoding.ASCII.GetBytes(headers);stream.Write(data,0,data.Length);stream.Write(output,0,output.Length);stream.Flush();
    }
   }
@@ -525,7 +526,7 @@ static object ManageWebLogin(string who,D a){
   return result;
  }
  static object Web(string ip,Map h,D a,ref string extra){
-  var cookie=Tls==null?"bmconsole":"__Host-bmconsole";
+  var cookie=(Tls==null?"":"__Host-")+(LegacyLayout?"bmconsole":"vxconsole");
   var flags="; Path=/; HttpOnly; SameSite=Strict"+(Tls!=null?"; Secure":"");
   string id=Hash(Regex.Match(Header(h,"cookie"),@"(?:^|;\s*)"+cookie+@"=([0-9a-f]{64})(?:;|$)").Groups[1].Value);
   var op=a.S("op");

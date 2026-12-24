@@ -286,7 +286,7 @@ async function saveStaff(request){
    if(response&&!response.ok)throw Error('Staff save rejected (HTTP '+response.status+'). Check your session and panel address.')
   }
  }
- throw Error('Could not confirm this save. Reconnect using the address in BM Console, then check Staff before trying again. If a login exists without a password, revoke it and grant access again.')
+ throw Error('Could not confirm this save. Reconnect using the address in VxConsole, then check Staff before trying again. If a login exists without a password, revoke it and grant access again.')
 }
 async function api(request){
  let result
@@ -386,7 +386,7 @@ let frozen=null
 function versionRows(s,detail=false){
  if(!s.versions)return empty('Waiting for version information')
  return ['server','panel'].map(k=>{
-  const v=s.versions[k],name=k==='server'?'VI:MP server':'BM Console'
+  const v=s.versions[k],name=k==='server'?'VI:MP server':'VxConsole'
   if(!v)return ''
   const actionable=['missing','update','unknown','pending'].includes(v.kind)
   const dest=v.kind==='missing'?'paths':k
@@ -417,7 +417,7 @@ function graph(s,key,title,unit=''){
  return '<section class="chart"><small>'+title+'</small><div><b>'+last[key]+unit+'</b> <span>Peak '+max+unit+'</span></div><svg viewBox="0 0 326 80" preserveAspectRatio="none" aria-label="'+title+' trend"><path d="M0 12H320M0 42H320M0 73H320" stroke="#263442" stroke-dasharray="3 5"/><polyline points="'+path+'" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="320" cy="'+points.at(-1)[1]+'" r="3" fill="currentColor"/></svg></section>'
 }
 function diagnostics(m){
- const labels={root:'Server folder',exe:'vimp-server.exe',data:'Data folder',cfg:'server.cfg',resources:'Resources folder',target:'bm_console',metadata:'installed.json'}
+ const labels={root:'Server folder',exe:'vimp-server.exe',data:'Data folder',cfg:'server.cfg',resources:'Resources folder',target:'VxConsole',metadata:'installed.json'}
  const entries=Object.entries(m.errors||{})
  return entries.length?entries.map(([k,v])=>'<p class="bad">'+esc(labels[k]||k)+' · '+esc(v)+'</p>').join(''):'<p class="good">Server and bridge files detected</p>'
 }
@@ -491,7 +491,7 @@ function show(){
  }else if(page==='Staff'){
   const address=location.protocol==='https:'?item(location.origin+'/','Share this link with your staff.',button('staffUrl','Copy staff URL')):'<p class="pad">Local access only. To invite remote staff, run setup and choose option 2.</p>'
   html=card('Web logins',address+'<div id="webUsers"></div>',button('webCreate','Grant access','primary'))+
-   card('In-game staff groups','<p class="pad">Groups control the F11 menu. Assign one group per license. A group replaces BM Console ACE grants while assigned. Removing membership restores ACE permissions.</p><div id="groups"></div>',button('groupEdit','+ Group','primary'))+
+   card('In-game staff groups','<p class="pad">Groups control the F11 menu. Assign one group per license. A group replaces VxConsole ACE grants while assigned. Removing membership restores ACE permissions.</p><div id="groups"></div>',button('groupEdit','+ Group','primary'))+
    card('Members','<div id="members"></div>',button('memberEdit','Assign player','primary'))
  }else if(page==='Monitor'){
   html='<div class="column">'+card('Server history','<div id="charts"></div><p class="pad" id="sampleNote"></p>')+card('Event history','<div id="events"></div>','<div class="row"><input id="search" type="search" placeholder="Search events"><select id="kind"><option value="">All events</option><option value="player">Players</option>'+(can('resources')?'<option value="resource">Resources</option>':'')+'<option value="bridge">Bridge</option></select></div>')+'</div>'
@@ -502,10 +502,10 @@ function show(){
   const hints=m.locked?'Your JDM launcher pins these folders. Changing them also requires moving the JDM installation.':'Stop VI:MP before saving. Select an existing paired installation of this build. The resources folder must belong to the data directory.'
   const channels='<div class="pad"><label>VI:MP release channel<select id="serverChannel"><option value="stable">Stable</option><option value="beta">Beta</option></select></label><p>Beta includes preview builds. Switching checks for newer versions without installing or downgrading.'+(m.locked?' The separate JDM startup updater follows server.cfg.':'')+'</p></div>'
   const remote=location.protocol==='https:'
-  const access=remote?item(location.origin+'/','TCP '+(location.port||443)+' · Use separate staff accounts. Check provider and router rules if access fails.',button('staffUrl','Copy staff URL')):item(location.origin+'/','Local only. To enable staff HTTPS, stop the game and panel, then run "Start BM Console.bat" setup. Opening a firewall port alone will not work.')
+  const access=remote?item(location.origin+'/','TCP '+(location.port||443)+' · Use separate staff accounts. Check provider and router rules if access fails.',button('staffUrl','Copy staff URL')):item(location.origin+'/','Local only. To enable staff HTTPS, stop the game and panel, then run "Start VxConsole.bat" setup. Opening a firewall port alone will not work.')
   html='<div class="stack settings">'+card('Web access',access)+card('Software updates',channels+'<div id="versions"></div>',button('versions','Check now'))+
    card('Server folders','<form class="pad" id="paths"><div id="diagnostics"></div><p>'+hints+'</p>'+field('Server folder · vimp-server.exe','root','',m.root)+field('Data folder · server.cfg','data','',m.data)+field('Resources folder','resources','',m.resources)+(m.locked?'':'<button class="primary">Save paths</button>')+'</form>')+
-   card('Update protection','<p class="pad">VI:MP updates replace only vimp-server.exe and record the previous build in server-updates. Your server.cfg, resources, database and keys stay in place. BM Console backups are stored in private/self-backups.</p>')+'</div>'
+   card('Update protection','<p class="pad">VI:MP updates replace only vimp-server.exe and record the previous build in server-updates. Your server.cfg, resources, database and keys stay in place. VxConsole backups are stored in private/self-backups.</p>')+'</div>'
  }else if(page==='Schedule'){
   html=card('Daily schedule · UTC','<form id="schedule" class="pad"><p>Enter one restart time per line in 24-hour format. Warnings go out 15, 10, 5, 3, 2 and 1 minute before each restart.</p>'+area('Restart times · e.g. 04:00','times',state.times.join('\n'))+area('Announcements · one per line, e.g. 18:30 Welcome to the server','broadcasts',state.broadcasts.map(b=>b.time+' '+b.text).join('\n'))+'<button class="primary">Save schedule</button></form>')
  }else html=card(page==='Activity'?'Staff activity':page,'<div id="list"></div>','<div class="row"><input id="search" type="search" placeholder="Filter '+page.toLowerCase()+'">'+(page==='Resources'?(can('updates')?button('check','Check updates'):'')+button('refresh','Refresh'):'')+'</div>')
@@ -576,7 +576,7 @@ function update(){
   const m=s.maintenance
   setMarkup($('#diagnostics'),diagnostics(m))
   const parts=item('VI:MP server  ·  '+(m.version||'Unknown')+'  /  '+m.channel,m.serverNote,button('serverUpdate','Update now','primary'))+
-   item('BM Console  ·  '+m.current,m.repo+' · '+m.consoleNote,button('selfUpdate','Update console'))+
+   item('VxConsole  ·  '+m.current,m.repo+' · '+m.consoleNote,button('selfUpdate','Update console'))+
    '<p class="pad">'+esc(m.checking?'Checking releases…':m.updatedAt?'Checked '+new Date(m.updatedAt).toLocaleString()+' · every 6 hours':'Waiting for check')+'</p>'
   if($('#versions').dataset.view!==parts){$('#versions').innerHTML=parts;$('#versions').dataset.view=parts}
   const selector=$('#serverChannel')
@@ -685,7 +685,7 @@ document.addEventListener('click',async e=>{
   const choose=(label,name,options)=>'<label>'+label+'<select required name="'+name+'"><option value="">Choose…</option>'+options.join('')+'</select></label>'
   const players=state.players.filter(p=>!key||p.ref===key).map(p=>'<option value="'+esc(p.ref)+'" '+(key?'selected':'')+'>#'+esc(p.id)+' · '+esc(p.name)+'</option>')
   const groups=state.staff.groups.map(g=>'<option value="'+esc(g.id)+'">'+esc(g.name)+'</option>')
-  return modal('Assign staff group',choose('Player','ref',players)+choose('Group','group',groups)+'<p>Replaces the player’s BM Console permissions until removed. Other scripts keep their ACE permissions.</p>','Assign',f=>({op:'memberAssign',...f}))
+  return modal('Assign staff group',choose('Player','ref',players)+choose('Group','group',groups)+'<p>Replaces the player’s VxConsole permissions until removed. Other scripts keep their ACE permissions.</p>','Assign',f=>({op:'memberAssign',...f}))
  }
  if(op==='groupDelete'||op==='memberRemove')return modal(b.textContent,op==='groupDelete'?'Delete this empty group?':'Remove this assignment and restore the player’s ACE permissions?','Confirm',()=>({op,group:key,member:key}))
  if(op==='copyStaff'){
@@ -732,8 +732,8 @@ document.addEventListener('click',async e=>{
  }
  if(op==='selfUpdate'){
   const {consoleTag:tag,commit,repo}=state.maintenance
-  if(state.phase!=='Offline')return toast('Stop VI:MP before updating BM Console.')
-  return modal('Install BM Console '+tag+'?','<p>Review the release on '+esc(repo)+'. This installs new code on your host. Restart the panel after installation to activate it.</p><pre>'+esc(commit)+'</pre>','Install update',()=>({op,tag,commit}))
+  if(state.phase!=='Offline')return toast('Stop VI:MP before updating VxConsole.')
+  return modal('Install VxConsole '+tag+'?','<p>Review the release on '+esc(repo)+'. This installs new code on your host. Restart the panel after installation to activate it.</p><pre>'+esc(commit)+'</pre>','Install update',()=>({op,tag,commit}))
  }
  if(op==='copy'){
   try{await navigator.clipboard.writeText(visibleLogs().map(l=>l.text).join('\n'));toast('Log copied')}catch{toast('Clipboard unavailable')}
@@ -777,7 +777,7 @@ function resourceRows(s,match){
  for(const u of s.links)if(!all.has(u.name))all.set(u.name,{name:u.name,state:'Unavailable'})
  return [...all.values()].filter(r=>match(r.name,r.state,r.version,links.get(r.name)?.repo)).sort((a,b)=>a.name.localeCompare(b.name)).map(r=>{
   const key=r.name,u=links.get(key),running=r.state==='started'
-  const system=key==='bm_console',version=r.version||u?.tag||'—'
+  const system=['vxconsole','bm_console'].includes(key.toLowerCase()),version=r.version||u?.tag||'—'
   let actions=system||!s.live||r.state==='Unavailable'?'':(running?['Restart','Stop']:['Start']).map(k=>button('res'+k,k,k==='Stop'?'danger':'',key)).join('')
   if(can('updates')){
    if(system)actions=button('versionDetail','Settings','','panel')

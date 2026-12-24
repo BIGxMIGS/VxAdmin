@@ -73,7 +73,7 @@ public static partial class BM {
  static bool GitHost(Uri u){return u.Scheme=="https"&&u.IsDefaultPort&&u.UserInfo==""&&(u.Host=="codeload.github.com"||u.Host=="github.com"||u.Host=="api.github.com"||u.Host.EndsWith(".githubusercontent.com",StringComparison.Ordinal));}
  static HttpWebResponse GitRequest(string url){
   var u=new Uri(url);Must(GitHost(u),"Unexpected release host");
-  var req=(HttpWebRequest)WebRequest.Create(u);req.AllowAutoRedirect=false;req.UserAgent="bm-console-windows/"+Version;req.Timeout=25000;req.ReadWriteTimeout=25000;
+  var req=(HttpWebRequest)WebRequest.Create(u);req.AllowAutoRedirect=false;req.UserAgent="vxconsole-windows/"+Version;req.Timeout=25000;req.ReadWriteTimeout=25000;
   req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
   try{return (HttpWebResponse)req.GetResponse();}
   catch(WebException e){using(var r=e.Response as HttpWebResponse){if(r!=null)throw new Notice("GitHub HTTP "+(int)r.StatusCode+(r.StatusCode==HttpStatusCode.Forbidden?" · check API quota or repository access":""));throw new Notice("GitHub unavailable. Check the connection.");}}
@@ -112,7 +112,7 @@ public static partial class BM {
     Must(!r.B("draft")&&!r.B("prerelease")&&Regex.IsMatch(tag,@"^v\d+\.\d+\.\d+$"),"Invalid console release");
     if(Number(tag)<=Number(Version))PanelNote="Up to date · "+tag;
     else{
-     var asset=Release(r,"bm_console.zip");
+     var asset=Release(r,"VxConsole.zip");
      var commit=((D)Api(Repo,"commits/"+tag)).S("sha");Must(Regex.IsMatch(commit,"^[0-9a-f]{40}$"),"Invalid release commit");
      PanelRelease=asset.Set("commit",commit);PanelNote="Update available · "+tag;
     }
@@ -174,15 +174,15 @@ public static partial class BM {
   Must(Read(Safe(P(Target,"bridge.json"))).S("key")==Key,"Check bridge pairing");
   var files=new Dictionary<string,byte[]>();
   using(var zip=new ZipArchive(new MemoryStream(Archive(Repo,PanelRelease,12000000)),ZipArchiveMode.Read)){
-   foreach(var f in ManagerFiles.Concat(ResourceFiles.Select(x=>"resource/bm_console/"+x))){
-    var b=Entry(zip,"BM Console Files/"+f,2000000);files[Safe(P(Home,f))]=b;
-    if(f.StartsWith("resource/")&&!f.EndsWith("/config.lua"))files[Safe(P(Target,f.Substring("resource/bm_console/".Length)))]=b;
+   foreach(var f in ManagerFiles.Concat(ResourceFiles.Select(x=>"resource/VxConsole/"+x))){
+    var b=Entry(zip,"VxConsole Files/"+f,2000000);files[Safe(P(Home,LegacyLayout?f.Replace("resource/VxConsole/","resource/bm_console/"):f))]=b;
+    if(f.StartsWith("resource/")&&!f.EndsWith("/config.lua"))files[Safe(P(Target,f.Substring("resource/VxConsole/".Length)))]=b;
    }
   }
   // Normalize both sides of the ZIP-to-Windows lookup before creating backups.
   byte[] core,manifest;
   Must(files.TryGetValue(Safe(P(Home,"Core.cs")),out core),"Missing panel code in release");
-  Must(files.TryGetValue(Safe(P(Home,"resource","bm_console","fxmanifest.lua")),out manifest),"Missing resource manifest in release");
+  Must(files.TryGetValue(Safe(P(Home,"resource",LegacyLayout?"bm_console":"VxConsole","fxmanifest.lua")),out manifest),"Missing resource manifest in release");
   Must(U.GetString(core).Contains("Version=\""+tag.Substring(1)+"\"")&&U.GetString(manifest).Contains("version '"+tag.Substring(1)+"'"),"Version mismatch");
   string dir=Folder(P(Priv,"self-backups",Id()));var backups=new Map();
   foreach(var item in files){

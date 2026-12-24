@@ -1,3 +1,4 @@
+local VxConsole = VxConsole or BMConsole or {}
 local active = false
 local function close()
     active = false
@@ -9,11 +10,11 @@ local vk={TAB=9,SHIFT=16,CTRL=17,ALT=18,SPACE=32,INSERT=45,HOME=36,END=35,LEFT=3
 for n=65,90 do vk[string.char(n)]=n end
 for n=48,57 do vk[string.char(n)]=n end
 for n=1,12 do vk['F'..n]=111+n end
-local shortcuts=BMConsole.Shortcuts or {}
-local defaults={panel=BMConsole.Keybind or '',switch=BMConsole.FullConsoleKey, noclip=shortcuts.noclip or '',reviveSelf=shortcuts.reviveSelf or '',revivePlayer=shortcuts.revivePlayer or ''}
+local shortcuts=VxConsole.Shortcuts or {}
+local defaults={panel=VxConsole.Keybind or '',switch=VxConsole.FullConsoleKey, noclip=shortcuts.noclip or '',reviveSelf=shortcuts.reviveSelf or '',revivePlayer=shortcuts.revivePlayer or ''}
 if defaults.switch==nil then defaults.switch='TAB' elseif defaults.switch==false then defaults.switch='' end
 local movement={forward='W',back='S',left='A',right='D',rise='Q',descend='E',fast='SHIFT'}
-for name,key in pairs(movement) do defaults[name]=(BMConsole.Movement or {})[name] or key end
+for name,key in pairs(movement) do defaults[name]=(VxConsole.Movement or {})[name] or key end
 for name,key in pairs(defaults) do defaults[name]=key:upper() end
 local function normalize(t)
     if type(t)~='table' then return nil end
@@ -33,16 +34,16 @@ local function normalize(t)
 end
 local binds,registered={},{}
 local function openPanel()
-    if active then close() else TriggerServerEvent('bm_console:request',{op='state'},0) end
+    if active then close() else TriggerServerEvent('VxConsole:request',{op='state'},0) end
 end
-RegisterCommand('bmconsole',openPanel,false)
+RegisterCommand('vxconsole',openPanel,false)
 local function down(key)
     if active then return end
     for name,current in pairs(binds) do
         if current==key then
             if name=='panel' then openPanel()
-            elseif name=='revivePlayer' then TriggerServerEvent('bm_console:request',{op='state'},-2)
-            elseif name=='noclip' or name=='reviveSelf' then TriggerServerEvent('bm_console:request',{op=name},-1)
+            elseif name=='revivePlayer' then TriggerServerEvent('VxConsole:request',{op='state'},-2)
+            elseif name=='noclip' or name=='reviveSelf' then TriggerServerEvent('VxConsole:request',{op=name},-1)
             elseif flying and movement[name] then held[name]=true end
             return
         end
@@ -51,7 +52,7 @@ end
 local function register(key)
     if registered[key] or not vk[key] then return end
     registered[key]=true
-    RegisterRawKeymap('bm_console_'..key,function() down(key) end,function()
+    RegisterRawKeymap('VxConsole_'..key,function() down(key) end,function()
         for name,value in pairs(binds) do if value==key then held[name]=nil end end
     end,vk[key])
 end
@@ -60,48 +61,49 @@ local function applyBindings(t)
     held={}
     for name,key in pairs(binds) do if name~='switch' then register(key) end end
 end
-local valid,stored=pcall(json.decode,GetResourceKvpString('bm_keys_v1') or '{}')
-local followPitch=GetResourceKvpString('bm_follow_pitch')~='off'
+local prefs=GetCurrentResourceName()=='bm_console' and 'bm_' or 'vxconsole_'
+local valid,stored=pcall(json.decode,GetResourceKvpString(prefs..'keys_v1') or '{}')
+local followPitch=GetResourceKvpString(prefs..'follow_pitch')~='off'
 applyBindings((valid and normalize(stored)) or normalize(defaults) or {panel='F11',switch='TAB',forward='W',back='S',left='A',right='D',rise='Q',descend='E',fast='SHIFT'})
 RegisterNUICallback('bindings',function(data,cb)
     if not active then cb({error='Open the staff menu first.'}) return end
     local t=normalize(data.reset and defaults or data.keys)
     if not t then cb({error='Check duplicate, unsupported or missing movement keys.'}) return end
-    if data.reset then DeleteResourceKvp('bm_keys_v1') else SetResourceKvp('bm_keys_v1',json.encode(t)) end
+    if data.reset then DeleteResourceKvp(prefs..'keys_v1') else SetResourceKvp(prefs..'keys_v1',json.encode(t)) end
     applyBindings(t)
     if data.reset then
         followPitch=true
-        DeleteResourceKvp('bm_follow_pitch')
+        DeleteResourceKvp(prefs..'follow_pitch')
     elseif type(data.followPitch)=='boolean' then
         followPitch=data.followPitch
-        SetResourceKvp('bm_follow_pitch',followPitch and 'on' or 'off')
+        SetResourceKvp(prefs..'follow_pitch',followPitch and 'on' or 'off')
     end
     cb({keys=t,followPitch=followPitch})
 end)
 
-RegisterNetEvent('bm_console:notice', function(title, text, sound)
-    SendNUIMessage({kind='notice', title=title, text=text, sound=sound, volume=tonumber(BMConsole.AlertVolume) or 0.45})
+RegisterNetEvent('VxConsole:notice', function(title, text, sound)
+    SendNUIMessage({kind='notice', title=title, text=text, sound=sound, volume=tonumber(VxConsole.AlertVolume) or 0.45})
 end)
-RegisterNetEvent('bm_console:reply', function(id, payload)
+RegisterNetEvent('VxConsole:reply', function(id, payload)
     local result = json.decode(payload)
     if id==-1 then
-        SendNUIMessage({kind='notice', title='BM', text=result.error or result.data})
+        SendNUIMessage({kind='notice', title='VxConsole', text=result.error or result.data})
         return
     end
     if id == 0 or id == -2 then
         if result.error then
-            SendNUIMessage({kind='notice', title='BM', text=result.error})
+            SendNUIMessage({kind='notice', title='VxConsole', text=result.error})
             return
         end
         active = true
         SetNuiFocus(true, true)
-        SendNUIMessage({kind='open',payload=payload,keys=binds,followPitch=followPitch,focusPlayer=id==-2,mini=id==-2 or BMConsole.MiniFirst~=false})
+        SendNUIMessage({kind='open',payload=payload,keys=binds,followPitch=followPitch,focusPlayer=id==-2,mini=id==-2 or VxConsole.MiniFirst~=false})
     elseif active then
         SendNUIMessage({kind='reply', id=id, payload=payload})
     end
 end)
 RegisterNUICallback('api', function(data, cb)
-    if active then TriggerServerEvent('bm_console:request', data.request, data.id) end
+    if active then TriggerServerEvent('VxConsole:request', data.request, data.id) end
     cb({ok=true})
 end)
 RegisterNUICallback('close', function(_, cb) close() cb({ok=true}) end)
@@ -111,7 +113,7 @@ end)
 
 -- Replicate only server-approved flight, including newly streamed player entities.
 local other,masked={},{}
-local selfAlpha=math.floor(math.max(0,math.min(100,tonumber(BMConsole.NoclipSelfOpacity) or 30))*255/100+0.5)
+local selfAlpha=math.floor(math.max(0,math.min(100,tonumber(VxConsole.NoclipSelfOpacity) or 30))*255/100+0.5)
 local function reveal(id)
     local record=masked[id]
     masked[id]=nil
@@ -125,7 +127,7 @@ local function reveal(id)
     end)
 end
 local function hide(id,ped)
-    if BMConsole.InvisibleNoclip==false then return end
+    if VxConsole.InvisibleNoclip==false then return end
     if not ped or ped==0 or not DoesEntityExist(ped) then reveal(id) return end
     local model=GetEntityModel(ped)
     local previous=masked[id]
@@ -136,7 +138,7 @@ local function hide(id,ped)
     if alpha~=target then SetEntityAlpha(ped,target,false) end
     masked[id].applied=GetEntityAlpha(ped)
 end
-RegisterNetEvent('bm_console:mask',function(id,on)
+RegisterNetEvent('VxConsole:mask',function(id,on)
     id=tonumber(id)
     if not id or id==GetPlayerServerId(PlayerId()) then return end
     if on then other[id]=GetGameTimer()+12000
@@ -167,10 +169,10 @@ local function land(report)
     end
     flying=nil
     held={}
-    if report then TriggerServerEvent('bm_console:land') end
+    if report then TriggerServerEvent('VxConsole:land') end
     SendNUIMessage({kind='flight',on=false})
 end
-RegisterNetEvent('bm_console:flight',function(on)
+RegisterNetEvent('VxConsole:flight',function(on)
     if not on then land(false) return end
     local ped=PlayerPedId()
     if ped==0 or not DoesEntityExist(ped) or GetVehiclePedIsIn(ped,false)~=0 then
@@ -220,7 +222,7 @@ local function fly()
     forward,pitch=cameraBearing(pos)
     local right=vector3(forward.y,-forward.x,0.0)
     local direction=forward*(f*math.cos(pitch))+right*r+vector3(0.0,0.0,u+f*math.sin(pitch))
-    local speed=held.fast and (tonumber(BMConsole.NoclipFastSpeed) or 35) or (tonumber(BMConsole.NoclipSpeed) or 10)
+    local speed=held.fast and (tonumber(VxConsole.NoclipFastSpeed) or 35) or (tonumber(VxConsole.NoclipSpeed) or 10)
     local dt=math.min(0.05,GetFrameTime())
     local step=dt*math.max(1,math.min(speed,100))/math.max(1,#direction)
     -- SetEntityCoords can add a vertical entity offset on every horizontal step.
@@ -239,7 +241,7 @@ CreateThread(function()
     while true do
         if flying then
             local ok,err=pcall(fly)
-            if not ok then land(true) print('BM noclip stopped: '..tostring(err)) end
+            if not ok then land(true) print('VxConsole noclip stopped: '..tostring(err)) end
             Wait(0)
         else Wait(150) end
     end
@@ -270,9 +272,9 @@ local function perform(action)
     moving=true
     local ok,err=pcall(action)
     moving=false
-    if not ok then feedback('Action unavailable on this client.') print('BM staff action: '..tostring(err)) end
+    if not ok then feedback('Action unavailable on this client.') print('VxConsole staff action: '..tostring(err)) end
 end
-RegisterNetEvent('bm_console:move',function(op,target,x,y,z)
+RegisterNetEvent('VxConsole:move',function(op,target,x,y,z)
     if op~='teleport' and op~='bring' and op~='passenger' then return end
     perform(function()
         local ped=PlayerPedId()
@@ -325,7 +327,7 @@ RegisterNetEvent('bm_console:move',function(op,target,x,y,z)
         else feedback(reason or 'Unable to enter vehicle.') end
     end)
 end)
-RegisterNetEvent('bm_console:utility',function(op)
+RegisterNetEvent('VxConsole:utility',function(op)
     perform(function()
         local ped=PlayerPedId()
         local car=GetVehiclePedIsIn(ped,false)

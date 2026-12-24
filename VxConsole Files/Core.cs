@@ -23,7 +23,7 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.2.4", Repo="BIGxMIGS/bm_console";
+ const string Version="0.2.5", Repo="BIGxMIGS/VxConsole";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();
@@ -89,22 +89,26 @@ public static partial class BM {
   else Directory.SetAccessControl(Priv,acl);
  }
  static readonly string[] ResourceFiles={"fxmanifest.lua","config.lua","client.lua","server.lua","ui/app.js","ui/index.html","ui/style.css"};
+ static bool OwnResource(string name){
+  return String.Equals(name,"VxConsole",StringComparison.OrdinalIgnoreCase)||String.Equals(name,"bm_console",StringComparison.OrdinalIgnoreCase);
+ }
+ static bool LegacyLayout {get{return Path.GetFileName(Target??"")=="bm_console";}}
  static void Resolve(){
   Data=Safe(C.S("cwd"));Exe=Safe(C.S("exe")==""?P(Path.GetDirectoryName(Data),"vimp-server.exe"):C.S("exe"));Root=Safe(C.S("root")==""?Path.GetDirectoryName(Exe):C.S("root"));
   Target=Safe(C.S("target"));Origin=C.S("origin");Key=C.S("key");Manager=C.S("manager");
   Must(Key.Length>=32&&C.N("bridgePort")>0&&C.N("bridgePort")<65536,"Check private/config.json");
   string resources=P(Data,"resources")+Path.DirectorySeparatorChar;
-  Must(Target.StartsWith(resources,StringComparison.OrdinalIgnoreCase)&&Path.GetFileName(Target)=="bm_console"&&!Home.StartsWith(resources,StringComparison.OrdinalIgnoreCase),"Keep the manager outside resources");
+  Must(Target.StartsWith(resources,StringComparison.OrdinalIgnoreCase)&&OwnResource(Path.GetFileName(Target))&&!Home.StartsWith(resources,StringComparison.OrdinalIgnoreCase),"Keep the manager outside resources");
  }
  static void Install(bool first){
   string cfg=Safe(P(Data,"server.cfg"));
   Must(File.Exists(cfg)&&File.Exists(Exe),"Check the paths to vimp-server.exe and server/server.cfg");
   string text=File.ReadAllText(cfg,U);
   var root=Folder(P(Data,"resources"));
-  var hits=FindDirs(root).Where(f=>String.Equals(Path.GetFileName(f),"bm_console",StringComparison.OrdinalIgnoreCase)).ToArray();
-  Must(hits.Length==0||(!first&&hits.Length==1&&String.Equals(hits[0],Target,StringComparison.OrdinalIgnoreCase)),"Found an existing bm_console. Use its original manager folder and private configuration.");
-  bool entry=Regex.IsMatch(text,@"(?im)^\s*(?:ensure|start|restart|stop)\s+[""']?bm_console\b");
-  Must(!first||!entry,"bm_console already appears in server.cfg. Check your existing installation first.");
+  var hits=FindDirs(root).Where(f=>OwnResource(Path.GetFileName(f))).ToArray();
+  Must(hits.Length==0||(!first&&hits.Length==1&&String.Equals(hits[0],Target,StringComparison.OrdinalIgnoreCase)),"Found an existing VxConsole. Use its original manager folder and private configuration.");
+  bool entry=Regex.IsMatch(text,@"(?im)^\s*(?:ensure|start|restart|stop)\s+[""']?(?:VxConsole|bm_console)\b");
+  Must(!first||!entry,"VxConsole already appears in server.cfg. Check your existing installation first.");
   var pair=O("port",C.N("bridgePort"),"key",Key,"origin",Origin);
   string file=Safe(P(Target,"bridge.json"));
   D old=new D();if(File.Exists(file))try{old=Read(file);}catch{}
@@ -121,10 +125,10 @@ public static partial class BM {
    if(!entry){
     if(!first)Backup(cfg);
     var nl=text.Contains("\r\n")?"\r\n":"\n";
-    var lines=first?File.ReadAllLines(P(Home,"permissions.cfg")).Where(l=>!text.Split('\n').Any(x=>x.Trim().Equals(l,StringComparison.OrdinalIgnoreCase))).ToArray():new[]{"ensure bm_console"};
+    var lines=first?File.ReadAllLines(P(Home,"permissions.cfg")).Where(l=>!text.Split('\n').Any(x=>x.Trim().Equals(l,StringComparison.OrdinalIgnoreCase))).ToArray():new[]{"ensure "+Path.GetFileName(Target)};
     var bytes=File.ReadAllBytes(cfg);
     Must(File.ReadAllText(cfg,U)==text,"server.cfg changed during setup");
-    Write(cfg,bytes.Concat(U.GetBytes(nl+nl+"# BM Console"+nl+String.Join(nl,lines)+nl)).ToArray());
+    Write(cfg,bytes.Concat(U.GetBytes(nl+nl+"# VxConsole"+nl+String.Join(nl,lines)+nl)).ToArray());
    }
   }catch{if(first&&hits.Length==0&&Directory.Exists(Target))foreach(var rel in ResourceFiles.Concat(new[]{"bridge.json"})){string dest=Safe(P(Target,rel));if(File.Exists(dest))File.Delete(dest);}throw;}
  }
@@ -133,10 +137,10 @@ public static partial class BM {
   var parent=Path.GetDirectoryName(Home);
   var root=new[]{Home,parent,Path.GetDirectoryName(parent)}.FirstOrDefault(x=>x!=null&&File.Exists(P(x,"vimp-server.exe")));
   if(mode=="setup")root=Ask("Folder containing vimp-server.exe >");
-  Must(!String.IsNullOrEmpty(root),"Place Start BM Console.bat and BM Console Files together beside vimp-server.exe, then try again.");
+  Must(!String.IsNullOrEmpty(root),"Place Start VxConsole.bat and VxConsole Files together beside vimp-server.exe, then try again.");
   var data=mode=="setup"?Ask("Folder containing server.cfg >"):P(root,"server");
   Must(File.Exists(P(root,"vimp-server.exe"))&&File.Exists(P(data,"server.cfg")),"Check that the complete VI:MP folder includes server/server.cfg.");
-  C=O("root",root,"cwd",data,"target",P(data,"resources","bm_console"),"exe",P(root,"vimp-server.exe"),"args",new L{"--cfg",P(data,"server.cfg")},"origin","http://127.0.0.1:40120","bind","127.0.0.1","bridgePort",40121,"key",Token(),"accounts",new L(),"recover",true,"console",O("hidePeriodicStats",true,"scriptColours",true),"allowedIPs",new L());
+  C=O("root",root,"cwd",data,"target",P(data,"resources","VxConsole"),"exe",P(root,"vimp-server.exe"),"args",new L{"--cfg",P(data,"server.cfg")},"origin","http://127.0.0.1:40120","bind","127.0.0.1","bridgePort",40121,"key",Token(),"accounts",new L(),"recover",true,"console",O("hidePeriodicStats",true,"scriptColours",true),"allowedIPs",new L());
   if(mode=="setup"||mode=="desktop")ChooseAccess();
   Resolve();
   string password=Token().Substring(0,32),user="admin-"+Token().Substring(0,12);
@@ -145,18 +149,18 @@ public static partial class BM {
   Install(true);Save(Config,C);LoginFile(user,password);SaveOwnerLogin(user,password);
  }
  static void LoginFile(string name,string password){
-  Write(P(Priv,"first-login.txt"),U.GetBytes("BM Console\r\n"+Origin+"\r\n\r\nUsername: "+name+"\r\nPassword: "+password+"\r\n\r\nSave these before signing in. This file is removed after the owner signs in.\r\n"));
+  Write(P(Priv,"first-login.txt"),U.GetBytes("VxConsole\r\n"+Origin+"\r\n\r\nUsername: "+name+"\r\nPassword: "+password+"\r\n\r\nSave these before signing in. This file is removed after the owner signs in.\r\n"));
  }
  static void Boot(string mode){
-  Config=P(Priv,"config.json");StateFile=P(Priv,"state.json");Template=P(Home,"resource","bm_console");
-  if(!File.Exists(Config)){Must(mode!="account"&&mode!="remove"&&mode!="deploy","Run BM Console once to install it.");First(mode);}
+  Config=P(Priv,"config.json");StateFile=P(Priv,"state.json");Template=P(Home,"resource","VxConsole");
+  if(!File.Exists(Config)){Must(mode!="account"&&mode!="remove"&&mode!="deploy","Run VxConsole once to install it.");First(mode);}
   else{
-   C=Read(Config);Resolve();
+   C=Read(Config);Resolve();if(LegacyLayout)Template=P(Home,"resource","bm_console");
    if(mode=="account"){ManageAccount();return;}
    if(mode=="setup"){
     if(!ChooseAccess()){Console.WriteLine("  No changes made.");return;}
     Backup(Config);Save(Config,C);Resolve();
-    Console.WriteLine("  Saved. Launch Start BM Console.bat to use "+Origin+"/");
+    Console.WriteLine("  Saved. Launch Start VxConsole.bat to use "+Origin+"/");
    }
    if(mode=="remove"){Uninstall();return;}
    if(mode=="deploy"){Redeploy();return;}
@@ -175,14 +179,14 @@ public static partial class BM {
    if(Path.GetFileName(Home)=="runtime"&&File.Exists(P(prior,"config.json"))&&File.Exists(P(Home,"service.mjs")))Priv=prior;
    Desktop=mode=="desktop";
    if(mode=="login"){
-    Config=Safe(P(Priv,"config.json"));Must(File.Exists(Config),"No installed BM Console configuration found.");
+    Config=Safe(P(Priv,"config.json"));Must(File.Exists(Config),"No installed VxConsole configuration found.");
     C=Read(Config);ShowOwnerLogins();return 0;
    }
    PrivateFolder();
    using(var lease=new FileStream(Safe(P(Priv,"panel.lock")),FileMode.OpenOrCreate,FileAccess.Write,FileShare.None)){
     Boot(mode);if(mode=="account"||mode=="remove"||mode=="deploy"||mode=="setup")return 0;
     Listen();
-    Console.ForegroundColor=ConsoleColor.Magenta;Console.WriteLine("\n  BM CONSOLE     "+Origin+"/\n");Console.ResetColor();
+    Console.ForegroundColor=ConsoleColor.Magenta;Console.WriteLine("\n  VxConsole     "+Origin+"/\n");Console.ResetColor();
     if(Tls==null)Console.WriteLine("  Local only. Do not send this address to remote staff.");
     else{
      Console.WriteLine("  Staff HTTPS address: "+Origin+"/");
@@ -201,9 +205,14 @@ public static partial class BM {
     if(Manager==""&&Running())Stop(false,false);
    }
    return 0;
-  }catch(Exception e){Console.ForegroundColor=ConsoleColor.Yellow;Console.WriteLine("  "+(e is IOException&&e.Message.Contains("panel.lock")?"BM Console is already running. Check the existing window.":e.Message));Console.ResetColor();return 1;}
+  }catch(Exception e){Console.ForegroundColor=ConsoleColor.Yellow;Console.WriteLine("  "+(e is IOException&&e.Message.Contains("panel.lock")?"VxConsole is already running. Check the existing window.":e.Message));Console.ResetColor();return 1;}
  }
  static void Background(Action act){var t=new Thread(()=>{try{act();}catch(Exception e){Log(e.Message);}});t.IsBackground=true;t.Start();}
  static void Open(){try{Process.Start(new ProcessStartInfo(Origin+"/"){UseShellExecute=true});}catch{Console.WriteLine("Open "+Origin+" in your browser.");}}
 
+}
+
+// Older launchers and the optional Legacy.cs authentication adapter bind to BM.
+public static class VxConsole {
+ public static int Run(string folder,string mode){return BM.Run(folder,mode);}
 }

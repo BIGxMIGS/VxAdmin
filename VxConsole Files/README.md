@@ -1,6 +1,10 @@
-# BM Console 0.2.4 for Windows
+# VxConsole 0.2.5 for Windows
 
 [Owner login recovery](#find-or-reset-the-owner-password) · [Remote access](#remote-access)
+
+## Upgrading from BM Console?
+
+Keep your current manager and private folder. Back up, stop VI:MP from the panel and use **Settings → Check now → Update console**. Close the manager after installation. Copy only **Start VxConsole.bat** from the new ZIP beside your existing launcher and use it from now on. The old folder, resource name, ACE permissions and custom config stay in place. Do not install a second resource. The compatibility ZIP is for the old updater only.
 
 ## 1. Install and start
 
@@ -12,14 +16,14 @@ On a VPS, sign in with Remote Desktop first. Use Windows PowerShell 5.1 and .NET
 ```text
 VI-MP server folder
 ├── vimp-server.exe
-├── Start BM Console.bat
-├── BM Console Files
+├── Start VxConsole.bat
+├── VxConsole Files
 └── server
     ├── server.cfg
     └── resources
 ```
 
-3. Double-click **Start BM Console.bat**. It starts the panel and VI:MP. Keep the window open and use this BAT every time. Leave the original launcher closed.
+3. Double-click **Start VxConsole.bat**. It starts the panel and VI:MP. Keep the window open and use this BAT every time. Leave the original launcher closed.
 4. Choose who can open the panel. Setup remembers your choice.
 
 | Choose | Who can connect | Address |
@@ -32,10 +36,10 @@ For **2** or **3**, follow [Remote access](#remote-access) before signing in. HT
 
 ## 2. Sign in
 
-1. Open `BM Console Files\private\first-login.txt` on the server. No one needs to join the game.
+1. Open `VxConsole Files\private\first-login.txt` on the server. No one needs to join the game.
 2. Save the unique username and password privately. **The file disappears after the first owner login.**
-3. Use the address printed in the BM Console window. Type `/panel` there to reopen it.
-4. Check **Online** and **Resources → bm_console → Started**. Use **Restart server** to restart VI:MP while the panel stays open.
+3. Use the address printed in the VxConsole window. Type `/panel` there to reopen it.
+4. Check **Online** and **Resources → VxConsole → Started**. Use **Restart server** to restart VI:MP while the panel stays open.
 
 ## 3. Give staff access
 
@@ -55,30 +59,30 @@ For **2** or **3**, follow [Remote access](#remote-access) before signing in. HT
 
 ### View the encrypted desktop backup
 
-Run this with the v0.2.4 BAT under the same Windows account that started BM Console. The server can stay running.
+Run this with the v0.2.5 BAT under the same Windows account that started VxConsole. The server can stay running.
 
 ```powershell
-& '.\Start BM Console.bat' login
+& '.\Start VxConsole.bat' login
 ```
 
-Close the terminal afterwards. Each owner has an encrypted **BM Console Login - … .txt** on the server desktop. Setup, password resets and successful owner sign-ins refresh it. After upgrading, sign in with your password once. An existing browser session cannot create the backup.
+Close the terminal afterwards. Each owner has an encrypted **VxConsole Login - … .txt** on the server desktop. Setup, password resets and successful owner sign-ins refresh it. After upgrading, sign in with your password once. An existing browser session cannot create the backup.
 
 Anyone using that Windows account can retrieve the login. Keep desktop copies private and remove obsolete backups. Staff passwords are excluded. Never share the owner login, `private` folder or `bridge.json`.
 
 ### No backup or older launcher
 
-1. Stop VI:MP, close BM Console and back up the `private` folder securely.
+1. Stop VI:MP, close VxConsole and back up the `private` folder securely.
 2. In PowerShell, run the following command.
 
 ```powershell
-& '.\Start BM Console.bat' account
+& '.\Start VxConsole.bat' account
 ```
 
-3. With v0.2.4 and an older BAT, enter **?** at **Account name** to check the backup. If none exists, run the command again.
+3. With v0.2.5 and an older BAT, enter **?** at **Account name** to check the backup. If none exists, run the command again.
 4. To reset, enter the **exact existing owner name** shown, then enter **owner** for the role. A different name creates another account.
 5. Save the new password, close PowerShell and double-click the BAT.
 
-Still on v0.2.3? Run this in PowerShell to find the owner name before step 2.
+Still on v0.2.3? Use your original BAT and folder names. Run this in PowerShell to find the owner name before step 2.
 
 ```powershell
 (Get-Content '.\BM Console Files\private\config.json' -Raw | ConvertFrom-Json).accounts | Where-Object role -eq 'owner' | Select-Object -ExpandProperty name
@@ -88,7 +92,7 @@ Still on v0.2.3? Run this in PowerShell to find the owner name before step 2.
 
 1. Choose **2** for staff logins or **3** to restrict staff IPs. Enter the VPS public IPv4 address or domain, or the server's LAN address for the same network. Omit `https://`, ports and paths.
 2. Confirm with **Y** and approve the Windows Firewall prompt. Option 2 allows any source on TCP **40120**. Check your VPS firewall or router separately. For LAN only, leave port forwarding off. Keep bridge port **40121** private.
-3. If setup uses a trusted certificate, open the printed HTTPS link. If it generates one, privately share only `BM Console Files\Staff HTTPS.cer`. On each Windows device, open PowerShell in the certificate folder and run this check.
+3. If setup uses a trusted certificate, open the printed HTTPS link. If it generates one, privately share only `VxConsole Files\Staff HTTPS.cer`. On each Windows device, open PowerShell in the certificate folder and run this check.
 
 ```powershell
 Get-FileHash '.\Staff HTTPS.cer' -Algorithm SHA256
@@ -97,17 +101,17 @@ Get-FileHash '.\Staff HTTPS.cer' -Algorithm SHA256
 4. Compare the result with the server window through a separate trusted channel. **Stop if they differ.** If they match, double-click the certificate and select **Install Certificate → Current User → Place all certificates in the following store → Trusted Root Certification Authorities → Finish**. This changes trust for that Windows user. Never bypass a browser warning.
 5. Open the exact HTTPS link. Staff can sign in without joining VI:MP. Updates run on the server listed under **Settings → Server folders**.
 
-To change access, renew a certificate within 30 days of expiry or change the address, stop VI:MP and close BM Console. Run the command below, choose an option and restart the BAT. Option **1** returns to local access. Approve Windows rule removal and remove any provider or router rules separately.
+To change access, renew a certificate within 30 days of expiry or change the address, stop VI:MP and close VxConsole. Run the command below, choose an option and restart the BAT. Option **1** returns to local access. Approve Windows rule removal and remove any provider or router rules separately.
 
 ```powershell
-& '.\Start BM Console.bat' setup
+& '.\Start VxConsole.bat' setup
 ```
 
 <details>
 <summary>Optional server-wide ACE admin</summary>
 
 
-First setup backs up `server.cfg`, installs the resource, pairs the bridge and adds missing startup and permission entries. It does not choose an admin. Assigned groups replace BM Console ACE grants until removed. Other scripts keep their ACE permissions.
+First setup backs up `server.cfg`, installs the resource, pairs the bridge and adds missing startup and permission entries. It does not choose an admin. Assigned groups replace VxConsole ACE grants until removed. Other scripts keep their ACE permissions.
 
 For a trusted server-wide admin, join the game and use **Players → Copy ACE ID** in the owner panel. Replace the entire middle value below with the copied ID in `server\server.cfg`. Add the line once, save and restart when players can disconnect. Other scripts may also grant admin rights.
 
@@ -123,7 +127,7 @@ add_principal identifier.license:YOUR_LICENSE_HERE group.admin
 
 Back up first. Use **Settings → Check now → Update console** when the release is available. Close the manager after installation and start the BAT again.
 
-- **0.2.0 or 0.2.1** — First stop VI:MP and close BM Console. Extract [the repair ZIP](https://github.com/BIGxMIGS/bm_console/releases/download/v0.2.2/bm_console-updater-repair.zip) beside the BAT. Run **Repair BM Console.bat** with **Updater.fix** beside it. Open the panel and update as above.
-- **0.1.x** — Stop the game, update from Settings and restart the old manager once. Use the generated BAT afterwards. Keep the old runtime until all users have signed in once and any older launchers have been replaced.
+- **0.2.0 or 0.2.1** — First stop VI:MP and close VxConsole. Extract [the repair ZIP](https://github.com/BIGxMIGS/VxConsole/releases/download/v0.2.2/bm_console-updater-repair.zip) beside the BAT. Run **Repair BM Console.bat** with **Updater.fix** beside it. Open the panel and update as above.
+- **0.1.x** — Keep the legacy runtime and backups. See the [archived 0.2.4 migration files](https://github.com/BIGxMIGS/VxConsole/tree/v0.2.4) before upgrading. The legacy Node.js installer is no longer shipped.
 
 </details>

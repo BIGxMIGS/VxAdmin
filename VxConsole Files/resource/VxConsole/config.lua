@@ -1,6 +1,6 @@
 -- Downloaded by clients. Never store passwords or bridge keys here.
-BMConsole = {
-    Keybind = 'F11', -- Default keyboard key. Set to false for /bmconsole only.
+VxConsole = {
+    Keybind = 'F11', -- Default keyboard key. Set to false for /vxconsole only.
     FullConsoleKey = 'Tab', -- NUI keyboard key name, or false for button only
     MiniFirst = true,
     AlertVolume = 0.45, -- 0 disables the sound, 1 is full volume

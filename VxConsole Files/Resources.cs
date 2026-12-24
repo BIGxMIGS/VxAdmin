@@ -32,7 +32,7 @@ public static partial class BM {
  }
  static string ResourcesRoot(){return Safe(P(Data,"resources"));}
  static string ResourceDir(string name){
-  Must(Regex.IsMatch(name,@"^[a-zA-Z0-9_-][\w.-]{0,99}$")&&!name.Equals("bm_console",StringComparison.OrdinalIgnoreCase),"Check the resource name");
+  Must(Regex.IsMatch(name,@"^[a-zA-Z0-9_-][\w.-]{0,99}$")&&!OwnResource(name),"Check the resource name");
   var hits=FindDirs(ResourcesRoot()).Where(x=>Path.GetFileName(x)==name).ToArray();
   Must(hits.Length==1,"Expected one installed resource with this name");return Safe(hits[0]);
  }
