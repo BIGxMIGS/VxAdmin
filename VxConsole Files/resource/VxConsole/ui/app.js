@@ -338,7 +338,6 @@ function toast(s){
  toastTimer=setTimeout(()=>$('#toast').hidden=true,4500)
 }
 function reset(){
- joinOnline=false;joinEdited=false;$('#joinAddress').value='';$('#joinCard').hidden=true;$('#joinLaunch').removeAttribute('href')
  $('#languages').close()
  cfgDraft=null
  picker.close()
@@ -353,7 +352,6 @@ function reset(){
 const nui=(path,data)=>fetch('https://'+GetParentResourceName()+'/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
 if(game)window.addEventListener('message',e=>{
  const a=e.data
- if(a.kind==='reconnect')return openReconnect(a)
  if(a.kind==='coordinates')return copyPosition(a.text)
  if(a.kind==='open'){
   followPitch=a.followPitch!==false
@@ -370,82 +368,11 @@ if(game)window.addEventListener('message',e=>{
  if(a.kind==='close')reset()
  if(a.kind==='reply')pending.get(a.id)?.(JSON.parse(a.payload))
  if(a.kind==='notice'){
-  $('#noticeJoin').hidden=!(a.reconnect===true&&a.sound==='restart')
   if(a.sound==='announce'||a.sound==='restart')playAlert(a.volume,a.alertFile)
   clearTimeout(noticeTimer);$('#notice').hidden=false;serverLocale(a.locale);$('#notice b').textContent=tr(a.title);$('#notice div').textContent=a.system||['Staff tools','VxConsole','Noclip'].includes(a.title)?systemMessage(a.text):a.text
   noticeTimer=setTimeout(()=>$('#notice').hidden=true,9000)
  }
 })
-// Game resources stop with the connection. Hand off to the authenticated web
-// panel before shutdown. Only a port hint crosses in the browser fragment.
-function gameAddress(value){
- const m=/^([a-z0-9.-]{1,253}):([1-9]\d{0,4})$/i.exec(value)
- if(!m||Number(m[2])>65535||m[1]==='0.0.0.0')return ''
- const labels=m[1].split('.')
- if(!labels.every(s=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(s)))return ''
- if(/^[\d.]+$/.test(m[1])&&(labels.length!==4||labels.some(s=>Number(s)>255||String(Number(s))!==s)))return ''
- return m[0]
-}
-const joinHint=!game&&/^#reconnect(?:-(\d{1,5}))?$/.exec(location.hash)
-let joinOpen=!!joinHint,joinOnline=false,joinEdited=false
-async function openReconnect(a){
- const addr=gameAddress(a.endpoint||'')
- let url
- try{url=new URL(a.origin)}catch{}
- const local=addr.startsWith('127.')
- if(url&&url.origin===a.origin&&(url.protocol==='https:'||local&&url.hostname==='127.0.0.1'&&url.protocol==='http:')){
-  const dest=url.origin+'/#reconnect'+(addr?'-'+addr.split(':')[1]:'')
-  if(typeof window.invokeNative==='function')window.invokeNative('openUrl',dest)
-  else window.open(dest,'_blank')
-  toast('Use Reconnect in your browser once the server is ready.')
-  return
- }
- if(!addr)return toast('Use the VI:MP launcher to rejoin. No IPv4 address available.')
- const link='vimp://connect/'+addr
- try{
-  await navigator.clipboard.writeText(link)
-  toast('Join link copied. After restart, paste it into Win+R.')
- }catch{await showJoinLink(link)}
-}
-async function showJoinLink(link){
- const dialog=$('#coordinateBox'),input=dialog.querySelector('input')
- await nui('coordinateFocus',{on:true})
- dialog.querySelector('h2').textContent='Reconnect · copy now, paste into Win+R after restart'
- input.value=link
- if(!dialog.open)dialog.showModal()
- input.focus();input.select()
-}
-function drawJoin(){
- const card=$('#joinCard'),box=$('#joinAddress'),a=$('#joinLaunch')
- card.hidden=!joinOpen||game||!state?.reconnect
- if(card.hidden)return
- const addr=gameAddress(box.value.trim())
- a.removeAttribute('href')
- const ready=joinOnline&&state.reconnect.ready
- if(ready&&addr)a.href='vimp://connect/'+addr
- a.setAttribute('aria-disabled',String(!a.hasAttribute('href')))
- $('#joinStatus').textContent=!joinOnline?'Waiting for panel…':!ready?'Waiting for VI:MP and the game bridge…':!addr?'Enter a game address and port.':'Server online · open the VI:MP launcher to rejoin.'
-}
-function updateJoin(s){
- const enabled=game?!s.personal&&!!s.game:!!s.reconnect
- $('#rejoin').hidden=!enabled
- $('#miniRejoin').hidden=!enabled||!game
- $('#rejoin').textContent=game?'Reconnect options':'Reconnect'
- if(!game&&enabled){
-  joinOnline=true
-  const port=joinHint?.[1]||s.listing?.port
-  if(!joinEdited&&port)$('#joinAddress').value=location.hostname+':'+port
- }
- drawJoin()
-}
-function requestJoin(){
- if(game)return api({op:'reconnect'}).catch(e=>toast(e.message))
- joinOpen=true;nextPoll=0;drawJoin();poll()
-}
-$('#joinAddress').oninput=()=>{joinEdited=true;drawJoin()}
-$('#joinDismiss').onclick=()=>{joinOpen=false;drawJoin()}
-$('#rejoin').onclick=$('#miniRejoin').onclick=$('#noticeJoin').onclick=requestJoin
-
 const staffWrites=new Set(['discordMap','webCreate','webRole','webRemove','groupSave','groupDelete','memberAssign','memberRemove'])
 async function saveStaff(request){
  const saveId=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')
@@ -498,7 +425,6 @@ async function poll(){
   if(active&&epoch===id&&page===requested&&(!state||!$('dialog[open]')&&performance.now()>=typingUntil))render(s,!state)
  }catch(e){
   if(game&&/access denied|permission denied/i.test(e.message))return $('#exit').click()
-  if(joinOpen&&!game){joinOnline=false;drawJoin()}
   if(active){$('#phase').textContent=tr("Reconnecting…");$('#phase').className='';if(!state)toast(e.message)}
  }finally{polling=false}
 }
@@ -506,7 +432,7 @@ let typingUntil=0,searchTimer,nextPoll=0
 document.addEventListener('input',()=>{typingUntil=performance.now()+500})
 setInterval(()=>{
  if(!active||document.hidden||$('dialog[open]')||performance.now()<typingUntil||Date.now()<nextPoll)return
- nextPoll=Date.now()+(joinOpen&&!state?.reconnect?.ready||state?.countdown?1000:joinOpen||['Reports','Staff chat'].includes(page)?2200:page==='Overview'?2500:page==='Resources'?10000:5000)
+ nextPoll=Date.now()+(state?.countdown?1000:['Reports','Staff chat'].includes(page)?2200:page==='Overview'?2500:page==='Resources'?10000:5000)
  poll()
 },500)
 let ticket=0,deskFilter='Active',lastChat=0,seenAlert=0,lastAlert=null
@@ -541,7 +467,6 @@ function render(s,first){
  }
  for(const k of ['players','resources','bans','rights','times','logs','links','audit','broadcasts','events','samples'])if(!Array.isArray(s[k]))s[k]=[]
  state=s
- updateJoin(s)
  $('#login').hidden=true;$('#app').hidden=false
  if(!game&&s.sessionExpires){
   $('#expiry').hidden=false
@@ -555,8 +480,8 @@ function render(s,first){
   if(s.personal)page='Reports'
   else if(!first)page='Overview'
   $('#who').textContent=s.who;$('#exit').textContent=game?tr("Close panel"):tr("Sign out")
-  const pages={Overview:'view',Console:'logs',Monitor:'monitor',Players:'players',Reports:s.personal?'personal':'reports','Staff chat':'staffChat',Staff:'staff',Discord:'owner',Whitelist:'whitelist',Messages:'messages',Resources:'resourceView','Server.cfg':'cfg',Bans:'ban',Schedule:'schedule',Activity:'audit',Settings:'updates'}
-  $('nav').innerHTML=Object.entries(pages).filter(([,r])=>can(r)).map(([k])=>'<button data-page="'+k+'">'+icon(k)+esc(tr(k))+'</button>').join('')
+  const pages={Overview:'view',Console:'logs',Monitor:'monitor',Players:'players',Reports:s.personal?'personal':'reports','Staff chat':'staffChat',Staff:'staff',Discord:'owner',Whitelist:can('manualAccess')?'manualAccess':can('joinHistory')?'joinHistory':'whitelist',Messages:'messages',Resources:'resourceView','Server.cfg':'cfg',Bans:'ban',Schedule:'schedule',Activity:'audit',Settings:'updates'}
+  $('nav').innerHTML=Object.entries(pages).filter(([,r])=>can(r)).map(([k])=>'<button data-page="'+k+'">'+icon(k)+esc(tr(k==='Activity'?'Logs':k))+'</button>').join('')
   $('#announce').hidden=!can('announce')
  }
  if($('#phase').textContent!==tr(s.phase))$('#phase').textContent=tr(s.phase)
@@ -693,6 +618,87 @@ function refreshFeed(feed){
  if(follow)feed.scrollTop=feed.scrollHeight
 }
 const templates={checking:'Checking access',unlinked:'Discord not linked',whitelist:'Whitelist required',blocked:'Access blocked',unavailable:'Verification unavailable',ban:'Ban',kick:'Kick',warn:'Warning',message:'Direct message'}
+const accessReason={joined:'Joined',blocked:'Manual block',unlinked:'Discord ID not verified',whitelist:'Required Discord role missing',unavailable:'Verification unavailable',ban:'Active ban',missing:'No manual grant'}
+const asRows=v=>Array.isArray(v)?v:[]
+const shortKey=k=>k?' · '+k.slice(0,8):''
+const when=n=>new Date(n).toLocaleString(lang)
+function whitelistBoard(c,rules){
+ const roster=asRows(c.roster),attempts=asRows(c.attempts)
+ const matches=(...parts)=>parts.join(' ').toLowerCase().includes(query)
+ const grant=(id,blocked=false)=>can('manualAccess')&&id?button('directGrant',blocked?'Replace block':'Grant whitelist','',id):''
+ const assignments=roster.filter(p=>matches(p.name,p.key,p.group,p.roles,p.manual,p.reason,p.staff)).map(p=>{
+  const detail=[p.online?'Online':'Offline',p.group?'Staff · '+p.group:'',p.roles,p.verified?'Last verified '+when(p.verified):'',p.manual?p.manual+' by '+p.staff:'',p.reason].filter(Boolean).join(' · ')
+  const actions=(p.manual==='Allowed'?'':grant(p.key,p.manual==='Blocked'))+(p.manual&&can('manualAccess')?button('accessRemove','Remove override','danger',p.key):'')
+  return item(p.name+shortKey(p.key),detail,actions)
+ })
+ const attemptsHtml=attempts.filter(p=>matches(p.name,p.key,accessReason[p.kind],when(p.time))&&(!$('#declines')?.checked||p.kind!=='joined')).map(p=>{
+  const row=roster.find(m=>m.key===p.key)
+  const action=p.kind==='ban'?'<small>Check bans</small>':!p.key?'<small>No verified license</small>':row?.manual==='Allowed'?'<small class="gateOk">Granted</small>':grant(p.key,row?.manual==='Blocked')
+  return item(p.name+shortKey(p.key),when(p.time)+' · '+(accessReason[p.kind]||p.kind),action)
+ })
+ const tools=(can('manualAccess')?button('accessAdd','Manual grant','primary'):'')+(can('whitelist')?button('saveWhitelist','Edit rules'):'')
+ const table=(name,items,placeholder)=>card(name+' · '+items.length,'<div class="accessList">'+(items.join('')||empty(placeholder))+'</div>')
+ return '<div class="stack">'+(tools?card('Whitelist',can('whitelist')?rules:'', '<div class="row">'+tools+'</div>'):'')+
+  '<div class="gateColumns">'+((can('whitelist')||can('manualAccess'))?table('Assigned players',assignments,'No matching assignments.'):'')+
+  (can('joinHistory')?table('Join attempts',attemptsHtml,'No matching attempts recorded yet.'):'')+'</div></div>'
+}
+function grantKnown(key){
+ const c=state.community
+ const p=asRows(c.roster).find(x=>x.key===key)||asRows(c.attempts).find(x=>x.key===key)
+ if(!p||!key)return toast('Record changed. Refresh and try again.')
+ const note=p.manual==='Blocked'?'This replaces the current manual block. ':''
+ modal('Grant whitelist · '+p.name,'<p>'+esc(note)+'Allow this player on the next join, even without a Discord role. Active bans still apply.</p><small>Player reference '+esc(key.slice(0,8))+'</small>'+field('Reason (optional)','reason','','',false),'Grant whitelist',f=>({op:'accessAdd',known:key,allow:true,revision:c.revision,reason:f.reason}))
+}
+function offlineSearch(){
+ modal('Offline players','<input id="findOffline" type="search" placeholder="Search by name or player reference" autocomplete="off" maxlength="80"><p>Recent players and declined connections. Check the reference and last activity before banning.</p><div id="offlineRows" class="accessList"></div>','Close',()=>null)
+ $('#modal .primary').remove()
+ $('#modal [data-op=cancel]').textContent='Close'
+ const input=$('#findOffline'),list=$('#offlineRows')
+ let timer,seq=0
+ const search=async n=>{
+  try{
+   const rows=await api({op:'offlineSearch',query:input.value})
+   if(n!==seq||!input.isConnected||!$('dialog[open]'))return
+   list.innerHTML=asRows(rows).map(p=>item(p.name+shortKey(p.key),(p.joined?'Last activity':'Attempted only')+' · '+when(p.seen),p.banned?'<small>Already banned</small>':button('offlineBan','Ban','danger',p.key))).join('')||empty('No matching offline players.')
+   for(const btn of list.querySelectorAll('button'))btn.onclick=e=>{
+    e.stopPropagation()
+    const p=rows.find(r=>r.key===btn.dataset.key)
+    modal('Ban offline player · '+p.name,'<p>'+esc('Reference '+p.key.slice(0,8)+' · '+when(p.seen))+'</p>'+area('Ban reason','text')+field('Hours · 0 for permanent','hours','','0')+'<p>This blocks the next join, even when the whitelist is off.</p>','Confirm ban',f=>({op:'offlineBan',key:p.key,...f}))
+   }
+  }catch(e){if(n===seq)list.textContent=e.message}
+ }
+ input.oninput=()=>{clearTimeout(timer);list.textContent='Searching…';const n=++seq;timer=setTimeout(()=>search(n),320)}
+ input.focus();search(++seq)
+}
+function logCategory(event){
+ const op=event.split(' ')[0]
+ if(['ban','warn','unban','kick','message','offlineBan','offlineRevoke','Added'].includes(op))return 'Moderation'
+ if(/^(access|saveWhitelist|saveMessages|discord|group|web|member)/i.test(op))return 'Access'
+ if(/^(resource|refresh|apply|rollback)/i.test(op))return 'Resources'
+ return 'Staff'
+}
+function logView(){
+ const categories=['All','Staff','Moderation','Access','Resources','Connections','Server']
+ if(can('reports'))categories.push('Reports')
+ return card('Server logs','<div class="logFilters"><input type="search" id="search" placeholder="Search player, staff or action"><select id="logGroup" aria-label="Event type">'+categories.map(k=>'<option>'+k+'</option>').join('')+'</select><select id="logPeriod" aria-label="Time range"><option value="0">All retained</option><option value="1">Last hour</option><option value="24">Last 24 hours</option><option value="168">Last 7 days</option></select></div><div id="logCount" class="pad"></div><div id="timeline"></div>',button('copyTimeline','Copy filtered logs'))
+}
+function timeline(s){
+ const kind=$('#logGroup').value,hours=Number($('#logPeriod').value)
+ const actions={offlineBan:'Offline ban',offlineRevoke:'Offline ban revoked',accessAdd:'Manual access',accessRemove:'Manual access removed',saveWhitelist:'Whitelist rules saved',saveMessages:'Messages updated',ban:'Ban requested',kick:'Kick requested',warn:'Warning requested',message:'Message requested',unban:'Unban requested'}
+ const rows=s.audit.map(a=>({time:a.time,kind:logCategory(a.event),actor:a.who,detail:systemMessage(a.event.replace(/^\w+/,op=>Object.hasOwn(actions,op)?actions[op]:op))}))
+ for(const e of asRows(s.reportEvents))rows.push({...e,kind:'Reports'})
+ for(const a of asRows(s.connections))rows.push({time:a.time,kind:'Connections',actor:a.name,detail:accessReason[a.kind]||a.kind})
+ for(const e of s.events){
+  if(e.kind==='player'&&e.message==='Joined'&&can('joinHistory'))continue
+  rows.push({time:e.time,kind:e.kind==='resource'?'Resources':e.kind==='player'?'Connections':'Server',actor:e.label,detail:e.message})
+ }
+ const filtered=rows.filter(a=>(kind==='All'||kind===a.kind)&&(!hours||s.clock-a.time<=hours*3600000)&&[a.kind,a.actor,a.detail,when(a.time)].join(' ').toLowerCase().includes(query)).sort((a,b)=>b.time-a.time)
+ $('#logCount').textContent=filtered.length+' events · newest first · select a row for details'
+ const list=$('#timeline')
+ list.copyText=filtered.map(a=>[when(a.time),a.kind,a.actor,a.detail].join(' | ')).join('\n')
+ setMarkup(list,filtered.map(a=>'<details><summary><time>'+esc(when(a.time))+'</time><b class="type'+a.kind+'">'+esc(a.kind)+'</b><strong>'+esc(a.actor)+'</strong><span>'+esc(a.detail)+'</span></summary><p>'+esc(a.actor+' · '+a.detail)+'</p></details>').join('')||empty('No matching events.'))
+}
+
 function accessPages(){
  const c=state.community
  const list=(v)=>Array.isArray(v)?v:[]
@@ -719,9 +725,7 @@ function accessPages(){
    roles.filter(r=>allowed.includes(r.id)).map(r=>item('@'+r.name,r.id)).join('')+
    allowed.filter(id=>!roles.some(r=>r.id===id)).map(id=>item(tr('Missing role'),id)).join('')+
    (!allowed.length?empty(tr('No Discord roles selected.')):'')
-  const access=entries.map(e=>item(e.name,(e.allow?tr('Allowed'):tr('Blocked'))+' · '+e.staff+(e.reason?' · '+e.reason:''),button('accessRemove','Remove','danger',e.hash))).join('')
-  return '<div class="gateColumns">'+card(tr('Join rules'),rules,button('saveWhitelist','Edit rules','primary'))+
-   card(tr('Manual access')+' · '+entries.length,access||empty(tr('No manual entries.')),button('accessAdd','Add player','primary'))+'</div>'
+  return whitelistBoard(c,rules)
  }
  const groups=[['Join messages',['checking','unlinked','whitelist','blocked','unavailable']],['Staff messages',['kick','ban','warn','message']]]
  return '<div class="stack">'+card(tr('Message tags'),row('$user · $Staff · $reason · $duration · $invite','Select a message to edit it and preview the result. Tags ignore capitalization.')+item(tr('Discord invite'),c.invite||'—',button('editMessage','Edit','','invite')))+
@@ -903,11 +907,13 @@ function deskClick(op,key){
 function show(){
  query='';frozen=null
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page))
- $('#title').textContent=tr(page)
+ $('#title').textContent=tr(page==='Activity'?'Logs':page)
  if(page==='Server.cfg'){showConfig();return}
  let html=''
  if(['Reports','Staff chat'].includes(page))html=deskLayout()
- else if(['Discord','Whitelist','Messages'].includes(page))html='<div id="gatePage"></div>'
+ else if(page==='Activity')html=logView()
+ else if(page==='Whitelist')html='<div class="logFilters"><input id="search" type="search" placeholder="Search name, role or reason">'+(can('joinHistory')?'<label><input id="declines" type="checkbox"> Declined only</label>':'')+'</div><div id="gatePage"></div>'
+ else if(['Discord','Messages'].includes(page))html='<div id="gatePage"></div>'
  else if(page==='Overview'||page==='Console'){
   const consoleBox=card(tr("Live console"),logTools()+'<div id="feed"></div>'+(can('console')?("<form id=\"cmd\"><b>›</b><input aria-label=\""+esc(tr("VI:MP command"))+"\" placeholder=\"players, resources, refresh, ensure name…\" autocomplete=\"off\" required maxlength=\"512\"><button>"+esc(tr("Send"))+"</button></form>"):''),'<div class="row">'+button('pause',tr("Pause"))+button('copy',tr("Copy log"))+'</div>')
   html='<div class="grid"><div class="column">'+(can('logs')?consoleBox:can('players')?card(tr("Connected players"),'<div id="list"></div>'):'')+(can('monitor')?card(tr("Recent activity"),'<div id="recent"></div>',button('monitor',tr("View history"))):'')+'</div><div id="side" class="stack"></div></div>'
@@ -930,7 +936,7 @@ function show(){
    card(tr("Update protection"),("<p class=\"pad\">"+esc(tr("VI:MP updates replace only vimp-server.exe and record the previous build in server-updates. Your server.cfg, resources, database and keys stay in place. VxConsole backups are stored in private/self-backups."))+"</p>"))+'</div>'
  }else if(page==='Schedule'){
   html=card(tr("Daily schedule · UTC"),("<form id=\"schedule\" class=\"pad\"><p>"+esc(tr("Enter one restart time per line in 24-hour format. Warnings go out 15, 10, 5, 3, 2 and 1 minute before each restart."))+"</p>")+area(tr("Restart times · e.g. 04:00"),'times',state.times.join('\n'))+area(tr("Announcements · one per line, e.g. 18:30 Welcome to the server"),'broadcasts',state.broadcasts.map(b=>b.time+' '+b.text).join('\n'))+("<button class=\"primary\">"+esc(tr("Save schedule"))+"</button></form>"))
- }else html=card(page==='Activity'?tr("Staff activity"):page,'<div id="list"></div>','<div class="row"><input id="search" type="search" placeholder="Filter '+page.toLowerCase()+'">'+(page==='Resources'?(can('updates')?button('check',tr("Check updates")):'')+(can('resources')?button('refresh',tr("Refresh")):''):'')+'</div>')
+ }else html=card(page,'<div id="list"></div>','<div class="row"><input id="search" type="search" placeholder="Filter '+page.toLowerCase()+'">'+(['Players','Bans'].includes(page)&&can('offlineBan')&&can('ban')?button('offlineSearch','Offline players'):'')+(page==='Resources'?(can('updates')?button('check',tr("Check updates")):'')+(can('resources')?button('refresh',tr("Refresh")):''):'')+'</div>')
  $('#content').innerHTML=html
  gamePickers($('#content'))
  if($('#sourceFilter'))for(const id of ['#sourceFilter','#logQuery','#severity'])$(id).oninput=()=>{
@@ -940,7 +946,7 @@ function show(){
   if(id==='#logQuery')searchTimer=setTimeout(refresh,90)
   else refresh()
  }
- if($('#kind'))$('#kind').onchange=update
+ for(const id of ['#kind','#logGroup','#logPeriod','#declines'])if($(id))$(id).onchange=update
  if($('#paths')){
   const selector=$('#serverChannel')
   selector.onchange=async()=>{
@@ -1014,7 +1020,6 @@ async function copyPosition(text){
   toast(tr('Coordinates copied')+' · '+text)
  }catch{
   const dialog=$('#coordinateBox'),input=dialog.querySelector('input')
-  dialog.querySelector('h2').textContent=tr('Coordinates')
   await nui('coordinateFocus',{on:true})
   input.value=text
   dialog.showModal();input.focus();input.select()
@@ -1032,20 +1037,19 @@ if(game){
 function playerActions(p,s){
  const tools={teleport:tr("Go to"),bring:tr("Bring"),passenger:tr("Join vehicle"),revivePlayer:tr("Revive")}
  const movement=game&&String(p.id)!==String(s.selfId)?Object.entries(tools).filter(([op])=>s.tools?.[op]).map(([op,label])=>button(op,label,'',p.ref)).join(''):''
- const controls=movement+(can('whitelist')?button('accessAdd','Whitelist','',p.ref):'')+(can('moderate')?['Message','Warn','Kick'].map(k=>button(k.toLowerCase(),k,k==='Kick'?'danger':'',p.ref)).join(''):'')+(can('ban')?button('ban',tr("Ban"),'danger',p.ref):'')+(can('staff')&&p.member&&p.member!==s.staff?.actor&&canAssign(p)?button('memberEdit',tr("Staff group"),'',p.ref):'')
+ const controls=movement+(can('manualAccess')?button('accessAdd','Whitelist','',p.ref):'')+(can('moderate')?['Message','Warn','Kick'].map(k=>button(k.toLowerCase(),k,k==='Kick'?'danger':'',p.ref)).join(''):'')+(can('ban')?button('ban',tr("Ban"),'danger',p.ref):'')+(can('staff')&&p.member&&p.member!==s.staff?.actor&&canAssign(p)?button('memberEdit',tr("Staff group"),'',p.ref):'')
  return controls
 }
 function playerRow(p,s){
  const controls=playerActions(p,s)
  const details=(p.ping==null?tr("Connected"):p.ping+' ms')+(p.since?tr(" · observed ")+duration(Math.max(0,Math.floor((s.clock-p.since)/1000))):'')
- const show=page==='Players'&&can('licenses')
- const license=show?(p.license?'<div class="licenseLine"><code>'+esc(p.license)+'</code><div class="row">'+button('copyLicense',tr("Copy license"),'',p.ref)+button('copyPrincipal',tr("Copy ACE ID"),'',p.ref)+'</div></div>':("<p>"+esc(tr("License unavailable"))+"</p>")):''
- return '<div class="item playerEntry"><div>'+button('profile','#'+p.id+' · '+p.name+'  →','profileOpen',p.ref)+'<p>'+esc(details)+'</p>'+license+'</div><div class="row">'+controls+'</div></div>'
+ return '<div class="item playerEntry"><div><b>'+esc('#'+p.id+' · '+p.name)+'</b><p>'+esc(details)+'</p></div><div class="row">'+button('profile','View player','',p.ref)+controls+'</div></div>'
 }
 function update(){
  if($("#deskForm"))return deskRender()
+ if($("#timeline"))return timeline(state)
  const s=state,feed=$('#feed'),list=$('#list')
- if($('#gatePage')&&s.community)setMarkup($('#gatePage'),page==='Whitelist'&&!s.community.entries?empty(tr('Loading…')):accessPages())
+ if($('#gatePage')&&s.community)setMarkup($('#gatePage'),page==='Whitelist'&&!s.community.entries&&!s.community.attempts?empty(tr('Loading…')):accessPages())
  if($('#groups')&&s.staff){
   const {groups,members,web=[]}=s.staff
   const roleName=id=>groups.find(g=>g.id===id)?.name||tr("Unknown")
@@ -1098,10 +1102,10 @@ function update(){
  }
  if(!list)return
  let rows=[]
- if(['Players','Overview'].includes(page))rows=s.players.filter(p=>match(p.name,p.id,p.license)).map(p=>playerRow(p,s))
+ if(['Players','Overview'].includes(page))rows=s.players.filter(p=>match(p.name,p.id)).map(p=>playerRow(p,s))
  if(page==='Resources')rows=resourceRows(s,match)
  if(page==='Bans')rows=s.bans.filter(b=>match(b.name,b.text)).map(b=>item(b.name,b.text+' · '+(b.expires?new Date(b.expires).toLocaleString(lang):tr("Permanent")),button('unban',tr("Revoke"),'',b.ref)))
- if(page==='Activity')rows=s.audit.filter(a=>match(a.who,a.event)).map(a=>activityEntry(a.time,a.who,systemMessage(a.event),'staff'))
+ if(page==='Bans'&&can('offlineBan'))rows=asRows(s.offlineBans).filter(b=>match(b.name,b.text,b.staff)).map(b=>item(b.name+' · Offline ban',b.text+' · '+b.staff+' · '+(b.expires?when(b.expires):tr('Permanent')),button('offlineRevoke','Revoke','',b.ref))).concat(rows)
  const html=rows.join('')||empty(!s.live&&page!=='Activity'?tr("Waiting for the game bridge."):tr("No matching entries."))
  if(list.lastRows!==html){list.innerHTML=html;list.lastRows=html}
 }
@@ -1143,6 +1147,9 @@ $('#modal').onsubmit=async e=>{
    $('dialog').showModal()
    return
   }
+  if(request.op==='offlineBan'||request.op==='offlineRevoke'){
+   typingUntil=0;toast(result);nextPoll=0;setTimeout(poll,320);return
+  }
   if(request.op==='cfgSave'){
    cfgDraft=null
    if(active&&page==='Server.cfg')showConfig()
@@ -1167,6 +1174,20 @@ document.addEventListener('click',async e=>{
  if(!op)return
  if(op==='readAlerts'||op==='openAlert')return handleAlert(op,key)
  if(['createDesk','changeDesk','selectDesk','filterDesk'].includes(op))return deskClick(op,key)
+ if(op==='directGrant')return grantKnown(key)
+ if(op==='offlineSearch')return offlineSearch()
+ if(op==='offlineRevoke'){
+  const record=asRows(state.offlineBans).find(x=>x.ref===key)
+  if(record)return modal('Revoke ban · '+record.name,'<p>Normal whitelist checks will still apply.</p>','Revoke ban',()=>({op,ref:key}))
+  return
+ }
+ if(op==='copyTimeline'){
+  const text=$('#timeline').copyText
+  if(!text)return toast('No matching events')
+  try{await navigator.clipboard.writeText(text);toast('Filtered logs copied')}
+  catch{modal('Copy filtered logs','<textarea readonly rows="8">'+esc(text)+'</textarea>','Close',()=>null);$('#modal .primary').remove();$('#modal textarea').select()}
+  return
+ }
  if(op==='discordGuide')return discordGuide()
  if(['discordConnect','discordRemove','discordRefresh','discordMap','saveWhitelist','accessAdd','accessRemove','editMessage','insertTag','defaultText'].includes(op))return accessDialog(op,key)
  if(op==='profile')return openProfile(key)
@@ -1195,8 +1216,20 @@ document.addEventListener('click',async e=>{
  if(op==='webRemove')return modal(tr("Revoke access for ")+key,'<p>'+esc(tr("Remove the login and linked membership? ACE access will apply."))+'</p>',tr("Revoke access"),()=>({op,name:key}))
  if(op==='groupEdit'){
   const g=state.staff.groups.find(g=>g.id===key)
-  const choices=Object.entries(state.staff.capabilities).map(([k,v])=>'<label><input type="checkbox" name="'+k+'" '+((g?g.rights.includes(k):k==='open')?'checked':'')+'>'+esc(tr(v))+'</label>').join('')
-  return modal(g?tr("Edit staff group"):tr("New staff group"),field(tr("Group name"),'name','Support',g?.name||'')+("<p>"+esc(tr("Assigned players can open F11 automatically. View resources is read-only. Manage resources also allows start, restart and stop."))+"</p><div class=\"staffChecks\">")+choices+'</div>',tr("Save group"),f=>({op:'groupSave',name:f.name,group:key,rights:Object.keys(state.staff.capabilities).filter(k=>f[k])}))
+  const groups={'Players & moderation':'players licenses moderate ban offlineBan reports staffChat','Access & whitelist':'staff whitelist manualAccess joinHistory messages','Logs & server':'monitor audit logs console resourceView resources updates cfg power restart schedule announce','In-game tools':'noclip reviveSelf revivePlayer teleport bring passenger heal repair flip'}
+  const remaining=new Set(Object.keys(state.staff.capabilities))
+  const section=(name,keys)=>{
+   const controls=keys.filter(k=>remaining.delete(k)).map(k=>'<label><input type="checkbox" name="'+k+'" '+(g?.rights.includes(k)?'checked':'')+'>'+esc(tr(state.staff.capabilities[k]))+'</label>').join('')
+   return controls?'<h3>'+esc(tr(name))+'</h3><div class="staffChecks">'+controls+'</div>':''
+  }
+  const choices=Object.entries(groups).map(([name,keys])=>section(name,keys.split(' '))).join('')+section('Other permissions',[...remaining])
+  modal(g?tr('Edit staff group'):tr('New staff group'),field(tr('Group name'),'name','Support',g?.name||'')+'<p>Assigned players get F11 access. Offline bans require Ban and unban. Join history and manual grants are separate permissions.</p>'+choices,tr('Save group'),f=>({op:'groupSave',name:f.name,group:key,rights:Object.keys(state.staff.capabilities).filter(k=>f[k])}))
+  const online=$('#modal [name=ban]'),offline=$('#modal [name=offlineBan]')
+  if(online&&offline){
+   offline.onchange=()=>{if(offline.checked)online.checked=true}
+   online.onchange=()=>{if(!online.checked)offline.checked=false}
+  }
+  return
  }
  if(op==='memberEdit'){
   const players=state.players.filter(p=>canAssign(p)&&(!key||p.ref===key))
@@ -1214,21 +1247,6 @@ document.addEventListener('click',async e=>{
  if(op==='staffUrl'&&state.origin?.startsWith('https:')){
   try{await navigator.clipboard.writeText(state.origin+'/');toast(tr("Staff URL copied"))}
   catch{toast(tr("Copy the address shown under Web access"))}
-  return
- }
- if(op==='copyLicense'||op==='copyPrincipal'){
-  const player=state.players.find(p=>p.ref===key)
-  if(page!=='Players'||!can('licenses')||!player?.license)return toast(tr("License unavailable"))
-  const principal=op==='copyPrincipal'
-  const value=(principal?'identifier.':'')+player.license
-  try{await navigator.clipboard.writeText(value);toast(principal?tr("ACE identifier copied"):tr("License copied"))}
-  catch{
-   if(page!=='Players'||!active||!state?.rights.includes('licenses'))return
-   modal(principal?tr("Copy ACE identifier"):tr("Copy license"),("<p>"+esc(tr("Press Ctrl+C to copy this player identifier."))+"</p><input readonly value=\"")+esc(value)+'">',tr("Close"),()=>null)
-   $('#modal .primary').remove()
-   $('#modal [data-op=cancel]').textContent=tr("Close")
-   $('#modal input').select()
-  }
   return
  }
  if(op==='cancel')return $('dialog').close()

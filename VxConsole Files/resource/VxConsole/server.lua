@@ -60,12 +60,18 @@ local function discordOf(id)
     local value=GetPlayerIdentifierByType(tonumber(id),'discord')
     if type(value)=='string' and value:match('^discord:%d+$') then return value end
 end
+local attempts={}
 AddEventHandler('playerConnecting', function(name,deny,reply)
     local id=tonumber(source)
     local key=GetPlayerIdentifierByType(id,'license')
+    local function declined(kind)
+        if #attempts>=100 then table.remove(attempts,1) end
+        attempts[#attempts+1]={name=name,license=key,kind=kind}
+    end
     prune()
     for _,b in ipairs(bans) do
         if key and b.key==key then
+            declined('ban')
             deny(formatNotice('ban',name,b.staff,b.text,b.expires))
             CancelEvent()
             return
@@ -73,12 +79,14 @@ AddEventHandler('playerConnecting', function(name,deny,reply)
     end
     -- Read the persisted flag before the first sync as well as on resource restarts.
     if not reloadPair() then
+        declined('unavailable')
         deny(formatNotice('unavailable',name))
         CancelEvent()
         return
     end
     if not cfg.gate and not policy.enabled then return end
     if not reply or not reply.defer then
+        declined('unavailable')
         deny(formatNotice('unavailable',name))
         CancelEvent()
         return
@@ -90,7 +98,8 @@ AddEventHandler('playerConnecting', function(name,deny,reply)
         finished=true
         if result and result.allow==true then return reply.done() end
         result=result or {}
-        reply.done(formatNotice(result.kind or 'unavailable',name,result.staff,result.reason,nil,result.messages and result or policy))
+        declined(result.manualOnly and 'missing' or result.kind or 'unavailable')
+        reply.done(formatNotice(result.kind or 'unavailable',name,result.staff,result.reason,result.expires,result.messages and result or policy))
     end
     reply.defer()
     SetTimeout(9000,function()complete(nil)end)
@@ -144,10 +153,6 @@ CreateThread(function()
         end
     end
 end)
-local function reconnectStaff(id,copyOnly)
-    if not cfg or not allowed(id,'open') then return end
-    TriggerClientEvent('VxConsole:reconnect',tonumber(id),copyOnly and '' or cfg.origin or '')
-end
 local function handleRequest(id,request,n)
     if not tonumber(id) or tonumber(id)<=0 or type(n)~='number' or type(request)~='table' or type(request.op)~='string' then return end
     local function send(result) TriggerClientEvent('VxConsole:reply',tonumber(id),n,json.encode(result)) end
@@ -166,10 +171,6 @@ local function handleRequest(id,request,n)
         end)
     end
     if not allowed(id,'open') then return send({error='ACE access denied'}) end
-    if request.op=='reconnect' then
-        reconnectStaff(id)
-        return send({data=true})
-    end
     local ok,encoded=pcall(json.encode,request)
     if not ok or #encoded>20000 then return send({error='Request too large'}) end
     local op=request.op
@@ -210,7 +211,7 @@ local function handleRequest(id,request,n)
         return send({data='Revive sent to #'..target})
     end
     local session,rights=ref(id),{}
-    for _,p in ipairs({'reports','staffChat','moderate','ban','announce','resources','resourceView','restart','licenses','logs','console','teleport'}) do
+    for _,p in ipairs({'manualAccess','offlineBan','joinHistory','audit','reports','staffChat','moderate','ban','announce','resources','resourceView','restart','licenses','logs','console','teleport'}) do
         if allowed(id,p) then rights[#rights+1]=p end
     end
     if allowed(id,'console') and not allowed(id,'logs') then
@@ -241,7 +242,7 @@ local commands={
     tp={'teleport','<id | x,y,z>'},bring={'bring','<id>'},tpcar={'passenger','<id>'},
     coords={'open',''},noclip={'noclip',''},heal={'heal',''},fix={'repair',''},flip={'flip',''},
     revive={'reviveSelf','[id]'},warn={'moderate','<id> <reason>'},dm={'moderate','<id> <message>'},
-    announce={'announce','<message>'},vxhelp={'open',''},vxreconnect={'open','[copy]'}
+    announce={'announce','<message>'},vxhelp={'open',''}
 }
 local function runStaffCommand(src,cmd,args)
     local id=tostring(src)
@@ -255,10 +256,6 @@ local function runStaffCommand(src,cmd,args)
         return allowed(id,commands[name][1]) or (name=='revive' and allowed(id,'revivePlayer'))
     end
     if not permitted(cmd) then return tell('Staff access denied') end
-    if cmd=='vxreconnect' then
-        if #args>1 or (#args==1 and args[1]~='copy') then return usage() end
-        return reconnectStaff(id,args[1]=='copy')
-    end
     if cmd=='vxhelp' then
         local names={}
         for name in pairs(commands) do
@@ -338,14 +335,7 @@ local function execute(j)
         return ExecuteCommand(j.text)
     elseif j.op=='announce' then
         local restart=j.sound=='restart'
-        if restart then
-            for _,player in ipairs(GetPlayers()) do
-                local id=tostring(player)
-                TriggerClientEvent('VxConsole:notice',tonumber(id),'Server restart',j.text,'restart',cfg.locale,true,allowed(id,'open'))
-            end
-            return
-        end
-        return TriggerClientEvent('VxConsole:notice',-1,'Server announcement',j.text,'announce',cfg.locale,j.system==true)
+        return TriggerClientEvent('VxConsole:notice',-1,restart and 'Server restart' or 'Server announcement',j.text,restart and 'restart' or 'announce',cfg.locale,j.system or restart)
     elseif j.op=='unban' then
         for i,b in ipairs(bans) do if b.ref==j.ref then table.remove(bans,i) persist() return end end
         error('Ban no longer active')
@@ -382,11 +372,16 @@ local function sync()
     end
     for i,b in ipairs(bans) do public[i]={ref=b.ref,name=b.name,text=b.text,expires=b.expires} end
     local done=false
+    local recent=attempts
+    attempts={}
     local results=pending
     pending={}
-    post('/sync',{staffSync=true,players=players,discord=discord,licenses=licenses,resources=resources,bans=public,max=GetConvarInt('sv_maxclients',64),results=results},function(jobs,code)
+    post('/sync',{staffSync=true,attempts=recent,players=players,discord=discord,licenses=licenses,resources=resources,bans=public,max=GetConvarInt('sv_maxclients',64),results=results},function(jobs,code)
         done=true
-        if code~=200 or not jobs then reloadPair() return end
+        if code~=200 or not jobs then
+            for i=#recent,1,-1 do if #attempts<100 then table.insert(attempts,1,recent[i]) end end
+            reloadPair() return
+        end
         for _,j in ipairs(jobs) do
             if j.op=='staffSync' then
                 roles=j.roles or {}

@@ -23,7 +23,7 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.2.12", Repo="BIGxMIGS/VxConsole";
+ const string Version="0.2.13", Repo="BIGxMIGS/VxConsole";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();
@@ -288,10 +288,10 @@ static readonly string[] Locales={"en","es","de","ru","fr"};
   Must(hits.Length==0||(!first&&hits.Length==1&&String.Equals(hits[0],Target,StringComparison.OrdinalIgnoreCase)),"Found an existing VxConsole. Use its original manager folder and private configuration.");
   bool entry=Regex.IsMatch(text,@"(?im)^\s*(?:ensure|start|restart|stop)\s+[""']?(?:VxConsole|bm_console)\b");
   Must(!first||!entry,"VxConsole already appears in server.cfg. Check your existing installation first.");
-  var pair=O("gate",Community.B("enabled"),"port",C.N("bridgePort"),"key",Key,"origin",Origin);
+  var pair=O("gate",RequireGate(Community),"port",C.N("bridgePort"),"key",Key,"origin",Origin);
   string file=Safe(P(Target,"bridge.json"));
   D old=new D();if(File.Exists(file))try{old=Read(file);}catch{}
-  bool repair=old.B("gate")!=Community.B("enabled")||old.S("key")!=Key||old.S("origin")!=Origin||old.N("port")!=C.N("bridgePort");
+  bool repair=old.B("gate")!=RequireGate(Community)||old.S("key")!=Key||old.S("origin")!=Origin||old.N("port")!=C.N("bridgePort");
   if(repair)foreach(var rel in new[]{"fxmanifest.lua","server.lua"}){
    var dest=Safe(P(Target,rel));Must(!File.Exists(dest)||File.ReadAllBytes(dest).SequenceEqual(File.ReadAllBytes(P(Template,rel))),"Verify the bridge resource version before pairing.");
   }

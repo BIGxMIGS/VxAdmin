@@ -1,0 +1,58 @@
+$ErrorActionPreference='Stop'
+$work=(New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('VxConsole-directory-'+[guid]::NewGuid()))).FullName
+$source=Join-Path (Split-Path $PSScriptRoot) 'VxConsole Files'
+$test=@'
+using System;
+using System.IO;
+using System.Linq;
+using L=System.Collections.Generic.List<object>;
+public static partial class BM {
+ static void Reject(Action f){
+  try{f();}catch(Notice){return;}
+  throw new Exception("Expected permission or validation error");
+ }
+ public static void CheckDirectory(string path){
+  Home=Target=Priv=path;Manager="";Key=Token();Config=P(path,"config.json");StateFile=P(path,"state.json");
+  State=O("audit",new L());C=O("accounts",new L());Save(Config,C);InitRoles();
+  var mod=Rights(Group("moderator"));var admin=Rights(Group("admin"));var head=Rights(Group("headAdmin"));
+  Must(mod.Contains("joinHistory")&&!mod.Contains("manualAccess"));
+  Must(admin.Contains("manualAccess")&&admin.Contains("audit")&&!admin.Contains("offlineBan"));
+  Must(head.Contains("offlineBan")&&head.Contains("whitelist")&&head.Contains("ban"));
+  Must(Capabilities.Keys.All(Rights(Group("owner")).Contains));
+  Group("moderator").A("rights").Remove("joinHistory");
+  Group("admin").A("rights").Remove("audit");
+  Staff.Remove("directoryVersion");Save(Config,C);C=Read(Config);InitRoles();
+  Must(!Rights(Group("moderator")).Contains("joinHistory")&&!Rights(Group("admin")).Contains("audit"));
+  LoadCommunity();
+  Save(P(Target,"bridge.json"),O("key",Key,"gate",false));
+  var user=O("license","license:testing");
+  string key=PlayerKey(user.S("license")),discord="123456789012345678";
+  var joined=O("licenses",O("a",user.S("license")),"players",new L{O("ref","a","name","Sample")},"discord",O("a","discord:"+discord));
+  TrackPlayers(new D(),joined,Now());Snap=joined;
+  var request=O("op","offlineBan","key",key,"hours","1","text","Reason");
+  Reject(()=>ActionFor("Mod",mod,O("op","offlineSearch"),false));
+  Reject(()=>ActionFor("Admin",admin,request,false));
+  Reject(()=>ActionFor("Head",head,request,false));
+  Community.Set("allowed",new L{"12"}).Set("roles",new L{O("name","Member","id","12")}).Set("guild","guild");
+  DiscordCache[discord]=O("roles",new L{"12"},"until",Now()+90000);
+  TrackPlayers(joined,new D(),Now());Snap=new D();State=Read(StateFile);
+  Must(AccessRoster().OfType<D>().Single().S("roles")=="@Member");
+  Must(!File.ReadAllText(StateFile).Contains(user.S("license")));
+  ActionFor("Head",head,request,false);LoadCommunity();
+  Must(Admission(user).S("kind")=="ban"&&RequireGate(Community));
+  Must(Admission(O("license","license:another")).B("allow"));
+  var ban=Community.Rows("offlineBans").Single();
+  ban["expires"]=Now()-1;
+  Must(Admission(user).B("allow")&&!RequireGate(Community));
+  request["hours"]="0";ActionFor("Head",head,request,false);
+  Must(Admission(user).S("kind")=="ban"&&Admission(user).N("expires")==0);
+  ActionFor("Head",head,O("op","offlineRevoke","ref",Community.Rows("offlineBans").Single().S("ref")),false);
+  Must(Admission(user).B("allow")&&!Read(P(Target,"bridge.json")).B("gate"));
+ }
+}
+'@
+[IO.File]::WriteAllText("$work/Test.cs",$test)
+$files=@((Get-ChildItem "$source/*.cs").FullName)+@("$work/Test.cs")
+Add-Type -Path $files -ReferencedAssemblies System.Web.Extensions,System.Net.Http,System.IO.Compression,System.Security,System,System.Core,System.Xml
+[BM]::CheckDirectory($work)
+Write-Output 'PASS role defaults, restricted upgrades, online rejection, private directory, last verified Discord role, temporary and permanent offline bans, revoke'

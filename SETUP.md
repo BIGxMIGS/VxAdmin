@@ -1,4 +1,4 @@
-# VxConsole 0.2.12 · Windows
+# VxConsole 0.2.13 · Windows
 
 [English](#english) · [Español](#español) · [Deutsch](#deutsch) · [Русский](#русский) · [Français](#français)
 
@@ -8,7 +8,16 @@
 2. Double-click **Start VxConsole.bat**. Choose **1** for English. Press **Enter** at the web panel prompt for local access or choose **2** for staff HTTPS. The BAT starts the game and opens the panel in your browser. Keep it open.
    Existing game addresses are preserved. If asked, choose 1 for local play, 2 for public listing or 3 to reuse the detected address. Keep the game port or enter your own. The web access question is separate.
 3. Open `VxConsole Files\private\first-login.txt`. Save the login before signing in. The file disappears after the first owner login. Type `/panel` in the server window. Check **Resources → VxConsole**.
-4. In **Staff → Assign player**, choose a connected player and a role. F11 opens the menu and Tab opens the full panel. Save the new login and password shown once. For an existing login, use **Web logins → Edit** to link the player.
+4. In Fresh installs include four staff roles. Each level includes the permissions below it.
+
+- **Owner** has all permissions, including staff management and server settings.
+- **Head Admin** adds offline bans, whitelist rules, custom messages, resources, restarts, schedules and console commands.
+- **Admin** adds manual whitelist grants and blocks, staff logs, console and resource viewing, profile identifiers, live bans and player and vehicle tools.
+- **Moderator** can review join attempts, manage reports, use staff chat, monitor players, message, warn, kick, announce and teleport to players or coordinates.
+
+Existing groups keep their saved access. On upgrade, groups with whitelist management retain manual access. In **Staff → Edit group**, enable **View join attempts** and **Search and ban offline players** where needed. Offline bans require **Ban and unban** too.
+
+**Staff → Assign player**, choose a connected player and a role. F11 opens the menu and Tab opens the full panel. Save the new login and password shown once. For an existing login, use **Web logins → Edit** to link the player.
 
 For remote access, enter the server IP or domain without a port. Confirm with **Y**. Anyone who reaches TCP 40120 can see the login page. Check your provider firewall. Keep 40121 private. Use the printed HTTPS link. Verify a generated certificate before trusting it.
 
@@ -221,10 +230,14 @@ For **2** or **3**, follow [Remote access](#remote-access) before signing in. HT
 
 **Web panel** — As owner, open **Staff → Grant access**. Enter a username, choose a role and click **Create login**. Use **Copy login** and send it privately. The password appears once. Use **Copy staff URL** for the HTTPS link.
 
-- **Owner** has all permissions, including staff and server settings.
-- **Head Admin** adds resource controls, restarts, schedules, audit history and console commands to Admin access.
-- **Admin** can read logs and resources, view licenses, ban and use player and vehicle tools.
-- **Moderator** can view players and history, message, warn, kick, announce and teleport to a player or coordinates.
+Fresh installs include four staff roles. Each level includes the permissions below it.
+
+- **Owner** has all permissions, including staff management and server settings.
+- **Head Admin** adds offline bans, whitelist rules, custom messages, resources, restarts, schedules and console commands.
+- **Admin** adds manual whitelist grants and blocks, staff logs, console and resource viewing, profile identifiers, live bans and player and vehicle tools.
+- **Moderator** can review join attempts, manage reports, use staff chat, monitor players, message, warn, kick, announce and teleport to players or coordinates.
+
+Existing groups keep their saved access. On upgrade, groups with whitelist management retain manual access. In **Staff → Edit group**, enable **View join attempts** and **Search and ban offline players** where needed. Offline bans require **Ban and unban** too.
 
 **Staff → Assign player** grants F11 and creates a web login for the connected player. Verify the player before assigning a role. The login uses their in-game name, with unsupported characters replaced and a number added if needed. Send the one-time password privately. The license identifies the player after reconnects and name changes.
 
@@ -246,17 +259,14 @@ Use **/vxhelp** in chat for the commands available to your role. Press Enter to 
 | `/revive` · `/revive 12` | Revive yourself or a player using vimp-death. |
 | `/warn 12 reason` · `/dm 12 message` · `/announce message` | Warn a player, send a private message or broadcast to everyone. |
 
-Click a player’s name in **Players** to view session details, identifiers, staff role, whitelist overrides and recent staff activity according to your permissions. Notes and moderation requests follow the player’s license. The panel keeps the latest 2,000 entries across players and shows up to 15 per profile. Requested actions indicate a request was queued. Direct messages are excluded from profile history.
+Choose **Players → View player** to view session details, identifiers, staff role, whitelist overrides and recent staff activity according to your permissions. Notes and moderation requests follow the player’s license. The panel keeps the latest 2,000 entries across players and shows up to 15 per profile. Requested actions indicate a request was queued. Direct messages are excluded from profile history.
 
-## Staff reconnect
+## Players, whitelist and logs
 
-1. During a VxConsole shutdown warning, press **F8**, type `vxreconnect` and press Enter while still connected. You can also use **F11 → Reconnect options** or type `/vxreconnect` in chat.
-2. Sign in to the staff web panel if prompted. Keep the tab open. If you have already disconnected, open the staff web panel directly and choose **Reconnect** at the top.
-3. Check the game address and port. If the panel and game use different addresses, enter the one players normally use. When VI:MP and the bridge are online, click **Reconnect** and allow the browser to open the VI:MP launcher. Close the disconnected game if prompted.
-
-**Without a web login**, use `vxreconnect copy` in F8 before disconnecting. On remote PCs this is also the fallback when the panel only runs on localhost. After restart, press **Win+R**, paste the VI:MP link and press Enter. If the launcher does not open, use Direct Connect with the game address. The launcher link supports IPv4 and hostnames.
-
-These shortcuts require F11 staff access or an authorized staff web account. Normal join checks still apply. F8 resource commands stop working after a full disconnect. Unexpected outages may give no advance warning.
+- **Whitelist** shows staff groups, manual overrides and matching Discord whitelist roles. Offline Discord roles show the last check when available. Only a fresh check or manual grant allows access. Staff membership alone does not grant whitelist access.
+- **Join attempts** starts recording with this version. It covers observed joins and VxConsole declines. Select **Grant whitelist** beside a verified record or use **Manual grant**. Check the reference when names match. A manual grant never removes a ban.
+- **Players → Offline players** searches up to 2,500 recently seen identities, including verified declined attempts. Enter a reason and hours (0 for permanent). Revoke under **Bans**. Offline bans are checked even when the whitelist is off. Keep the paired panel running while bans are active. If verification is unavailable, new joins are held or declined.
+- **Logs** filters staff actions and permitted server events by category, time and search text. Select a row for details. The panel keeps 500 staff actions and 300 recent join records in private server storage. The live **Console** remains separate.
 
 ## Reports and staff chat
 
@@ -288,7 +298,7 @@ Back up the private folder before upgrading. The gate starts off. The bot token 
 
 ### View the encrypted desktop backup
 
-Run this with the v0.2.12 BAT under the same Windows account that started VxConsole. The server can stay running.
+Run this with the v0.2.13 BAT under the same Windows account that started VxConsole. The server can stay running.
 
 ```powershell
 & '.\Start VxConsole.bat' login
@@ -307,7 +317,7 @@ Anyone using that Windows account can retrieve the login. Keep desktop copies pr
 & '.\Start VxConsole.bat' account
 ```
 
-3. With v0.2.12 and an older BAT, enter **?** at **Account name** to check the backup. If none exists, run the command again.
+3. With v0.2.13 and an older BAT, enter **?** at **Account name** to check the backup. If none exists, run the command again.
 4. To reset, enter the **exact existing owner name** shown, then enter **owner** for the role. A different name creates another account.
 5. Save the new password, close PowerShell and double-click the BAT.
 
@@ -342,7 +352,7 @@ To change access, renew a certificate within 30 days of expiry or change the add
 
 First setup backs up `server.cfg`, installs the resource, pairs the bridge and adds missing startup and permission entries. It does not choose an admin. Assigned groups replace VxConsole ACE grants until removed. Other scripts keep their ACE permissions.
 
-For a trusted server-wide admin, join the game and use **Players → Copy ACE ID** in the owner panel. Replace the entire middle value below with the copied ID in `server\server.cfg`. Add the line once, save and restart when players can disconnect. Other scripts may also grant admin rights.
+For a trusted server-wide admin, join the game and use **Players → View player → ACE → Copy** in the owner panel. Replace the entire middle value below with the copied ID in `server\server.cfg`. Add the line once, save and restart when players can disconnect. Other scripts may also grant admin rights.
 
 ```cfg
 add_principal identifier.license:YOUR_LICENSE_HERE group.admin

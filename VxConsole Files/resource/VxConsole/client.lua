@@ -1,5 +1,5 @@
 local VxConsole = VxConsole or BMConsole or {}
-local active,copyFocus = false,false
+local active = false
 local function close()
     active = false
     SetNuiFocus(false, false)
@@ -81,12 +81,8 @@ RegisterNUICallback('bindings',function(data,cb)
     cb({keys=t,followPitch=followPitch})
 end)
 
-RegisterNetEvent('VxConsole:notice', function(title, text, sound, locale, system, reconnect)
-    SendNUIMessage({kind='notice', locale=locale, system=system, title=title, text=text, sound=sound, reconnect=reconnect==true, alertFile=VxConsole.AlertFile, volume=tonumber(VxConsole.AlertVolume) or 0.45})
-end)
-RegisterNetEvent('VxConsole:reconnect',function(origin)
-    local endpoint=GetCurrentServerEndpoint and GetCurrentServerEndpoint() or ''
-    SendNUIMessage({kind='reconnect',origin=origin,endpoint=endpoint})
+RegisterNetEvent('VxConsole:notice', function(title, text, sound, locale, system)
+    SendNUIMessage({kind='notice', locale=locale, system=system, title=title, text=text, sound=sound, alertFile=VxConsole.AlertFile, volume=tonumber(VxConsole.AlertVolume) or 0.45})
 end)
 RegisterNetEvent('VxConsole:reply', function(id, payload)
     local result = json.decode(payload)
@@ -112,7 +108,7 @@ RegisterNUICallback('api', function(data, cb)
 end)
 RegisterNUICallback('close', function(_, cb) close() cb({ok=true}) end)
 AddEventHandler('onResourceStop', function(name)
-    if name == GetCurrentResourceName() and (active or copyFocus) then close() end
+    if name == GetCurrentResourceName() and active then close() end
 end)
 
 -- Replicate only server-approved flight, including newly streamed player entities.
@@ -336,8 +332,7 @@ RegisterNetEvent('VxConsole:move',function(op,target,x,y,z)
     end)
 end)
 RegisterNUICallback('coordinateFocus',function(data,cb)
-    copyFocus=data.on==true
-    local focused=active or copyFocus
+    local focused=active or data.on==true
     SetNuiFocus(focused,focused)
     cb({ok=true})
 end)

@@ -937,7 +937,7 @@
 <script defer src="app.js"></script>
 </head>
 <body>
-<div id="notice" hidden><b></b><div></div><button type="button" id="noticeJoin" hidden>Reconnect · F8 → vxreconnect</button></div>
+<div id="notice" hidden><b></b><div></div></div>
 <section id="mini" hidden>
  <div class="bar"><div class="brand"><i aria-hidden="true"></i>VxConsole <small>STAFF</small></div><div class="row"><button id="miniKeys">Keybinds</button><button id="dismiss" aria-label="Close">×</button></div></div>
  <div class="pad">
@@ -949,9 +949,8 @@
    <form id="byid"><label for="target">Revive a player</label><div class="pick"><input inputmode="numeric" id="target" placeholder="Server ID" maxlength="8" required><button>Revive</button></div><p id="targetName"></p></form>
    <button id="quickAnnounce">Announce to server</button>
    <button id="quickPlayers">Players <kbd>→</kbd></button>
-   <button id="quickReports" hidden>Reports <kbd>â†’</kbd></button>
-   <button id="quickChat" hidden>Staff chat <kbd>â†’</kbd></button>
-   <button id="miniRejoin" hidden>Reconnect options</button>
+   <button id="quickReports" hidden>Reports <kbd>→</kbd></button>
+   <button id="quickChat" hidden>Staff chat <kbd>→</kbd></button>
    <button id="quickConsole">Server console <kbd>→</kbd></button>
   </div>
   <button class="primary" id="expand">Full console <kbd></kbd></button>
@@ -981,18 +980,9 @@
 </aside>
 <main>
 <header><div><small>VI:MP &nbsp; / &nbsp; MANAGEMENT</small><h1 id="title"></h1></div>
-<div class="row"><button type="button" id="rejoin" hidden>Reconnect</button><button type="button" id="bell" aria-label="Report notifications" title="Report notifications" hidden><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 9a6 6 0 0 0-12 0c0 6-3 7-3 8h18c0-1-3-2-3-8M10 21h4M12 1v2"/></svg><span hidden></span></button><button id="fullKeys" hidden>Keybinds</button><button id="collapse" hidden>Quick menu</button><span id="phase"></span><button id="announce" class="primary">Announce</button></div></header>
+<div class="row"><button type="button" id="bell" aria-label="Report notifications" title="Report notifications" hidden><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 9a6 6 0 0 0-12 0c0 6-3 7-3 8h18c0-1-3-2-3-8M10 21h4M12 1v2"/></svg><span hidden></span></button><button id="fullKeys" hidden>Keybinds</button><button id="collapse" hidden>Quick menu</button><span id="phase"></span><button id="announce" class="primary">Announce</button></div></header>
 <div id="stats"></div>
 <div id="countdown" hidden></div>
-<section id="joinCard" class="card" hidden>
- <div class="bar"><h2>Reconnect to VI:MP</h2><button id="joinDismiss" type="button">Dismiss</button></div>
- <div class="pad">
-  <strong id="joinStatus" role="status"></strong>
-  <p>Keep this tab open during the restart. Check the game address, especially if your panel and game use different hosts. Close the disconnected game if the launcher asks.</p>
-  <div class="row"><input type="text" aria-label="Game address and port" id="joinAddress" autocomplete="off" placeholder="play.example.com:7788" maxlength="259"><a id="joinLaunch" aria-disabled="true">Reconnect</a></div>
-  <small>If the browser does not open VI:MP, copy the address into Direct Connect in the launcher.</small>
- </div>
-</section>
 <div id="content"></div>
 </main>
 </div>
