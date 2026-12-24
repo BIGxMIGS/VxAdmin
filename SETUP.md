@@ -1,6 +1,6 @@
-# VxConsole 0.2.14 · Windows
+# VxConsole 0.2.15 · Windows
 
-[English](#english) · [Español](#español) · [Deutsch](#deutsch) · [Русский](#русский) · [Français](#français)
+[English](#english) · [Español](#español) · [Deutsch](#deutsch) · [Русский](#русский) · [Français](#français) · [Português](#português) · [Italiano](#italiano) · [Polski](#polski) · [Nederlands](#nederlands)
 
 ## English
 
@@ -179,6 +179,30 @@ Get-FileHash '.\Staff HTTPS.cer' -Algorithm SHA256
 <details>
 <summary>English reference · installation, legacy upgrades, web roles and ACE</summary>
 
+## Português
+
+1. Pare o VI:MP e faça um backup. Extraia **VxConsole.zip** junto de `vimp-server.exe`.
+2. Execute **Start VxConsole.bat**, escolha **6** e mantenha a janela aberta. Pressione Enter para acesso local ou escolha 2 para HTTPS da equipe.
+3. Salve os dados de `VxConsole Files\private\first-login.txt` antes de entrar. Digite `/panel` no servidor para abrir o painel.
+
+## Italiano
+
+1. Arresta VI:MP e crea un backup. Estrai **VxConsole.zip** accanto a `vimp-server.exe`.
+2. Avvia **Start VxConsole.bat**, scegli **7** e lascia aperta la finestra. Premi Invio per l’accesso locale o scegli 2 per HTTPS per lo staff.
+3. Salva le credenziali di `VxConsole Files\private\first-login.txt` prima del primo accesso. Digita `/panel` nella console del server per aprire il pannello.
+
+## Polski
+
+1. Zatrzymaj VI:MP i wykonaj kopię zapasową. Wypakuj **VxConsole.zip** obok `vimp-server.exe`.
+2. Uruchom **Start VxConsole.bat**, wybierz **8** i pozostaw okno otwarte. Naciśnij Enter dla dostępu lokalnego lub wybierz 2 dla dostępu zespołu przez HTTPS.
+3. Przed pierwszym logowaniem zapisz dane z `VxConsole Files\private\first-login.txt`. Wpisz `/panel` w konsoli serwera, aby otworzyć panel.
+
+## Nederlands
+
+1. Stop VI:MP en maak een back-up. Pak **VxConsole.zip** naast `vimp-server.exe` uit.
+2. Open **Start VxConsole.bat**, kies **9** en laat het venster open. Druk op Enter voor lokale toegang of kies 2 voor HTTPS voor het team.
+3. Bewaar de gegevens uit `VxConsole Files\private\first-login.txt` vóór de eerste aanmelding. Typ `/panel` in de serverconsole om het paneel te openen.
+
 ## Upgrading from BM Console?
 
 Keep your current manager and private folder. Back up, stop VI:MP from the panel and use **Settings → Check now → Update console**. Close the manager after installation. Copy only **Start VxConsole.bat** from the new ZIP beside your existing launcher and use it from now on. The old folder, resource name, ACE permissions and custom config stay in place. Do not install a second resource. The compatibility ZIP is for the old updater only.
@@ -261,12 +285,19 @@ Use **/vxhelp** in chat for the commands available to your role. Press Enter to 
 
 Choose **Players → View player** to view session details, identifiers, staff role, whitelist overrides and recent staff activity according to your permissions. Notes and moderation requests follow the player’s license. The panel keeps the latest 2,000 entries across players and shows up to 15 per profile. Requested actions indicate a request was queued. Direct messages are excluded from profile history.
 
+## Overview and staff permissions
+
+- **Read live console** shows the feed. **Type and run console commands** adds the input and includes read access. Resource commands still require resource management.
+- **Show restart schedule** displays the next restart. **Show and edit restart schedule** adds **Overview → Operations → Edit schedule** for daily restarts and announcements in UTC. Save empty lists to clear them.
+- **Restart server and manage countdowns** controls restart, warning and cancellation buttons. **Start and stop server** is separate. The server.cfg editor is web-only.
+- Fresh installations give Moderators read-only console access. Admins also see the next restart. Head Admins can run commands, restart and edit schedules. Existing role assignments stay as configured. ACE-only installations can use VxConsole.logs for viewing, VxConsole.logs plus VxConsole.console for input, VxConsole.scheduleView for viewing, VxConsole.schedule for editing and VxConsole.restart for restarts.
+
 ## Players, whitelist and logs
 
 - **Whitelist** shows staff groups, manual overrides and matching Discord whitelist roles. Offline Discord roles show the last check when available. Only a fresh check or manual grant allows access. Staff membership alone does not grant whitelist access.
-- **Join attempts** starts recording with this version. It covers observed joins and VxConsole declines. Select **Grant whitelist** beside a verified record or use **Manual grant**. Check the reference when names match. A manual grant never removes a ban.
+- **Join attempts** lists rejections for a missing required Discord role or missing manual access. Successful joins, bans, blocks and unverifiable connections remain in Logs. Select **Grant whitelist** beside a verified record or use **Manual grant**. Check the reference when names match. A manual grant never removes a ban.
 - **Players → Offline players** searches up to 2,500 recently seen identities, including verified declined attempts. Enter a reason and hours (0 for permanent). Revoke under **Bans**. Offline bans are checked even when the whitelist is off. Keep the paired panel running while bans are active. If verification is unavailable, new joins are held or declined.
-- **Logs** filters staff actions and permitted server events by category, time and search text. Select a row for details. The panel keeps 500 staff actions and 300 recent join records in private server storage. The live **Console** remains separate.
+- **Logs** filters staff actions and permitted server events by category, time and search text. Select a row for details. The panel keeps 500 staff actions and 300 recent join records in private server storage. The live console is on **Overview**.
 
 ## Reports and staff chat
 
@@ -275,7 +306,8 @@ Choose **Players → View player** to view session details, identifiers, staff r
 - **Add player** or **Add staff** on a claimed report as the claimant or owner. Invite up to 20 online participants. Players see earlier public messages and can reply until removed. Staff with report access can help reply while the ticket is claimed. Removing a helper leaves their normal staff permissions intact.
 - **Notifications** appear under the bell at the top of the panel. Select an alert to jump to the conversation. Mark all read clears your unread count. Players receive a bell alert on replies and a private chat reminder while online. Staff receive alerts for new tickets and player replies.
 - **Staff chat** is shared across F11 and web. Assign Manage reports and Staff chat separately under Staff. The standard moderation groups receive both on upgrade if they still have moderation access. Custom groups require manual selection. Existing ACE-only servers can grant `VxConsole.reports` and `VxConsole.staffChat` alongside `VxConsole.open`.
-- **Storage** stays on the server in `VxConsole Files/private/support.json`. Protect it with your other private settings. The panel keeps up to 150 reports, the first message and latest 59 entries in each, and 60 staff chat messages. At capacity, new reports replace the oldest closed report.
+- **Owners** can select the red × to remove a staff chat message, report reply or private note. Confirm to clear its text for all viewers. An audit entry records the removal. Ticket events stay in the conversation.
+- **Storage** stays on the server in `VxConsole Files/private/support.json`. Protect it with your other private settings. The panel keeps up to 150 reports, the first message and latest 59 entries in each, and 1,200 staff chat messages. Staff chat shows 60 messages at a time. Scroll up for older messages or press **Latest messages** to return. At capacity, new reports replace the oldest closed report.
 
 ## Announcement sound
 
@@ -303,7 +335,7 @@ Back up the private folder before upgrading. The gate starts off. The bot token 
 
 ### View the encrypted desktop backup
 
-Run this with the v0.2.14 BAT under the same Windows account that started VxConsole. The server can stay running.
+Run this with the v0.2.15 BAT under the same Windows account that started VxConsole. The server can stay running.
 
 ```powershell
 & '.\Start VxConsole.bat' login
@@ -322,7 +354,7 @@ Anyone using that Windows account can retrieve the login. Keep desktop copies pr
 & '.\Start VxConsole.bat' account
 ```
 
-3. With v0.2.14 and an older BAT, enter **?** at **Account name** to check the backup. If none exists, run the command again.
+3. With v0.2.15 and an older BAT, enter **?** at **Account name** to check the backup. If none exists, run the command again.
 4. To reset, enter the **exact existing owner name** shown, then enter **owner** for the role. A different name creates another account.
 5. Save the new password, close PowerShell and double-click the BAT.
 

@@ -18,6 +18,15 @@ public static partial class BM {
   Must(mod.Contains("joinHistory")&&!mod.Contains("manualAccess"));
   Must(admin.Contains("manualAccess")&&admin.Contains("audit")&&!admin.Contains("offlineBan"));
   Must(head.Contains("offlineBan")&&head.Contains("whitelist")&&head.Contains("ban"));
+  Must(mod.Contains("logs")&&!mod.Contains("console")&&!mod.Contains("restart"));
+  Must(admin.Contains("scheduleView")&&!admin.Contains("schedule")&&!admin.Contains("console"));
+  Must(head.Contains("schedule")&&head.Contains("scheduleView")&&head.Contains("console")&&head.Contains("restart"));
+  foreach(var game in new[]{true,false}){
+   Reject(()=>ActionFor("Admin",admin,O("op","console","text","status"),game));
+   Reject(()=>ActionFor("Admin",admin,O("op","schedule","times",new L(),"broadcasts",new L()),game));
+   Reject(()=>ActionFor("Admin",admin,O("op","restart"),game));
+  }
+  foreach(var op in new[]{"cfgRead","cfgOptions","cfgSave"})Reject(()=>ActionFor("Owner",Rights(Group("owner")),O("op",op),true));
   Must(Capabilities.Keys.All(Rights(Group("owner")).Contains));
   Group("moderator").A("rights").Remove("joinHistory");
   Group("admin").A("rights").Remove("audit");

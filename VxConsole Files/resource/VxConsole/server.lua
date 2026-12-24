@@ -211,7 +211,7 @@ local function handleRequest(id,request,n)
         return send({data='Revive sent to #'..target})
     end
     local session,rights=ref(id),{}
-    for _,p in ipairs({'manualAccess','offlineBan','joinHistory','audit','reports','staffChat','moderate','ban','announce','resources','resourceView','restart','licenses','logs','console','teleport'}) do
+    for _,p in ipairs({'manualAccess','offlineBan','joinHistory','audit','reports','staffChat','moderate','ban','announce','resources','resourceView','restart','scheduleView','schedule','licenses','logs','console','teleport'}) do
         if allowed(id,p) then rights[#rights+1]=p end
     end
     if allowed(id,'console') and not allowed(id,'logs') then

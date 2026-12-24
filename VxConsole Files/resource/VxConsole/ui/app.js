@@ -3,8 +3,8 @@ const $=s=>document.querySelector(s),game=typeof GetParentResourceName==='functi
 document.body.className=game?'game':'web'
 // Only translate interface strings. Player names, command input and raw server logs stay intact.
 const dictionary=JSON.parse(document.getElementById('vx-strings').textContent)
-const languages=['en','es','de','ru','fr']
-const languageNames=['English','Español','Deutsch','Русский','Français']
+const languages=['en','es','de','ru','fr','pt','it','pl','nl']
+const languageNames=['English','Español','Deutsch','Русский','Français','Português','Italiano','Polski','Nederlands']
 const preferenceKey='vxconsole.locale'
 let preferred=''
 try{preferred=localStorage.getItem(preferenceKey)||''}catch{}
@@ -257,7 +257,7 @@ function expandTo(dest){compact=false;page=dest;quick();show();poll()}
 $('#quickPlayers').onclick=()=>expandTo('Players')
 $('#quickReports').onclick=()=>expandTo('Reports')
 $('#quickChat').onclick=()=>expandTo('Staff chat')
-$('#quickConsole').onclick=()=>expandTo('Console')
+$('#quickConsole').onclick=()=>expandTo('Overview')
 async function tool(request){
  try{
   const msg=await api(request)
@@ -432,8 +432,11 @@ async function poll(){
  try{
   const requested=page
   const currentTicket=ticket
-  const s=await api(state?.personal?{op:'inbox',action:'read',ticket,seen:seenAlert}:{op:'state',page,ticket,seen:seenAlert,cursor,instance:state?.instance})
-  if(ticket!==currentTicket)return
+  const stream=page==='Staff chat'?$('#deskStream'):null
+  const chatStart=stream?.chatStart||0
+  const version=stream?.chatVersion
+  const s=await api(state?.personal?{op:'inbox',action:'read',ticket,seen:seenAlert}:{op:'state',page,ticket,chatStart,seen:seenAlert,cursor,instance:state?.instance})
+  if(ticket!==currentTicket||stream&&(!stream.isConnected||stream.chatVersion!==version))return
   if(active&&epoch===id&&page===requested&&(!state||!$('dialog[open]')&&performance.now()>=typingUntil))render(s,!state)
  }catch(e){
   if(game&&/access denied|permission denied/i.test(e.message))return $('#exit').click()
@@ -492,7 +495,7 @@ function render(s,first){
   if(s.personal)page='Reports'
   else if(!first)page='Overview'
   $('#who').textContent=s.who;$('#exit').textContent=game?tr("Close panel"):tr("Sign out")
-  const pages={Overview:'view',Console:'logs',Monitor:'monitor',Players:'players',Reports:s.personal?'personal':'reports','Staff chat':'staffChat',Staff:'staff',Discord:'owner',Whitelist:can('manualAccess')?'manualAccess':can('joinHistory')?'joinHistory':'whitelist',Messages:'messages',Resources:'resourceView','Server.cfg':'cfg',Bans:'ban',Schedule:'schedule',Activity:'audit',Settings:'updates'}
+  const pages={Overview:'view',Monitor:'monitor',Players:'players',Reports:s.personal?'personal':'reports','Staff chat':'staffChat',Staff:'staff',Discord:'owner',Whitelist:can('manualAccess')?'manualAccess':can('joinHistory')?'joinHistory':'whitelist',Messages:'messages',Resources:'resourceView','Server.cfg':'cfg',Bans:'ban',Activity:'audit',Settings:'updates'}
   $('nav').innerHTML=Object.entries(pages).filter(([,r])=>can(r)).map(([k])=>'<button data-page="'+k+'">'+icon(k)+esc(tr(k==='Activity'?'Logs':k))+'</button>').join('')
   $('#announce').hidden=!can('announce')
  }
@@ -643,14 +646,15 @@ function whitelistBoard(c,rules){
   const actions=(p.manual==='Allowed'?'':grant(p.key,p.manual==='Blocked'))+(p.manual&&can('manualAccess')?button('accessRemove','Remove override','danger',p.key):'')
   return item(p.name+shortKey(p.key),detail,actions)
  })
- const attemptsHtml=attempts.filter(p=>matches(p.name,p.key,accessReason[p.kind],when(p.time))&&(!$('#declines')?.checked||p.kind!=='joined')).map(p=>{
+ const attemptsHtml=attempts.filter(p=>['whitelist','missing'].includes(p.kind)&&matches(p.name,p.key,tr(accessReason[p.kind]),when(p.time))).map(p=>{
   const row=roster.find(m=>m.key===p.key)
   const action=p.kind==='ban'?'<small>Check bans</small>':!p.key?'<small>No verified license</small>':row?.manual==='Allowed'?'<small class="gateOk">Granted</small>':grant(p.key,row?.manual==='Blocked')
-  return item(p.name+shortKey(p.key),when(p.time)+' · '+(accessReason[p.kind]||p.kind),action)
+  return item(p.name+shortKey(p.key),when(p.time)+' · '+tr(accessReason[p.kind]||p.kind),action)
  })
- const tools=(can('manualAccess')?button('accessAdd','Manual grant','primary'):'')+(can('whitelist')?button('saveWhitelist','Edit rules'):'')
- const table=(name,items,placeholder)=>card(name+' · '+items.length,'<div class="accessList">'+(items.join('')||empty(placeholder))+'</div>')
- return '<div class="stack">'+(tools?card('Whitelist',can('whitelist')?rules:'', '<div class="row">'+tools+'</div>'):'')+
+ const tools=(can('whitelist')?button('saveWhitelist','Edit rules'):'')+(can('manualAccess')?button('accessAdd','Manual grant','primary'):'')
+ const header='<section class="card"><div class="bar gateBar"><h2>'+esc(tr('Whitelist'))+' <span class="gateState '+(c.enabled?'enabled':'disabled')+'">'+esc(tr(c.enabled?'Enabled':'Disabled'))+'</span></h2><div class="gateActions">'+tools+'</div></div>'+(can('whitelist')?rules:'')+'</section>'
+ const table=(name,items,placeholder)=>card(tr(name)+' · '+items.length,'<div class="accessList">'+(items.join('')||empty(tr(placeholder)))+'</div>')
+ return '<div class="stack">'+header+
   '<div class="gateColumns">'+((can('whitelist')||can('manualAccess'))?table('Assigned players',assignments,'No matching assignments.'):'')+
   (can('joinHistory')?table('Join attempts',attemptsHtml,'No matching attempts recorded yet.'):'')+'</div></div>'
 }
@@ -733,9 +737,10 @@ function accessPages(){
   return '<div class="gateColumns"><div class="stack">'+card(tr('Discord server'),details)+card(tr('Staff roles'),row('Automatic F11 access','Manual assignments come first. Otherwise the highest mapped Discord role wins. No web login is created.')+mappings)+'</div>'+card(tr('Discord roles')+' · '+roles.length,roleRows||empty(tr('No roles loaded.')) )+'</div>'
  }
  if(page==='Whitelist'){
-  const rules=row(c.enabled?'Whitelist enabled':'Whitelist off','New connections only. Bans and manual blocks take priority. An allowed license or any selected Discord role grants entry.')+
-   roles.filter(r=>allowed.includes(r.id)).map(r=>item('@'+r.name,r.id)).join('')+
-   allowed.filter(id=>!roles.some(r=>r.id===id)).map(id=>item(tr('Missing role'),id)).join('')+
+  const rules=allowed.map(id=>{
+   const role=roles.find(r=>r.id===id)
+   return '<div class="gateRole"><b>'+esc(role?'@'+role.name:tr('Missing role'))+'</b><code>'+esc(id)+'</code></div>'
+  }).join('')+
    (!allowed.length?empty(tr('No Discord roles selected.')):'')
   return whitelistBoard(c,rules)
  }
@@ -781,7 +786,7 @@ function accessDialog(op,key){
   })
  }
  if(op==='saveWhitelist'){
-  const picks=roles.map(r=>'<label><input type="checkbox" name="role'+esc(r.id)+'" '+(allowed.includes(r.id)?'checked':'')+'>'+esc(r.name)+'</label>').join('')
+  const picks=roles.map(r=>'<label><input type="checkbox" name="role'+esc(r.id)+'" '+(allowed.includes(r.id)?'checked':'')+'>'+esc(r.name)+' <code>'+esc(r.id)+'</code></label>').join('')
   return modal(tr('Join rules'),selectStaff('Whitelist','enabled',[['off',tr('Off')],['on',tr('Enabled')]],c.enabled?'on':'off')+
     info('Whitelist rules apply to new connections, including staff. Add your own license or role before enabling.')+
     (picks?'<div class="staffChecks">'+picks+'</div>':info('Connect Discord to select roles, or add a manual entry.')),tr('Save'),f=>({op,revision,enabled:f.enabled==='on',allowed:roles.filter(r=>f['role'+r.id]).map(r=>r.id)}))
@@ -846,19 +851,68 @@ function deskLayout(){
  const chat=page==='Staff chat'
  const filters='<div class="deskFilters">'+['Active','Mine','Closed','All'].filter(k=>!state.personal||k!=='Mine').map(k=>button('filterDesk',k,'',k)).join('')+'</div>'
  const list=card(state.personal?'My reports':'Report queue',filters+'<div id="deskList"></div>',state.personal?button('createDesk','New report','primary'):'')
- const thread=card(chat?'Staff chat':'Conversation','<div id="deskHead"></div><div id="deskStream" role="log"></div><form id="deskForm" hidden><input name="text" autocomplete="off" maxlength="800" required><div class="row" id="deskButtons"></div></form>',chat?'<small>STAFF ONLY · LAST 60</small>':'')
- return chat?thread:'<div class="deskGrid">'+list+thread+'</div>'
+ const thread=card(chat?'Staff chat':'Conversation','<div id="deskHead"></div><div id="deskStream" role="log"></div><form id="deskForm" hidden><input name="text" autocomplete="off" maxlength="800" required><div class="row" id="deskButtons"></div></form>',chat?'<div class="row"><button type="button" id="chatLatest" hidden>↓ '+esc(tr('Latest messages'))+'</button><small>'+esc(tr('STAFF ONLY'))+'</small></div>':'')
+ return chat?'<div class="staffConversation">'+thread+'</div>':'<div class="deskGrid">'+list+thread+'</div>'
 }
 function roster(t){
  const chip=(label,name,token)=>'<span><small>'+esc(tr(label))+'</small> '+esc(name)+(token?button('removeGuest','Remove','',token):'')+'</span>'
  return '<div class="roster">'+chip('Reporter',t.reporter)+chip('Claimed by',t.agent||tr('Unassigned'))+(t.participants||[]).map(g=>chip(g.scope==='staff'?'Added staff':'Added player',g.name,g.token)).join('')+'</div>'
 }
 function bubble(m){
- const when=esc(new Date(m.time).toLocaleString())
+ const date=new Date(m.time),today=date.toDateString()===new Date().toDateString()
+ const short=date.toLocaleTimeString(lang,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+ const stamp=(today?'':date.toLocaleDateString(lang,{day:'numeric',month:'short'})+' · ')+short
+ const when='<time title="'+esc(date.toLocaleString(lang))+'">'+esc(stamp)+'</time>'
  if(m.kind==='event')return '<article class="deskMsg event"><span>'+esc(m.who)+' '+esc(m.text)+' · '+when+'</span></article>'
- const role=({player:'PLAYER',staff:'STAFF',note:'PRIVATE NOTE'})[m.kind]
+ if(m.removed)return '<article class="deskMsg removed'+(m.own?' own':'')+'"><p>'+esc(tr('Message removed'))+' '+when+'</p></article>'
+ const role=m.kind==='note'?'Private note':page==='Staff chat'?'':m.kind==='player'?'Player':'Staff'
  const tone=Array.from(m.who).reduce((n,c)=>(31*n+c.codePointAt(0))%360,0)
- return '<article class="deskMsg '+esc(m.kind)+(m.own?' own':'')+'" style="--tone:'+tone+'"><div><b>'+esc(m.who)+'</b><small>'+esc(tr(role))+' · '+when+'</small></div><p>'+esc(m.text)+'</p></article>'
+ const author='<b title="'+esc(m.who)+'">'+esc(m.own?tr('You'):m.who)+'</b>'
+ const badge=role?'<small>'+esc(tr(role))+'</small>':''
+ const remove=can('owner')&&m.removeKey?'<button type="button" class="removeMessage" data-op="removeMessage" data-seq="'+(m.seq||0)+'" data-key="'+esc(m.removeKey)+'" title="'+esc(tr('Remove message'))+'" aria-label="'+esc(tr('Remove message'))+'">×</button>':''
+ return '<article class="deskMsg tone'+(tone%6)+' '+esc(m.kind)+(m.own?' own':'')+'"><div>'+author+badge+when+remove+'</div><p>'+esc(m.text)+'</p></article>'
+}
+// Shift a 60-message window by 40, keeping overlap for a stable scroll anchor.
+function staffStream(stream,rows){
+ const latest=$('#chatLatest')
+ const previous=stream.firstElementChild?.dataset.seq
+ const moving=stream.shiftPending
+ const pinned=!stream.chatStart||moving==='latest'
+ const wasNearEnd=stream.scrollHeight-stream.scrollTop-stream.clientHeight<55
+ const oldStart=Number(previous||0),start=rows[0]?.seq||0
+ const anchor=stream.querySelector('[data-seq="'+Math.max(oldStart,start)+'"]')
+ const offset=anchor?.getBoundingClientRect().top
+ const html=rows.map(m=>'<div data-seq="'+m.seq+'">'+bubble(m)+'</div>').join('')
+ setMarkup(stream,html||empty(tr('Start a conversation with your team.')))
+ stream.shiftPending=''
+ stream.chatStart=state.chatNewer||(!moving&&!wasNearEnd&&previous)?start:0
+ latest.hidden=!state.chatNewer
+ if(!previous||moving==='latest'||(!moving&&pinned&&wasNearEnd))stream.scrollTop=stream.scrollHeight
+ else if(start!==oldStart){
+  const next=stream.querySelector('[data-seq="'+Math.max(oldStart,start)+'"]')
+  if(next&&offset!=null)stream.scrollTop+=next.getBoundingClientRect().top-offset
+  else stream.scrollTop=0
+ }
+ const move=(to,kind)=>{
+  if(stream.shiftPending&&kind!=='latest')return
+  stream.chatStart=to;stream.shiftPending=kind
+  stream.chatVersion=(stream.chatVersion||0)+1
+  typingUntil=0;nextPoll=0
+  poll()
+ }
+ latest.onclick=()=>move(0,'latest')
+ stream.onscroll=()=>{
+  if(stream.shiftPending||!start)return
+  const bottom=stream.scrollHeight-stream.clientHeight-stream.scrollTop
+  if(stream.scrollTop<=24&&state.chatOlder)move(Math.max(1,start-40),'older')
+  else if(bottom<=24&&state.chatNewer)move(start+40,'newer')
+  else{
+   const desired=bottom>55||state.chatNewer?start:0
+   if(desired!==stream.chatStart){
+    stream.chatStart=desired;stream.chatVersion=(stream.chatVersion||0)+1
+   }
+  }
+ }
 }
 function deskRender(){
  const chat=page==='Staff chat',d=state.desk,staff=!state.personal
@@ -890,14 +944,17 @@ function deskRender(){
  const nearEnd=stream.scrollHeight-stream.scrollTop-stream.clientHeight<55
  const key=chat?'chat':String(t?.id||0)
  if(form.dataset.channel!==key){form.reset();form.dataset.channel=key;stream.scrollTop=0}
- const html=(Array.isArray(messages)?messages:[]).map(bubble).join('')
- setMarkup(stream,html||(chat?empty('Start a conversation with your team.'):''))
- if(stream.dataset.key!==key||nearEnd)stream.scrollTop=stream.scrollHeight
- stream.dataset.key=key
  form.hidden=!chat&&(!t||closed)
+ if(!chat){
+  const html=(Array.isArray(messages)?messages:[]).map(bubble).join('')
+  setMarkup(stream,html)
+  if(stream.dataset.key!==key||nearEnd)stream.scrollTop=stream.scrollHeight
+ }
+ stream.dataset.key=key
  const reply=chat||!staff||t?.mine||t?.helper
- form.elements.text.placeholder=chat?'Message staff':reply?'Write a reply':'Claim to reply, or leave a private note'
- setMarkup($('#deskButtons'),(reply?'<button class="primary" value="'+(chat?'chat':'reply')+'">'+(chat?'Send':'Reply')+'</button>':'')+(!chat&&staff?'<button value="note">Private note</button>':''))
+ form.elements.text.placeholder=chat?tr('Message staff'):reply?'Write a reply':'Claim to reply, or leave a private note'
+ setMarkup($('#deskButtons'),(reply?'<button class="primary" value="'+(chat?'chat':'reply')+'">'+(chat?esc(tr('Send')):'Reply')+'</button>':'')+(!chat&&staff?'<button value="note">Private note</button>':''))
+ if(chat)staffStream(stream,asRows(messages))
  form.onsubmit=async e=>{
   e.preventDefault()
   const action=e.submitter?.value||(reply?(chat?'chat':'reply'):'note')
@@ -906,7 +963,12 @@ function deskRender(){
   if(input.readOnly)return
   input.readOnly=true
   try{
-   if(await deskSend(action,input.value)&&form.dataset.channel===key)input.value=''
+   if(await deskSend(action,input.value)&&form.dataset.channel===key){
+    input.value=''
+    if(chat&&stream.isConnected){
+     stream.chatStart=0;stream.shiftPending='latest';stream.chatVersion=(stream.chatVersion||0)+1
+    }
+   }
   }finally{input.readOnly=false}
  }
 }
@@ -944,16 +1006,19 @@ function show(){
  query='';frozen=null
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page))
  $('#title').textContent=tr(page==='Activity'?'Logs':page)
- if(page==='Server.cfg'){showConfig();return}
+ if(page==='Server.cfg'){
+  if(game)$('#content').innerHTML='<section class="card cfgCover">'+icon('Server.cfg')+'<h2>'+esc(tr('Editor only available in web panel'))+'</h2></section>'
+  else showConfig()
+  return
+ }
  let html=''
  if(['Reports','Staff chat'].includes(page))html=deskLayout()
  else if(page==='Activity')html=logView()
- else if(page==='Whitelist')html='<div class="logFilters"><input id="search" type="search" placeholder="Search name, role or reason">'+(can('joinHistory')?'<label><input id="declines" type="checkbox"> Declined only</label>':'')+'</div><div id="gatePage"></div>'
+ else if(page==='Whitelist')html='<div class="logFilters"><input id="search" type="search" placeholder="'+esc(tr('Search name, role or reason'))+'"></div><div id="gatePage"></div>'
  else if(['Discord','Messages'].includes(page))html='<div id="gatePage"></div>'
- else if(page==='Overview'||page==='Console'){
+ else if(page==='Overview'){
   const consoleBox=card(tr("Live console"),logTools()+'<div id="feed"></div>'+(can('console')?("<form id=\"cmd\"><b>›</b><input aria-label=\""+esc(tr("VI:MP command"))+"\" placeholder=\"players, resources, refresh, ensure name…\" autocomplete=\"off\" required maxlength=\"512\"><button>"+esc(tr("Send"))+"</button></form>"):''),'<div class="row">'+button('pause',tr("Pause"))+button('copy',tr("Copy log"))+'</div>')
   html='<div class="grid"><div class="column">'+(can('logs')?consoleBox:can('players')?card(tr("Connected players"),'<div id="list"></div>'):'')+(can('monitor')?card(tr("Recent activity"),'<div id="recent"></div>',button('monitor',tr("View history"))):'')+'</div><div id="side" class="stack"></div></div>'
-  if(page==='Console')html='<div class="consolePage">'+consoleBox+'</div>'
  }else if(page==='Staff'){
   const address=state.origin?.startsWith('https:')?item(state.origin+'/',tr("Share this link with your staff."),button('staffUrl',tr("Copy staff URL"))):("<p class=\"pad\">"+esc(tr("Local access only. To invite remote staff, run setup and choose option 2."))+"</p>")
   html=card(tr("Web logins"),address+'<div id="webUsers"></div>',button('webCreate',tr("Grant access"),'primary'))+
@@ -970,9 +1035,13 @@ function show(){
   html='<div class="stack settings">'+card(tr("Web access"),access)+card(tr("Software updates"),channels+'<div id="versions"></div>',button('versions',tr("Check now")))+
    card(tr("Server folders"),'<form class="pad" id="paths"><div id="diagnostics"></div><p>'+hints+'</p>'+field(tr("Server folder · vimp-server.exe"),'root','',m.root)+field(tr("Data folder · server.cfg"),'data','',m.data)+field(tr("Resources folder"),'resources','',m.resources)+(m.locked?'':("<button class=\"primary\">"+esc(tr("Save paths"))+"</button>"))+'</form>')+
    card(tr("Update protection"),("<p class=\"pad\">"+esc(tr("VI:MP updates replace only vimp-server.exe and record the previous build in server-updates. Your server.cfg, resources, database and keys stay in place. VxConsole backups are stored in private/self-backups."))+"</p>"))+'</div>'
- }else if(page==='Schedule'){
-  html=card(tr("Daily schedule · UTC"),("<form id=\"schedule\" class=\"pad\"><p>"+esc(tr("Enter one restart time per line in 24-hour format. Warnings go out 15, 10, 5, 3, 2 and 1 minute before each restart."))+"</p>")+area(tr("Restart times · e.g. 04:00"),'times',state.times.join('\n'))+area(tr("Announcements · one per line, e.g. 18:30 Welcome to the server"),'broadcasts',state.broadcasts.map(b=>b.time+' '+b.text).join('\n'))+("<button class=\"primary\">"+esc(tr("Save schedule"))+"</button></form>"))
- }else html=card(page,'<div id="list"></div>',(page==='Bans'?'<div class="row banTools">'+button('refreshBans','Refresh'):'<div class="row">')+'<input id="search" type="search" placeholder="Filter '+page.toLowerCase()+'">'+(['Players','Bans'].includes(page)&&can('offlineBan')&&can('ban')?button('offlineSearch','Offline players'):'')+(page==='Resources'?(can('updates')?button('check',tr("Check updates")):'')+(can('resources')?button('refresh',tr("Refresh")):''):'')+'</div>')
+ }else{
+  const offline=['Players','Bans'].includes(page)&&can('offlineBan')&&can('ban')
+  const controls=page==='Resources'?(can('updates')?button('check','Check updates'):'')+(can('resources')?button('refresh','Refresh'):''):''
+  const filter=tr('Filter '+page.toLowerCase())
+  html=card(page,'<div id="list"></div>','<div class="row listTools">'+(page==='Bans'?button('refreshBans','Refresh'):'')+
+   '<input id="search" type="search" placeholder="'+esc(filter)+'" aria-label="'+esc(filter)+'">'+(offline?button('offlineSearch','Offline players'):'')+controls+'</div>')
+ }
  $('#content').innerHTML=html
  gamePickers($('#content'))
  if($('#sourceFilter'))for(const id of ['#sourceFilter','#logQuery','#severity'])$(id).oninput=()=>{
@@ -982,7 +1051,7 @@ function show(){
   if(id==='#logQuery')searchTimer=setTimeout(refresh,90)
   else refresh()
  }
- for(const id of ['#kind','#logGroup','#logPeriod','#declines'])if($(id))$(id).onchange=update
+ for(const id of ['#kind','#logGroup','#logPeriod'])if($(id))$(id).onchange=update
  if($('#paths')){
   const selector=$('#serverChannel')
   selector.onchange=async()=>{
@@ -1004,11 +1073,6 @@ function show(){
  if($('#cmd'))$('#cmd').onsubmit=async e=>{
   e.preventDefault();const input=$('#cmd input')
   if(await run({op:'console',text:input.value}))input.value=''
- }
- if($('#schedule'))$('#schedule').onsubmit=e=>{
-  e.preventDefault()
-  const rows=k=>e.target.elements[k].value.split('\n').map(x=>x.trim()).filter(Boolean)
-  run({op:'schedule',times:rows('times'),broadcasts:rows('broadcasts').map(x=>({time:x.slice(0,5),text:x.slice(5).trim()}))})
  }
  update()
 }
@@ -1133,7 +1197,8 @@ function update(){
   const power=(can('power')&&s.phase==='Offline'?button('start',tr("Start server"),'primary'):'')+(can('restart')&&s.uptime?button('restart',tr("Restart server")):'')+(can('power')&&s.phase!=='Offline'?button('stop',tr("Stop server"),'danger'):'')
   const t=new Date(s.clock).toISOString().slice(11,16),next=s.times.find(x=>x>t)||s.times[0]
   const timer=can('restart')&&s.live&&!s.countdown?button('countdown',tr("Restart with warning")):''
-  const side=(power?card(tr("Server controls"),'<div class="power">'+power+timer+'</div>'):'')+listingCard(s)+versionCard(s)+card(tr("Operations"),(can('schedule')?item(next?next+' UTC':tr("None scheduled"),tr("Daily restart · ")+t+tr(" UTC now")):'')+item(s.live?tr("Connected"):tr("Disconnected"),tr("Game bridge")+(s.live?tr(" · syncing"):tr(" · check resource"))))
+  const scheduled=can('scheduleView')?item(next?next+' UTC':tr("None scheduled"),tr("Daily restart · ")+t+tr(" UTC now"),can('schedule')?button('editSchedule','Edit schedule'):''):''
+  const side=(power||timer?card(tr("Server controls"),'<div class="power">'+power+timer+'</div>'):'')+listingCard(s)+versionCard(s)+card(tr("Operations"),scheduled+item(s.live?tr("Connected"):tr("Disconnected"),tr("Game bridge")+(s.live?tr(" · syncing"):tr(" · check resource"))))
   if($('#side').dataset.view!==side){$('#side').innerHTML=side;$('#side').dataset.view=side}
  }
  if(!list)return
@@ -1171,7 +1236,7 @@ $('#modal').onsubmit=async e=>{
   if(request.op==='apply')e.target.inert=true
   const result=await api(request)
   if(b.isConnected)$('dialog').close()
-  if(request.op==='desk'){typingUntil=0;nextPoll=0;setTimeout(()=>poll(),350);return}
+  if(request.op==='desk'||request.op==='removeMessage'){typingUntil=0;nextPoll=0;setTimeout(()=>poll(),350);return}
   if(request.op==='inbox'&&b.isConnected){
    ticket=Number(result);deskFilter='Active';typingUntil=0;toast('Report #'+ticket+' submitted');nextPoll=0;setTimeout(()=>poll(),350);return
   }
@@ -1209,8 +1274,24 @@ document.addEventListener('click',async e=>{
  if(b.dataset.page){page=b.dataset.page;show();poll();return}
  const {op,key}=b.dataset
  if(!op)return
+ if(op==='removeMessage'&&can('owner')){
+  const number=page==='Staff chat'?0:ticket,seq=Number(b.dataset.seq)
+  if(!seq&&!number)return
+  const preview=b.closest('article').querySelector('p').textContent
+  modal('Remove message','<p>'+esc(tr('Remove this message for everyone?'))+'</p><blockquote>'+esc(preview)+'</blockquote>',tr('Remove'),()=>({op,ticket:number,seq,key}))
+  $('#modal .primary').className='primary removeConfirm'
+  return
+ }
  if(op==='readAlerts'||op==='openAlert')return handleAlert(op,key)
  if(['inviteDesk','removeGuest','createDesk','changeDesk','selectDesk','filterDesk'].includes(op))return deskClick(op,key)
+ if(op==='editSchedule'&&can('schedule')){
+  const instructions=tr("Enter one restart time per line in 24-hour format. Warnings go out 15, 10, 5, 3, 2 and 1 minute before each restart.")
+  const rows=value=>value.split('\n').map(line=>line.trim()).filter(Boolean)
+  return modal('Daily schedule · UTC','<p>'+esc(instructions)+'</p>'+
+   area('Restart times · e.g. 04:00','times',state.times.join('\n'))+
+   area('Announcements · one per line, e.g. 18:30 Welcome to the server','broadcasts',state.broadcasts.map(b=>b.time+' '+b.text).join('\n')),
+   tr('Save schedule'),f=>({op:'schedule',times:rows(f.times),broadcasts:rows(f.broadcasts).map(line=>({time:line.slice(0,5),text:line.slice(5).trim()}))}))
+ }
  if(op==='directGrant')return grantKnown(key)
  if(op==='refreshBans'){typingUntil=0;nextPoll=0;return poll()}
  if(op==='offlineSearch')return offlineSearch()
@@ -1254,7 +1335,7 @@ document.addEventListener('click',async e=>{
  if(op==='webRemove')return modal(tr("Revoke access for ")+key,'<p>'+esc(tr("Remove the login and linked membership? ACE access will apply."))+'</p>',tr("Revoke access"),()=>({op,name:key}))
  if(op==='groupEdit'){
   const g=state.staff.groups.find(g=>g.id===key)
-  const groups={'Players & moderation':'players licenses moderate ban offlineBan reports staffChat','Access & whitelist':'staff whitelist manualAccess joinHistory messages','Logs & server':'monitor audit logs console resourceView resources updates cfg power restart schedule announce','In-game tools':'noclip reviveSelf revivePlayer teleport bring passenger heal repair flip'}
+  const groups={'Players & moderation':'players licenses moderate ban offlineBan reports staffChat','Access & whitelist':'staff whitelist manualAccess joinHistory messages','Logs & server':'monitor audit logs console resourceView resources updates cfg power restart scheduleView schedule announce','In-game tools':'noclip reviveSelf revivePlayer teleport bring passenger heal repair flip'}
   const remaining=new Set(Object.keys(state.staff.capabilities))
   const section=(name,keys)=>{
    const controls=keys.filter(k=>remaining.delete(k)).map(k=>'<label><input type="checkbox" name="'+k+'" '+(g?.rights.includes(k)?'checked':'')+'>'+esc(tr(state.staff.capabilities[k]))+'</label>').join('')
@@ -1352,15 +1433,17 @@ function resourceRows(s,match){
  return [...all.values()].filter(r=>match(r.name,r.state,r.version,links.get(r.name)?.repo)).sort((a,b)=>a.name.localeCompare(b.name)).map(r=>{
   const key=r.name,u=links.get(key),running=r.state==='started'
   const system=['vxconsole','bm_console'].includes(key.toLowerCase()),version=r.version||u?.tag||'—'
+  let updateButton=''
   let actions=!can('resources')||system||!s.live||r.state==='Unavailable'?'':(running?['Restart','Stop']:['Start']).map(k=>button('res'+k,tr(k),k==='Stop'?'danger':'',key)).join('')
   if(can('updates')){
    if(system)actions=button('versionDetail','Settings','','panel')
    else if(key!=='jdm_admin'){
-    const updates=(hasUpdate(u)?button('preview',tr("Update"),'primary',key):'')+button('link',tr("+Updater"),'',key)
+    updateButton=hasUpdate(u)?button('preview',tr("Update"),'primary',key):''
+    const updates=button('link',tr("+Updater"),'',key)
     actions='<span class="resourceActions">'+updates+'</span>'+(actions?'<span class="resourceActions">'+actions+'</span>':'')
    }
   }
-  return '<div class="resourceRow"><strong title="'+esc(u?.repo||key)+'">'+esc(key)+'</strong><div class="rMeta"><span class="'+(running?'running':'')+'">'+esc(tr(r.state))+'</span><code>'+esc(version)+'</code></div><div class="row">'+(u?.error?'<span class="bad" title="'+esc(systemMessage(u.error))+("\">"+esc(tr("Check failed"))+"</span>"):'')+actions+'</div></div>'
+  return '<div class="resourceRow"><strong title="'+esc(u?.repo||key)+'">'+esc(key)+'</strong><div class="rMeta"><span class="'+(running?'running':'')+'">'+esc(tr(r.state))+'</span></div><div class="resourceVersion"><code title="'+esc(version)+'">'+esc(version)+'</code>'+updateButton+'</div><div class="row">'+(u?.error?'<span class="bad" title="'+esc(systemMessage(u.error))+("\">"+esc(tr("Check failed"))+"</span>"):'')+actions+'</div></div>'
  })
 }
 async function releaseSettings(key){

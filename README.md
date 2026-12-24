@@ -2,7 +2,7 @@
 
 **[VxConsole.zip](https://github.com/BIGxMIGS/VxConsole/releases/latest/download/VxConsole.zip)** · Windows · VI:MP
 
-[English](SETUP.md#english) · [Español](SETUP.md#español) · [Deutsch](SETUP.md#deutsch) · [Русский](SETUP.md#русский) · [Français](SETUP.md#français)
+[English](SETUP.md#english) · [Español](SETUP.md#español) · [Deutsch](SETUP.md#deutsch) · [Русский](SETUP.md#русский) · [Français](SETUP.md#français) · [Português](SETUP.md#português) · [Italiano](SETUP.md#italiano) · [Polski](SETUP.md#polski) · [Nederlands](SETUP.md#nederlands)
 
 1. Stop VI:MP and back up the server. Extract **VxConsole.zip** beside `vimp-server.exe`. Keep **Start VxConsole.bat** and **VxConsole Files** together.
 2. Double-click **Start VxConsole.bat**. Choose **1** for English. Press **Enter** at the web panel prompt for local access or choose **2** for staff HTTPS. The BAT starts the game and opens the panel in your browser. Keep it open.

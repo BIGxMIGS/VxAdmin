@@ -23,7 +23,7 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.2.14", Repo="BIGxMIGS/VxConsole";
+ const string Version="0.2.15", Repo="BIGxMIGS/VxConsole";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();
@@ -94,7 +94,7 @@ public static partial class BM {
   return String.Equals(name,"VxConsole",StringComparison.OrdinalIgnoreCase)||String.Equals(name,"bm_console",StringComparison.OrdinalIgnoreCase);
  }
  static bool LegacyLayout {get{return Path.GetFileName(Target??"")=="bm_console";}}
-static readonly string[] Locales={"en","es","de","ru","fr"};
+static readonly string[] Locales={"en","es","de","ru","fr","pt","it","pl","nl"};
  static string Locale="en";
  static D DictionaryText=new D();
  static string T(string value){
@@ -111,11 +111,11 @@ static readonly string[] Locales={"en","es","de","ru","fr"};
    if(Locales.Contains(current))Locale=current;
   }
   if(mode=="language"||(!exists&&(mode=="setup"||mode=="desktop")&&!File.Exists(P(Priv,"config.json")))){
-   Console.WriteLine("\n  VxConsole\n  1  English\n  2  Español\n  3  Deutsch\n  4  Русский\n  5  Français");
+   Console.WriteLine("\n  VxConsole\n  1  English\n  2  Español\n  3  Deutsch\n  4  Русский\n  5  Français\n  6  Português\n  7  Italiano\n  8  Polski\n  9  Nederlands");
    for(;;){
-    string input=Ask("  Language / Idioma / Sprache / Язык / Langue [1-5] >");
+    string input=Ask("  Language / Idioma / Sprache / Язык / Langue [1-9] >");
     if(input=="")break;
-    if(!Regex.IsMatch(input,"^[1-5]$"))continue;
+    if(!Regex.IsMatch(input,"^[1-9]$"))continue;
     Locale=Locales[Int32.Parse(input)-1];break;
    }
    Write(path,U.GetBytes(Locale));
