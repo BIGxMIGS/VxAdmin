@@ -142,10 +142,18 @@ public static partial class BM {
   Must(entries.Length==1&&entries[0].Length>0&&entries[0].Length<=max,"Missing or invalid release file: "+name);
   using(var s=entries[0].Open())return Bounded(s,max);
  }
+ // PowerShell Get-FileHash emits uppercase hex. VxConsole writes lowercase.
+ // Accept either representation, never missing or malformed hashes in an existing record.
+ static void CheckBuildMetadata(string path,string digest){
+  if(!File.Exists(path))return;
+  string recorded=Read(path).S("hash");
+  Must(Regex.IsMatch(recorded,@"\A[0-9a-fA-F]{64}\z")&&String.Equals(recorded,digest,StringComparison.OrdinalIgnoreCase),
+   "The server executable does not match server-updates/installed.json. Verify the installed build before updating.");
+ }
  static void ReplaceServer(byte[] bytes,string tag,string before){
   Must(!Running()&&Retry==0&&Hash(File.ReadAllBytes(Safe(Exe)))==before,"Server changed during download");
   string dir=Folder(P(Root,"server-updates")),backup=P(dir,"server-before-"+Id()+".bak"),metadata=Safe(P(dir,"installed.json"));
-  if(File.Exists(metadata))Must(Read(metadata).S("hash")==before,"Build metadata mismatch");
+  CheckBuildMetadata(metadata,before);
   File.Copy(Exe,backup);Write(Exe,bytes);
   try{
    string digest=Hash(bytes);Must(Hash(File.ReadAllBytes(Exe))==digest,"Executable verification failed");
@@ -157,11 +165,14 @@ public static partial class BM {
   string tag=a.S("tag");Must(tag!=""&&Maintenance().S("serverTag")==tag,"Review server version first");
   var running=Running();var start=Started;Must(running==a.B("cycle")&&Retry==0,"Server status changed");
   string before=Hash(File.ReadAllBytes(Safe(Exe)));
+  string metadata=Safe(P(Root,"server-updates","installed.json"));
+  CheckBuildMetadata(metadata,before);
   var bytes=Archive("VI-MP/VI-MP",ServerRelease,140000000);
   using(var zip=new ZipArchive(new MemoryStream(bytes),ZipArchiveMode.Read)){
    string name=ServerRelease.S("name");var exe=Entry(zip,name.Substring(0,name.Length-4)+"/vimp-server.exe",134217728);
    Must(exe.Length>=1048576&&exe[0]==77&&exe[1]==90,"Unexpected VI:MP executable");
-   Must(Running()==running&&Started==start&&Retry==0,"Server changed before update");
+   Must(Running()==running&&Started==start&&Retry==0&&Hash(File.ReadAllBytes(Safe(Exe)))==before,"Server changed before update");
+   CheckBuildMetadata(metadata,before);
    if(running)Stop(false,true);
    ReplaceServer(exe,tag,before);ServerRelease=new D();ServerNote="Installed "+tag;
    if(running)Start(true);

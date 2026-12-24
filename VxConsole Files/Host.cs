@@ -29,7 +29,7 @@ public static partial class BM {
  static int Failures;
  static bool Running(){return Manager!=""?Identity!=""&&Identity!="offline":Child!=null&&!Child.HasExited;}
  static bool Live(){return Running()&&Now()-Ping<6500;}
- static void Clear(){ResetListing();Ping=Due=0;Jobs.Clear();Snap=new D();}
+ static void Clear(){DiscordCache.Clear();ResetListing();Ping=Due=0;Jobs.Clear();Snap=new D();}
  static string InvokeManager(string args){
   var p=new ProcessStartInfo(Manager,args){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true};
   using(var proc=Process.Start(p)){
@@ -160,7 +160,7 @@ public static partial class BM {
  }
  static string Clock(long t){return DateTimeOffset.FromUnixTimeMilliseconds(t).UtcDateTime.ToString("HH:mm",CultureInfo.InvariantCulture);}
  static void Tick(){
-  ExpireReceipts();
+  ExpireReceipts();RefreshDiscord();
   long now=Now();
   if(Manager!=""&&!Stopping&&now>=ManagerCheck){
    ManagerCheck=now+2000;try{MonitorManager();}catch{Identity="";Ping=0;}

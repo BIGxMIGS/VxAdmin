@@ -30,17 +30,77 @@ local function prune()
         if bans[i].expires>0 and bans[i].expires<=os.time()*1000 then table.remove(bans,i) persist() end
     end
 end
-AddEventHandler('playerConnecting',function(name,deny)
-    local key=GetPlayerIdentifierByType(source,'license')
+local defaults={
+    checking='Checking access for $user…',
+    unavailable='Access checks are temporarily unavailable. Please try again shortly.',
+    whitelist='$user, you need a whitelist role to join. $invite',
+    unlinked='$user, link Discord in VI:MP launcher settings and reconnect.',
+    blocked='Access denied by $Staff. $reason',
+    ban='$user, you were banned by $Staff. $reason · $duration',
+    kick='$user, you were kicked by $Staff. $reason',
+    warn='Warning from $Staff · $reason',message='$Staff · $reason'
+}
+local policy={}
+local function formatNotice(kind,name,staff,reason,expires,settings)
+    local conf=settings or policy
+    local template=(conf.messages or {})[kind] or defaults[kind] or defaults.unavailable
+    local duration='Permanent'
+    if expires and expires>0 then
+        local minutes=math.max(1,math.ceil((expires/1000-os.time())/60))
+        local parts={}
+        if minutes>=1440 then parts[#parts+1]=math.floor(minutes/1440)..'d' end
+        if minutes%1440>=60 then parts[#parts+1]=math.floor(minutes%1440/60)..'h' end
+        if minutes%60>0 then parts[#parts+1]=(minutes%60)..'m' end
+        duration=table.concat(parts,' ')
+    end
+    local vars={user=name or 'Player',staff=staff or 'Server',reason=reason or '',invite=conf.invite or '',duration=duration}
+    return (template:gsub('%$([A-Za-z]+)',function(tag)return vars[tag:lower()] end))
+end
+local function discordOf(id)
+    local value=GetPlayerIdentifierByType(tonumber(id),'discord')
+    if type(value)=='string' and value:match('^discord:%d+$') then return value end
+end
+AddEventHandler('playerConnecting', function(name,deny,reply)
+    local id=tonumber(source)
+    local key=GetPlayerIdentifierByType(id,'license')
     prune()
     for _,b in ipairs(bans) do
         if key and b.key==key then
-            deny('Banned: '..b.text)
+            deny(formatNotice('ban',name,b.staff,b.text,b.expires))
             CancelEvent()
             return
         end
     end
+    -- Read the persisted flag before the first sync as well as on resource restarts.
+    if not reloadPair() then
+        deny(formatNotice('unavailable',name))
+        CancelEvent()
+        return
+    end
+    if not cfg.gate and not policy.enabled then return end
+    if not reply or not reply.defer then
+        deny(formatNotice('unavailable',name))
+        CancelEvent()
+        return
+    end
+    local discord=discordOf(id)
+    local finished=false
+    local function complete(result)
+        if finished then return end
+        finished=true
+        if result and result.allow==true then return reply.done() end
+        result=result or {}
+        reply.done(formatNotice(result.kind or 'unavailable',name,result.staff,result.reason,nil,result.messages and result or policy))
+    end
+    reply.defer()
+    SetTimeout(9000,function()complete(nil)end)
+    SetTimeout(0,function()
+        if finished then return end
+        reply.update(formatNotice('checking',name))
+        post('/admit',{license=key,discord=discord},function(result,code)complete(code==200 and result or nil)end)
+    end)
 end)
+
 AddEventHandler('playerDropped',function()
     local id=tostring(source)
     if flight[id] then TriggerClientEvent('VxConsole:mask',-1,tonumber(id),false) end
@@ -54,7 +114,7 @@ local function allowed(id,p)
     if role then return role[p]==true end
     return IsPlayerAceAllowed(tonumber(id),res..'.'..p)
 end
-local selfTools={heal=true,repair=true,flip=true,back=true}
+local selfTools={heal=true,repair=true,flip=true}
 local playerTools={teleport=true,bring=true,passenger=true}
 local function movement(id,op,target)
     local moved=op=='bring' and target or id
@@ -84,8 +144,7 @@ CreateThread(function()
         end
     end
 end)
-RegisterNetEvent('VxConsole:request',function(request,n)
-    local id=tostring(source)
+local function handleRequest(id,request,n)
     if not tonumber(id) or tonumber(id)<=0 or type(n)~='number' or type(request)~='table' or type(request.op)~='string' then return end
     local function send(result) TriggerClientEvent('VxConsole:reply',tonumber(id),n,json.encode(result)) end
     if (limits[id] or 0)>GetGameTimer() then return send({error='Please wait a moment'}) end
@@ -131,13 +190,13 @@ RegisterNetEvent('VxConsole:request',function(request,n)
         return send({data='Revive sent to #'..target})
     end
     local session,rights=ref(id),{}
-    for _,p in ipairs({'moderate','ban','announce','resources','resourceView','restart','licenses','logs','console'}) do
+    for _,p in ipairs({'moderate','ban','announce','resources','resourceView','restart','licenses','logs','console','teleport'}) do
         if allowed(id,p) then rights[#rights+1]=p end
     end
     if allowed(id,'console') and not allowed(id,'logs') then
         for i,p in ipairs(rights) do if p=='console' then table.remove(rights,i) break end end
     end
-    post('/staff',{actorRef=session,rights=rights,who=GetPlayerName(id)..' #'..id,request=request},function(result)
+    post('/staff',{actorRef=session,mapped=roles[session]~=nil,rights=rights,who=GetPlayerName(id)..' #'..id,request=request},function(result)
         if refs[id]~=session or not allowed(id,'open') then return end
         for _,p in ipairs(rights) do if not allowed(id,p) then return end end
         if op=='state' and result and result.data and type(result.data)=='table' then
@@ -152,7 +211,82 @@ RegisterNetEvent('VxConsole:request',function(request,n)
         end
         send(result or {error='Manager unavailable'})
     end)
+end
+RegisterNetEvent('VxConsole:request',function(request,n)
+    handleRequest(tostring(source),request,n)
 end)
+
+-- Chat commands resolve the current session on the server, then use the menu's permission checks.
+local commands={
+    tp={'teleport','<id | x,y,z>'},bring={'bring','<id>'},tpcar={'passenger','<id>'},
+    coords={'open',''},noclip={'noclip',''},heal={'heal',''},fix={'repair',''},flip={'flip',''},
+    revive={'reviveSelf','[id]'},warn={'moderate','<id> <reason>'},dm={'moderate','<id> <message>'},
+    announce={'announce','<message>'},vxhelp={'open',''}
+}
+local function runStaffCommand(src,cmd,args)
+    local id=tostring(src)
+    if not tonumber(src) or tonumber(src)<=0 then return end
+    local function tell(text)
+        TriggerClientEvent('VxConsole:notice',tonumber(src),'Staff tools',text,nil,cfg and cfg.locale,false)
+    end
+    if not allowed(id,'open') then return tell('Staff access denied') end
+    local function usage()return tell('/'..cmd..' '..commands[cmd][2])end
+    local function permitted(name)
+        return allowed(id,commands[name][1]) or (name=='revive' and allowed(id,'revivePlayer'))
+    end
+    if not permitted(cmd) then return tell('Staff access denied') end
+    if cmd=='vxhelp' then
+        local names={}
+        for name in pairs(commands) do
+            if permitted(name) then names[#names+1]='/'..name end
+        end
+        table.sort(names)
+        return tell(table.concat(names,'  ·  '))
+    end
+    local text=table.concat(args,' '):match('^%s*(.-)%s*$')
+    if #text>256 then return usage() end
+    if cmd=='coords' then
+        TriggerClientEvent('VxConsole:utility',tonumber(id),'coords')
+        return
+    end
+    if cmd=='tp' or cmd=='bring' or cmd=='revive' or cmd=='tpcar' then
+        text=text:match('^"(.*)"$') or text
+        if cmd=='revive' and text=='' then return handleRequest(id,{op='reviveSelf'},-1) end
+        if text:match('^%d+$') then
+            local target=tostring(tonumber(text))
+            local op=({tp='teleport',bring='bring',tpcar='passenger',revive='revivePlayer'})[cmd]
+            if target==id and cmd=='revive' then op='reviveSelf' end
+            return handleRequest(id,{op=op,target=target,ref=refs[target]},-1)
+        end
+        if cmd~='tp' then return usage() end
+        local x,y,z=text:match('^%s*([^,%s]+)%s*,%s*([^,%s]+)%s*,%s*([^,%s]+)%s*$')
+        if not x then x,y,z=text:match('^%s*(%S+)%s+(%S+)%s+(%S+)%s*$') end
+        local function coordinate(s)
+            if not s or not s:match('^[+-]?[%d%.]+$') then return end
+            local n=tonumber(s)
+            if n and math.abs(n)<=100000 then return n end
+        end
+        x,y,z=coordinate(x),coordinate(y),coordinate(z)
+        if not x or not y or not z then return usage() end
+        if (limits[id] or 0)>GetGameTimer() then return tell('Please wait a moment') end
+        limits[id]=GetGameTimer()+250
+        TriggerClientEvent('VxConsole:move',tonumber(id),'coordinates',0,x,y,z)
+        print(('Staff #%s requested a coordinate teleport'):format(id))
+        return
+    end
+    if cmd=='dm' or cmd=='warn' then
+        local target,message=text:match('^(%d+)%s+(.+)$')
+        if not target or not refs[target] or not GetPlayerName(tonumber(target)) then return usage() end
+        return handleRequest(id,{op=cmd=='dm' and 'message' or 'warn',ref=refs[target],text=message},-1)
+    end
+    if cmd=='announce' and text~='' then return handleRequest(id,{op='announce',text=text},-1) end
+    if text~='' or cmd=='announce' then return usage() end
+    handleRequest(id,{op=commands[cmd][1]},-1)
+end
+for name in pairs(commands) do
+    RegisterCommand(name,function(src,args)runStaffCommand(src,name,args)end,false)
+end
+
 local function execute(j)
     if j.op=='resource' then
         local valid={start=true,stop=true,restart=true,ensure=true}
@@ -172,18 +306,20 @@ local function execute(j)
     local id
     for k,v in pairs(refs) do if v==j.ref then id=k break end end
     assert(id and GetPlayerName(id),'Player left')
+    local expires
     if j.op=='ban' then
         local key=assert(GetPlayerIdentifierByType(id,'license'),'No license')
-        bans[#bans+1]={key=key,name=GetPlayerName(id),ref=nextRef(),text=j.text,expires=j.hours>0 and (os.time()+j.hours*3600)*1000 or 0}
+        expires=j.hours>0 and (os.time()+j.hours*3600)*1000 or 0
+        bans[#bans+1]={key=key,name=GetPlayerName(id),ref=nextRef(),text=j.text,expires=expires,staff=j.actor}
         persist()
     end
-    if j.op=='kick' or j.op=='ban' then DropPlayer(id,j.op..': '..j.text)
-    elseif j.op=='warn' or j.op=='message' then TriggerClientEvent('VxConsole:notice',tonumber(id),j.op=='warn' and 'Staff warning' or 'Staff message',j.text,nil,cfg.locale,false) end
+    if j.op=='kick' or j.op=='ban' then DropPlayer(id,formatNotice(j.op,GetPlayerName(id),j.actor,j.text,expires))
+    elseif j.op=='warn' or j.op=='message' then TriggerClientEvent('VxConsole:notice',tonumber(id),j.op=='warn' and 'Staff warning' or 'Staff message',formatNotice(j.op,GetPlayerName(id),j.actor,j.text),nil,cfg.locale,false) end
 end
 local function sync()
     if not cfg and not reloadPair() then return end
     prune()
-    local resources,players,public,licenses={},{},{},{}
+    local resources,players,public,licenses,discord={},{},{},{},{}
     for i=0,GetNumResources()-1 do
         local name=GetResourceByFindIndex(i)
         if name then resources[#resources+1]={name=name,state=GetResourceState(name),version=GetResourceMetadata(name,'version',0) or ''} end
@@ -194,18 +330,20 @@ local function sync()
         if type(license)=='string' and #license<=128 and license:match('^license:[%w]+$') then
             licenses[ref(id)]=license
         end
+        discord[ref(id)]=discordOf(id)
         players[#players+1]={id=id,name=GetPlayerName(id),ping=GetPlayerPing and GetPlayerPing(id) or nil,ref=ref(id)}
     end
     for i,b in ipairs(bans) do public[i]={ref=b.ref,name=b.name,text=b.text,expires=b.expires} end
     local done=false
     local results=pending
     pending={}
-    post('/sync',{staffSync=true,players=players,licenses=licenses,resources=resources,bans=public,max=GetConvarInt('sv_maxclients',64),results=results},function(jobs,code)
+    post('/sync',{staffSync=true,players=players,discord=discord,licenses=licenses,resources=resources,bans=public,max=GetConvarInt('sv_maxclients',64),results=results},function(jobs,code)
         done=true
         if code~=200 or not jobs then reloadPair() return end
         for _,j in ipairs(jobs) do
             if j.op=='staffSync' then
                 roles=j.roles or {}
+                policy=j.policy or {}
                 cfg.locale=j.locale or 'en'
                 validUntil=GetGameTimer()+6500
             elseif os.time()*1000<j['until'] then

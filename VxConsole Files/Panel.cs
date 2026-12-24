@@ -26,12 +26,222 @@ public static partial class BM {
  [StructLayout(LayoutKind.Sequential)]struct MemoryInfo{public uint size,load;public ulong total,free,page,unused,virt,virtFree,extended;}
  [DllImport("kernel32.dll")]static extern bool GlobalMemoryStatusEx(ref MemoryInfo m);
  static MemoryInfo Memory(){var m=new MemoryInfo{size=(uint)Marshal.SizeOf(typeof(MemoryInfo))};GlobalMemoryStatusEx(ref m);return m;}
- static D Capabilities=O("players","View players","monitor","View server history","resourceView","View resources","staff","Manage staff and web logins","power","Start and stop game","schedule","Edit schedules","audit","Read staff activity","updates","Manage updates and server folders","cfg","Edit server.cfg","open","Open staff menu","logs","Read console","console","Run console commands","resources","Manage resources","restart","Restart game","announce","Announcements","moderate","Message, warn and kick","ban","Ban and unban","licenses","View player licenses","noclip","Noclip","reviveSelf","Revive self","revivePlayer","Revive others","teleport","Go to player","bring","Bring player","passenger","Join vehicle","heal","Heal self","repair","Repair vehicle","flip","Flip vehicle","back","Return to last position");
+// Discord integration. Only the server bridge supplies player identifiers.
+ static D Community=new D();
+ static string CommunityFile,DiscordStatus="";
+ static long DiscordRetry,NextDiscord;
+ static bool DiscordChecking;
+ static readonly SemaphoreSlim DiscordSlots=new SemaphoreSlim(3);
+ static readonly Dictionary<string,D> DiscordCache=new Dictionary<string,D>();
+ static readonly D DefaultMessages=O(
+  "checking","Checking access for $user…",
+  "unlinked","$user, link Discord in VI:MP launcher settings and reconnect.",
+  "whitelist","$user, you need a whitelist role to join. $invite",
+  "blocked","Access denied by $Staff. $reason",
+  "unavailable","Access checks are temporarily unavailable. Please try again shortly.",
+  "ban","$user, you were banned by $Staff. $reason · $duration",
+  "kick","$user, you were kicked by $Staff. $reason",
+  "warn","Warning from $Staff · $reason",
+  "message","$Staff · $reason");
+ static bool Snow(string id){return Regex.IsMatch(id,@"\A[1-9][0-9]{15,19}\z");}
+ static string DiscordId(string raw){return raw.StartsWith("discord:",StringComparison.Ordinal)&&Snow(raw.Substring(8))?raw.Substring(8):"";}
+ static D Templates(D c){
+  var d=new D();
+  foreach(var k in DefaultMessages.Keys)d[k]=c.Obj("messages").S(k)==""?DefaultMessages.S(k):c.Obj("messages").S(k);
+  return d;
+ }
+ static D Policy(D c){return O("enabled",c.B("enabled"),"messages",Templates(c),"invite",c.S("invite"));}
+ static void LoadCommunity(){
+  CommunityFile=P(Priv,"community.json");
+  Community=File.Exists(CommunityFile)?Read(Safe(CommunityFile)):new D();
+ }
+ static void SaveCommunity(D next){
+  // A stale bridge must never bypass an enabled gate. Enable locally first and disable last.
+  var path=Safe(P(Target,"bridge.json"));var pair=Read(path);Must(pair.S("key")==Key,"Check bridge pairing");
+  bool gate=next.B("enabled");
+  if(gate&&!pair.B("gate"))Save(path,pair.Set("gate",true));
+  Save(CommunityFile,next);Community=next;
+  if(!gate&&pair.B("gate"))Save(path,pair.Set("gate",false));
+ }
+ static string DiscordSecret(string value,bool protect){
+  try{
+   byte[] salt=U.GetBytes(Key);
+   if(protect)return Convert.ToBase64String(ProtectedData.Protect(U.GetBytes(value),salt,DataProtectionScope.CurrentUser));
+   return U.GetString(ProtectedData.Unprotect(Convert.FromBase64String(value),salt,DataProtectionScope.CurrentUser));
+  }catch{throw new Notice("Re-enter the bot token under the Windows account running VxConsole.");}
+ }
+ static object DiscordGet(D cfg,string member){
+  string guild=cfg.S("guild");
+  Must(Snow(guild)&&(member==""||Snow(member))&&cfg.S("secret")!="","Connect Discord first.");
+  Must(Now()>=Interlocked.Read(ref DiscordRetry),"Discord rate limit. Try again shortly.");
+  Must(DiscordSlots.Wait(1000),"Discord is busy. Try again shortly.");
+  try{
+   string url="https://discord.com/api/v10/guilds/"+guild+(member==""?"/roles":"/members/"+member);
+   var req=(HttpWebRequest)WebRequest.Create(url);
+   req.AllowAutoRedirect=false;req.Timeout=4500;req.ReadWriteTimeout=4500;
+   req.UserAgent="DiscordBot (https://github.com/BIGxMIGS/VxConsole, "+Version+")";
+   req.Headers[HttpRequestHeader.Authorization]="Bot "+DiscordSecret(cfg.S("secret"),false);
+   using(var response=(HttpWebResponse)req.GetResponse())
+   using(var stream=response.GetResponseStream())return Parse(U.GetString(Bounded(stream,1500000)));
+  }catch(WebException e){
+   using(var response=e.Response as HttpWebResponse){
+    int code=response==null?0:(int)response.StatusCode;
+    if(code==429){
+     double t;if(!double.TryParse(response.Headers["Retry-After"],NumberStyles.Float,CultureInfo.InvariantCulture,out t))t=15;
+     Interlocked.Exchange(ref DiscordRetry,Now()+(long)(Math.Max(1,t)*1000));
+     throw new Notice("Discord rate limit. Try again shortly.");
+    }
+    if(code==404&&member!="")return null;
+    throw new Notice(code==401||code==403||code==404?"Check the bot token, server ID and bot membership.":"Discord is unavailable. Try again shortly.");
+   }
+  }catch(Notice){throw;}catch{throw new Notice("Discord returned an invalid response.");}
+  finally{DiscordSlots.Release();}
+ }
+ static L DiscordRoles(D cfg){
+  var rows=DiscordGet(cfg,"") as L;Must(rows!=null,"Invalid Discord role list");
+  return rows.OfType<D>().Where(x=>Snow(x.S("id"))&&x.S("id")!=cfg.S("guild"))
+   .OrderByDescending(x=>x.N("position")).Select(x=>(object)O("id",x.S("id"),"name",Cut(x.S("name"),100))).ToList();
+ }
+ static L VerifiedRoles(D cfg,string id){
+  var m=DiscordGet(cfg,id) as D;
+  if(m==null||m.B("pending"))return new L();
+  Must(m.Obj("user").S("id")==id&&m.Get("roles") is L,"Discord membership could not be verified.");
+  return m.A("roles").OfType<string>().Where(Snow).Cast<object>().ToList();
+ }
+ static string DiscordGroup(string player){
+  string id=DiscordId(Snap.Obj("discord").S(player));
+  D cached;if(id==""||!DiscordCache.TryGetValue(id,out cached)||cached.N("until")<=Now())return "";
+  foreach(var role in Community.Rows("roles")){
+   if(!cached.A("roles").Contains(role.S("id")))continue;
+   var g=Staff.Rows("groups").FirstOrDefault(x=>x.S("discord")==role.S("id")&&x.S("guild")==Community.S("guild"));
+   if(g!=null)return g.S("id");
+  }
+  return "";
+ }
+ static void RefreshDiscord(){
+  lock(Gate){
+   var cfg=Community;long now=Now();
+   if(!Live()||DiscordChecking||now<NextDiscord||now<Interlocked.Read(ref DiscordRetry)||cfg.S("secret")==""||
+    !Staff.Rows("groups").Any(g=>g.S("discord")!=""&&g.S("guild")==cfg.S("guild")))return;
+   var ids=new HashSet<string>(Snap.Rows("players").Select(p=>DiscordId(Snap.Obj("discord").S(p.S("ref")))).Where(Snow));
+   foreach(var old in DiscordCache.Keys.Where(k=>!ids.Contains(k)).ToArray())DiscordCache.Remove(old);
+   string id=ids.Where(k=>!DiscordCache.ContainsKey(k)||DiscordCache[k].N("next")<=now)
+    .OrderBy(k=>DiscordCache.ContainsKey(k)?DiscordCache[k].N("next"):0).FirstOrDefault();
+   if(id==null)return;
+   DiscordChecking=true;NextDiscord=now+450;
+   Background(()=>{
+    L roles=null;
+    try{roles=VerifiedRoles(cfg,id);}catch{}
+    lock(Gate){
+     DiscordChecking=false;
+     if(Community.S("guild")!=cfg.S("guild")||Community.S("secret")!=cfg.S("secret"))return;
+     DiscordCache[id]=O("roles",roles??new L(),"until",roles==null?0:Now()+90000,"next",Now()+(roles==null?15000:45000));
+     DiscordStatus=roles==null?"Verification unavailable":"Connected";
+    }
+   });
+  }
+ }
+ static D Admission(D a){
+  D cfg;lock(Gate){cfg=Community;}
+  var result=Policy(cfg).Set("staff",cfg.S("changedBy")==""?"Server":cfg.S("changedBy"));
+  if(!cfg.B("enabled"))return result.Set("allow",true);
+  string license=a.S("license"),id=DiscordId(a.S("discord"));
+  var entry=cfg.Rows("entries").FirstOrDefault(x=>license!=""&&x.S("hash")==Hash(Key+"\0"+license));
+  if(entry!=null)return result.Set("allow",entry.B("allow")).Set("kind","blocked").Set("staff",entry.S("staff")).Set("reason",entry.S("reason"));
+  if(cfg.A("allowed").Count==0)return result.Set("kind","whitelist");
+  if(id=="")return result.Set("kind","unlinked");
+  try{
+   var roles=VerifiedRoles(cfg,id);
+   lock(Gate){
+    if(cfg!=Community)return result.Set("kind","unavailable");
+    return result.Set("kind","whitelist").Set("allow",cfg.A("allowed").Any(r=>roles.Contains(r)));
+   }
+  }catch{return result.Set("kind","unavailable");}
+ }
+ static D CommunityView(string[] rights,string page){
+  var c=Community;var view=O("revision",c.S("revision"));
+  if(rights.Contains("whitelist")||rights.Contains("owner"))
+   view.Set("enabled",c.B("enabled")).Set("allowed",c.A("allowed")).Set("roles",c.A("roles"));
+  if(rights.Contains("whitelist")&&page=="Whitelist")view.Set("entries",c.A("entries"));
+  if(rights.Contains("owner"))
+   view.Set("guild",c.S("guild")).Set("connected",c.S("secret")!="").Set("status",DiscordStatus).Set("checked",c.N("checked"));
+  if(rights.Contains("messages"))view.Set("messages",Templates(c)).Set("defaults",DefaultMessages).Set("invite",c.S("invite"));
+  return view;
+ }
+ static object CommunityAction(string who,string[] rights,D a,bool game){
+  string op=a.S("op");
+  bool bot=op=="discordConnect"||op=="discordRefresh"||op=="discordRemove";
+  Must(rights.Contains(bot?"owner":op=="saveMessages"?"messages":"whitelist"));
+  D cfg,next;
+  lock(Gate){
+   cfg=Community;Must(a.S("revision")==cfg.S("revision"),"Settings changed. Refresh and try again.");
+   next=(D)Parse(Json(cfg));
+  }
+  if(bot){
+   Must(!game||op=="discordRefresh","Configure the bot in the owner web panel.");
+   if(op=="discordRemove"){
+    Must(!cfg.B("enabled")&&cfg.A("allowed").Count==0,"Turn off the whitelist and clear its Discord roles first.");
+    next.Remove("secret");next.Remove("roles");next.Remove("guild");next.Remove("checked");
+   }else{
+    if(op=="discordConnect"){
+     string token=a.S("token").Trim(),guild=a.S("guild").Trim();
+     Must(Snow(guild)&&Regex.IsMatch(token,@"\A[A-Za-z0-9._-]{20,256}\z"),"Enter the Discord server ID and raw bot token.");
+     Must(cfg.S("guild")==""||cfg.S("guild")==guild,"Disconnect the previous server first.");
+     next.Set("guild",guild).Set("secret",DiscordSecret(token,true));
+    }
+    next.Set("roles",DiscordRoles(next)).Set("checked",Now());
+   }
+  }else if(op=="saveMessages"){
+   var edits=a.Obj("messages");var templates=new D();
+   foreach(string k in DefaultMessages.Keys){
+    string value=edits.S(k).Replace("\r","").Trim();
+    Must(value.Length>0&&value.Length<=400&&!Regex.IsMatch(value,@"[\x00-\x09\x0b-\x1f\x7f]"),"Use 1–400 characters per message.");
+    templates[k]=value;
+   }
+   string invite=a.S("invite").Trim();Must(invite==""||Regex.IsMatch(invite,@"\Ahttps://(?:discord\.gg/|discord\.com/invite/)[A-Za-z0-9_-]{2,100}\z"),"Enter a Discord invite URL or leave it blank.");
+   next.Set("messages",templates).Set("invite",invite);
+  }else if(op=="saveWhitelist"){
+   var roles=a.A("allowed").Distinct().ToList();
+   Must(roles.All(id=>cfg.Rows("roles").Any(r=>r.S("id")==id as string)),"Refresh Discord roles and select available roles.");
+   Must(!a.B("enabled")||roles.Count>0||cfg.Rows("entries").Any(x=>x.B("allow")),"Add an allowed license or Discord role before enabling.");
+   next.Set("allowed",roles).Set("enabled",a.B("enabled")).Set("changedBy",who);
+  }else{
+   var entries=next.A("entries");string hash=a.S("hash");
+   if(op=="accessRemove"){
+    Must(entries.RemoveAll(x=>((D)x).S("hash")==hash)>0,"Entry not found");
+   }else{
+    Must(op=="accessAdd");string license=a.S("license").Trim(),name=a.S("name");
+    if(a.S("ref")!="")lock(Gate){
+     var p=Snap.Rows("players").FirstOrDefault(x=>x.S("ref")==a.S("ref"));Must(Live()&&p!=null,"Player left");
+     license=License(a.S("ref"));name=p.S("name");
+    }
+    Must(Regex.IsMatch(license,@"\Alicense:[a-zA-Z0-9]{1,120}\z"),"Enter a valid license.");
+    hash=Hash(Key+"\0"+license);entries.RemoveAll(x=>((D)x).S("hash")==hash);
+    Must(entries.Count<500,"Manual list full");
+    entries.Add(O("hash",hash,"name",Valid(name,80),"allow",a.B("allow"),"staff",who,"reason",a.S("reason")==""?"":Valid(a.S("reason"),180)));
+   }
+   Must(!cfg.B("enabled")||cfg.A("allowed").Count>0||entries.OfType<D>().Any(x=>x.B("allow")),"Keep an allowed entry or turn off the whitelist first.");
+   next["entries"]=entries;
+  }
+  lock(Gate){
+   Must(!Busy&&!Pending&&Community==cfg,"Wait for maintenance or refresh the panel.");
+   if(op=="discordRemove")Must(!Staff.Rows("groups").Any(g=>g.S("discord")!=""),"Unlink Discord roles in Staff first.");
+   next["revision"]=Token();SaveCommunity(next);
+   if(bot){DiscordCache.Clear();DiscordStatus=op=="discordRemove"?"":"Connected";}
+   Audit(who,op);return "Saved";
+  }
+ }
+
+ static D Capabilities=O("whitelist","Manage whitelist","messages","Customize messages","players","View players","monitor","View server history","resourceView","View resources","staff","Manage staff and web logins","power","Start and stop game","schedule","Edit schedules","audit","Read staff activity","updates","Manage updates and server folders","cfg","Edit server.cfg","open","Open staff menu","logs","Read console","console","Run console commands","resources","Manage resources","restart","Restart game","announce","Announcements","moderate","Message, warn and kick","ban","Ban and unban","licenses","View player licenses","noclip","Noclip","reviveSelf","Revive self","revivePlayer","Revive others","teleport","Go to player","bring","Bring player","passenger","Join vehicle","heal","Heal self","repair","Repair vehicle","flip","Flip vehicle");
  static string License(string id){string license=Snap.Obj("licenses").S(id);return Regex.IsMatch(license,@"^license:[a-zA-Z0-9]{1,120}$")?license:"";}
  static string MemberId(string id){string license=License(id);return license==""?"":Hash(Key+"\0"+license);}
  static string[] Assigned(string id){
-  string hash=MemberId(id);if(hash=="")return null;
-  var m=Staff.Rows("members").FirstOrDefault(x=>x.S("id")==hash);if(m==null)return null;
+  string hash=MemberId(id);
+  var m=Staff.Rows("members").FirstOrDefault(x=>x.S("id")==hash);
+  if(m==null){
+   var automatic=Group(DiscordGroup(id));
+   return automatic==null?null:Rights(automatic).Concat(new[]{"open"}).Distinct().ToArray();
+  }
   var g=Staff.Rows("groups").FirstOrDefault(x=>x.S("id")==m.S("group"));
   return g!=null&&m.B("f11")?Rights(g).Concat(new[]{"open"}).Distinct().ToArray():Rights(g);
  }
@@ -42,7 +252,7 @@ public static partial class BM {
   var r=g.S("id")=="owner"?Capabilities.Keys.ToList():g.A("rights").OfType<string>().Where(Capabilities.ContainsKey).ToList();
   if(r.Contains("resources")||r.Contains("updates"))r.Add("resourceView");
   if(r.Contains("console"))r.Add("logs");
-  if(r.Any(x=>new[]{"moderate","ban","licenses","teleport","passenger","bring","revivePlayer","staff"}.Contains(x)))r.Add("players");
+  if(r.Any(x=>new[]{"whitelist","moderate","ban","licenses","teleport","passenger","bring","revivePlayer","staff"}.Contains(x)))r.Add("players");
   if(g.S("id")=="owner")r.Add("owner");
   r.Add("view");return r.Distinct().ToArray();
  }
@@ -55,7 +265,7 @@ public static partial class BM {
    Staff=State.Obj("staff");
    foreach(string k in new[]{"members","groups"})if(!Staff.ContainsKey(k))Staff[k]=new L();
    foreach(var g in Staff.Rows("groups"))foreach(string k in new[]{"players","monitor"})if(!g.A("rights").Contains(k))g.A("rights").Add(k);
-   string mod="open players monitor moderate announce teleport back";
+   string mod="open players monitor moderate announce teleport";
    string admin=mod+" ban licenses resourceView logs noclip reviveSelf revivePlayer heal bring passenger repair flip";
    string head=admin+" resources restart schedule audit console";
    AddRole("owner","Owner",String.Join(" ",Capabilities.Keys));
@@ -83,7 +293,7 @@ public static partial class BM {
  }
  static D StaffView(string[] rights,string account,string actor){
   var groups=Staff.Rows("groups").Select(g=>O("id",g.S("id"),"name",g.S("name"),"rights",g.A("rights"),
-   "assign",Grantable(g,rights),"edit",g.S("id")!="owner"&&Grantable(g,rights))).ToArray();
+   "discord",rights.Contains("owner")?g.S("discord"):"","assign",Grantable(g,rights),"edit",g.S("id")!="owner"&&Grantable(g,rights))).ToArray();
   var users=C.Rows("accounts").Select(u=>O("name",u.S("name"),"role",u.S("role"),"member",u.S("member"),
    "self",u.S("name")==account,"manage",Grantable(Group(u.S("role")),rights))).ToArray();
   return O("groups",groups,"members",Staff.A("members"),"web",users,"actor",actor,
@@ -125,8 +335,16 @@ public static partial class BM {
  static object EditRoster(D a,string[] rights,string account,string actor){
   string op=a.S("op"),group=a.S("group"),name=a.S("name"),id=a.S("ref");
   var g=Group(group);
+  if(op=="discordMap"){
+   Must(rights.Contains("owner")&&g!=null);
+   string roleId=a.S("discord");Must(group!="owner"||roleId==""||a.B("confirmed"),"Confirm Owner access first.");
+   Must(roleId==""||Community.Rows("roles").Any(r=>r.S("id")==roleId),"Select an available Discord role.");
+   Must(roleId==""||!Staff.Rows("groups").Any(x=>x!=g&&x.S("discord")==roleId),"This Discord role is already assigned.");
+   g.Set("discord",roleId).Set("guild",roleId==""?"":Community.S("guild"));
+   DiscordCache.Clear();return "Discord mapping saved · "+g.S("name");
+  }
   if(op=="groupSave"){
-   Must(group==""||group!="owner"&&Grantable(g,rights));
+   Must(group==""||group!="owner"&&Grantable(g,rights)&&(g.S("discord")==""||rights.Contains("owner")));
    var r=a.A("rights").Distinct().ToList();
    Must((a.Get("rights") is L||a.Get("rights") is D&&a.Obj("rights").Count==0)&&r.All(k=>k is string&&Capabilities.ContainsKey((string)k)),"Invalid permissions");
    name=Valid(name,36);
@@ -136,7 +354,7 @@ public static partial class BM {
    g.Set("name",name).Set("rights",r);Must(Grantable(g,rights));return "Saved group "+name;
   }
   if(op=="groupDelete"){
-   Must(group!="owner"&&Grantable(g,rights));
+   Must(group!="owner"&&Grantable(g,rights)&&g.S("discord")=="","Unlink the Discord role first.");
    Must(!Staff.Rows("members").Any(x=>x.S("group")==group)&&!C.Rows("accounts").Any(x=>x.S("role")==group),"Reassign members and web logins first");
    Staff.A("groups").Remove(g);return "Deleted "+g.S("name");
   }
@@ -220,6 +438,7 @@ public static partial class BM {
   }
  }
  static object Bridge(string route,D a){
+  if(route=="/admit"){Must(Running(),"Server offline");return Admission(a);}
   string[] rights;
   lock(Gate){
    Must(Running(),"Server offline");
@@ -232,12 +451,13 @@ public static partial class BM {
     if(a.B("staffSync")){
      var roles=new D();
      foreach(var p in Snap.Rows("players")){var r=Assigned(p.S("ref"));if(r!=null)roles[p.S("ref")]=r.ToDictionary(k=>k,k=>true);}
-     jobs.Insert(0,O("op","staffSync","roles",roles,"locale",Locale));
+     jobs.Insert(0,O("op","staffSync","roles",roles,"locale",Locale,"policy",Policy(Community)));
     }
     return jobs;
    }
    Must(route=="/staff"&&Live());var group=Assigned(a.S("actorRef"));Must(group==null||group.Contains("open"));
    Must(Snap.Rows("players").Any(p=>p.S("ref")==a.S("actorRef")),"Player left");
+   Must(!a.B("mapped")||group!=null,"Access changed");
    if(group!=null)rights=group;
    else{
     var ace="moderate ban announce resources resourceView restart licenses logs console".Split(' ').Where(r=>a.A("rights").Contains(r)).ToList();
@@ -269,6 +489,7 @@ public static partial class BM {
     "resources",live&&can("resourceView")?Snap.A("resources"):can("updates")?Inventory():new L(),"bans",live&&can("ban")?Snap.A("bans"):new L(),"max",live?Snap.Get("max"):0,
     "times",can("schedule")?State.A("times"):new L(),"broadcasts",can("schedule")?State.A("broadcasts"):new L(),
     "audit",can("audit")&&(page==""||page=="Activity")?State.A("audit").Take(120).ToList():new L(),
+    "community",can("owner")||can("messages")||can("whitelist")?CommunityView(rights,page):null,
     "staff",can("staff")?StaffView(rights,game?(Linked(MemberId(actorRef))??new D()).S("name"):who,MemberId(actorRef)):null,
     "logs",can("logs")&&(page==""||page=="Console"||page=="Overview")?logs.Skip(Math.Max(0,logs.Count-limit)).ToArray():new D[0],
     "links",links,"versions",m.Get("summary"),"maintenance",can("updates")?m:null,"busy",Busy,"clock",Now(),
@@ -278,10 +499,54 @@ public static partial class BM {
    if(!game)state["instance"]=Instance;return state;
   }
  }
+static void RecordPlayer(string id,string who,string op,string text){
+  lock(Gate){
+   var key=MemberId(id);if(key=="")return;
+   var list=State.A("playerHistory");State["playerHistory"]=list;
+   list.Insert(0,O("member",key,"time",Now(),"who",who,"op",op,"text",text));
+   if(list.Count>2000)list.RemoveAt(list.Count-1);
+  }
+ }
+ static object Profile(string who,string[] rights,D a){
+  lock(Gate){
+   Func<string,bool> can=k=>rights.Contains(k);
+   Must(can("players"));string id=a.S("ref");
+   var p=Snap.Rows("players").FirstOrDefault(x=>x.S("ref")==id);
+   Must(Live()&&p!=null,"Player left");
+   string hash=MemberId(id),discord=DiscordId(Snap.Obj("discord").S(id));
+   if(a.S("op")=="playerNote"){
+    Must(can("moderate"));Must(hash!="","License unavailable");
+    var note=Valid(a.S("text"),240);
+    RecordPlayer(id,who,"note",note);
+    try{Audit(who,"Added player note · "+p.S("name"));}catch{State.A("playerHistory").RemoveAt(0);throw;}
+    return "Note saved";
+   }
+   var d=O("name",p.S("name"),"id",p.Get("id"),"ref",id,"ping",p.Get("ping"),"since",p.N("since"),"clock",Now(),
+      "notes",hash!=""&&can("moderate"));
+   if(can("licenses"))d.Set("license",License(id)).Set("discord",discord);
+   if(can("staff")){
+    var m=Staff.Rows("members").FirstOrDefault(x=>x.S("id")==hash);
+    var g=Group(m==null?DiscordGroup(id):m.S("group"));
+    d.Set("group",g==null?"ACE":g.S("name")).Set("source",g==null?"Server":m==null?"Discord":"Manual");
+   }
+   if(can("whitelist")){
+    var entry=Community.Rows("entries").FirstOrDefault(x=>x.S("hash")==hash);
+    d["access"]=entry==null?"No override":entry.B("allow")?"Allowed":"Blocked";
+   }
+   if(hash!=""&&(can("moderate")||can("audit")||can("ban"))){
+    d["history"]=State.Rows("playerHistory").Where(x=>x.S("member")==hash&&(can("audit")||can(x.S("op")=="ban"?"ban":"moderate")))
+      .Take(15).Select(x=>O("time",x.N("time"),"who",x.S("who"),"op",x.S("op"),"text",x.S("text"))).ToArray();
+   }
+   return d;
+  }
+ }
+
  static object ActionFor(string who,string[] rights,D a,bool game,string actorRef=""){
   var op=Valid(a.S("op"),24);Action<string> need=r=>Must(rights.Contains(r));
+  if(op=="profile"||op=="playerNote")return Profile(who,rights,a);
   if(op=="state")return Status(who,rights,a,game,actorRef);
-  if(new[]{"webCreate","webRole","webRemove","groupSave","groupDelete","memberRemove","memberAssign"}.Contains(op)){
+  if(new[]{"discordConnect","discordRefresh","discordRemove","saveWhitelist","accessAdd","accessRemove","saveMessages"}.Contains(op))return CommunityAction(who,rights,a,game);
+  if(new[]{"discordMap","webCreate","webRole","webRemove","groupSave","groupDelete","memberRemove","memberAssign"}.Contains(op)){
    need("staff");return StaffChange(who,rights,a,actorRef);
   }
   if("versions paths selfUpdate serverUpdate serverChannel cfgRead cfgSave cfgOptions link unlink preview apply rollback check protect compare discover".Split(' ').Contains(op)){
@@ -328,7 +593,9 @@ public static partial class BM {
    need(op=="ban"?"ban":"moderate");var p=Snap.Rows("players").FirstOrDefault(x=>x.S("ref")==a.S("ref"));Must(p!=null,"Player left");
    string text=Valid(a.S("text"));int hours=0;
    if(a.Get("hours")!=null)Must(int.TryParse(Convert.ToString(a.Get("hours")),out hours)&&hours>=0&&hours<=87600,"Invalid duration");
-   Job(op,O("ref",p.S("ref"),"text",text,"hours",hours),who);detail=p.S("name")+" #"+p.Get("id")+" • "+text;
+   Job(op,O("ref",p.S("ref"),"text",text,"hours",hours),who);
+   if(op!="message")RecordPlayer(p.S("ref"),who,op,text);
+   detail=p.S("name")+" #"+p.Get("id")+" • "+text;
   }else if(op=="unban"){need("ban");detail=Valid(a.S("ref"),80);Job(op,O("ref",detail),who);}
   else throw new Notice("Unknown operation");
   Audit(who,op+" "+detail);return response;

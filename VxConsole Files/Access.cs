@@ -531,7 +531,7 @@ const int PanelPort=40120;
    if(op=="logout"){Sessions.Remove(session);Save(SessionFile,Sessions);extra="Set-Cookie: "+cookie+"="+flags+"; Max-Age=0\r\n";return O("data",true);}
    user=User(session.S("name"));expires=session.N("issued")+86400000;
    granted=WebRights(user);
-   if(new[]{"groupSave","groupDelete","memberAssign","memberRemove","webCreate","webRole","webRemove"}.Contains(op))
+   if(new[]{"discordMap","groupSave","groupDelete","memberAssign","memberRemove","webCreate","webRole","webRemove"}.Contains(op))
     return O("data",StaffWrite(id,user,a));
   }
   var result=ActionFor(user.S("name"),granted,a,false);

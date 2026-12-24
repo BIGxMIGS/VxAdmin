@@ -256,7 +256,7 @@ end)
 
 
 -- Server-authorized staff actions. Passenger warp never selects the driver's seat.
-local previousPlace,moving,stagedPed
+local moving,stagedPed
 AddEventHandler('onResourceStop',function(name)
     if name==GetCurrentResourceName() and stagedPed then FreezeEntityPosition(stagedPed,false) end
 end)
@@ -275,14 +275,18 @@ local function perform(action)
     if not ok then feedback('Action unavailable on this client.') print('VxConsole staff action: '..tostring(err)) end
 end
 RegisterNetEvent('VxConsole:move',function(op,target,x,y,z)
-    if op~='teleport' and op~='bring' and op~='passenger' then return end
+    if op~='coordinates' and op~='teleport' and op~='bring' and op~='passenger' then return end
     perform(function()
         local ped=PlayerPedId()
         if GetVehiclePedIsIn(ped,false)~=0 then feedback('Exit your current vehicle first.') return end
         local start=GetEntityCoords(ped,false)
+        if op=='coordinates' then
+            place(ped,vector3(x,y,z))
+            feedback(('Teleported to %.2f, %.2f, %.2f'):format(x,y,z))
+            return
+        end
         local near=vector3(x+1.5,y,z+0.4)
         if op~='passenger' then
-            previousPlace=start
             place(ped,near)
             feedback(op=='bring' and 'Moved to staff.' or 'Teleported to player.')
             return
@@ -323,21 +327,22 @@ RegisterNetEvent('VxConsole:move',function(op,target,x,y,z)
             FreezeEntityPosition(ped,false)
             stagedPed=nil
         end
-        if ok and joined then previousPlace=start; feedback('Joined as a passenger.')
+        if ok and joined then feedback('Joined as a passenger.')
         else feedback(reason or 'Unable to enter vehicle.') end
     end)
+end)
+RegisterNUICallback('coordinateFocus',function(data,cb)
+    local focused=active or data.on==true
+    SetNuiFocus(focused,focused)
+    cb({ok=true})
 end)
 RegisterNetEvent('VxConsole:utility',function(op)
     perform(function()
         local ped=PlayerPedId()
         local car=GetVehiclePedIsIn(ped,false)
-        if op=='back' then
-            if car~=0 then feedback('Exit your vehicle first.') return end
-            if not previousPlace then feedback('No previous teleport location.') return end
-            local here=GetEntityCoords(ped,false)
-            place(ped,previousPlace)
-            previousPlace=here
-            feedback('Returned to previous location.')
+        if op=='coords' then
+            local pos=GetEntityCoords(ped,false)
+            SendNUIMessage({kind='coordinates',text=('%.3f, %.3f, %.3f'):format(pos.x,pos.y,pos.z)})
         elseif op=='heal' then
             SetEntityHealth(ped,GetEntityMaxHealth(ped,false),0,false,false)
             if ViGetPedVitalMax and ViSetPedVital then

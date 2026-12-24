@@ -79,6 +79,9 @@ for(const b of document.querySelectorAll('.languageButton'))b.onclick=()=>{
 }
 
 const paths={
+ Discord:'M4 6l4-2 1 2h6l1-2 4 2 2 11-5 3-2-3H9l-2 3-5-3z M8 11v2 M16 11v2',
+ Whitelist:'M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8 12l3 3 5-6',
+ Messages:'M3 4h18v13H9l-6 5z M7 9h10 M7 13h6',
  Staff:'M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8 12l3 3 5-6',
  'Server.cfg':'M5 3h10l4 4v14H5z M14 3v6h5 M8 13h8 M8 17h6',
  Monitor:'M2 4h20v13H2z M8 21h8 M12 17v4 M5 11h3l2-4 4 7 2-3h3',
@@ -232,7 +235,7 @@ function quick(){
  $('#quickAnnounce').hidden=!can('announce')
  $('#quickPlayers').hidden=!can('players')
  $('#quickConsole').hidden=!can('logs')
- const shortcuts={heal:tr("Heal self"),back:tr("Teleport back"),repair:tr("Repair vehicle"),flip:tr("Flip vehicle")}
+ const shortcuts={heal:tr("Heal self"),repair:tr("Repair vehicle"),flip:tr("Flip vehicle")}
  setMarkup($('#staffShortcuts'),Object.entries(shortcuts).filter(([k])=>tools[k]).map(([k,label])=>button('utility',label,'',k)).join(''))
  $('#expand kbd').textContent=switchKey||'→'
  targetChanged()
@@ -342,6 +345,7 @@ function reset(){
 const nui=(path,data)=>fetch('https://'+GetParentResourceName()+'/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
 if(game)window.addEventListener('message',e=>{
  const a=e.data
+ if(a.kind==='coordinates')return copyPosition(a.text)
  if(a.kind==='open')followPitch=a.followPitch!==false
  if(a.kind==='open'){serverLocale(JSON.parse(a.payload).data.locale);useKeys(a.keys||{});compact=a.mini!==false;active=true;render(JSON.parse(a.payload).data,true);if(a.focusPlayer&&!$('#byid').hidden)$('#target').focus();else if(compact)focusMini()}
  if(a.kind==='flight'){if(a.keys)useKeys(a.keys);$('#flightTip').hidden=!a.on;if(state)state.flying=a.on}
@@ -353,7 +357,7 @@ if(game)window.addEventListener('message',e=>{
   noticeTimer=setTimeout(()=>$('#notice').hidden=true,9000)
  }
 })
-const staffWrites=new Set(['webCreate','webRole','webRemove','groupSave','groupDelete','memberAssign','memberRemove'])
+const staffWrites=new Set(['discordMap','webCreate','webRole','webRemove','groupSave','groupDelete','memberAssign','memberRemove'])
 async function saveStaff(request){
  const saveId=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')
  const body=JSON.stringify({...request,saveId,instance:state.instance})
@@ -455,7 +459,7 @@ function render(s,first){
  if(changed){
   if(!first)page='Overview'
   $('#who').textContent=s.who;$('#exit').textContent=game?tr("Close panel"):tr("Sign out")
-  const pages={Overview:'view',Console:'logs',Monitor:'monitor',Players:'players',Staff:'staff',Resources:'resourceView','Server.cfg':'cfg',Bans:'ban',Schedule:'schedule',Activity:'audit',Settings:'updates'}
+  const pages={Overview:'view',Console:'logs',Monitor:'monitor',Players:'players',Staff:'staff',Discord:'owner',Whitelist:'whitelist',Messages:'messages',Resources:'resourceView','Server.cfg':'cfg',Bans:'ban',Schedule:'schedule',Activity:'audit',Settings:'updates'}
   $('nav').innerHTML=Object.entries(pages).filter(([,r])=>can(r)).map(([k])=>'<button data-page="'+k+'">'+icon(k)+esc(tr(k))+'</button>').join('')
   $('#announce').hidden=!can('announce')
  }
@@ -583,13 +587,105 @@ function refreshFeed(feed){
  feed.dataset.last=cursor
  if(follow)feed.scrollTop=feed.scrollHeight
 }
+const templates={checking:'Checking access',unlinked:'Discord not linked',whitelist:'Whitelist required',blocked:'Access blocked',unavailable:'Verification unavailable',ban:'Ban',kick:'Kick',warn:'Warning',message:'Direct message'}
+function accessPages(){
+ const c=state.community
+ const list=(v)=>Array.isArray(v)?v:[]
+ const roles=list(c.roles),allowed=list(c.allowed),entries=list(c.entries)
+ const row=(name,note)=>'<div class="pad gateNote"><strong>'+esc(tr(name))+'</strong><p>'+esc(tr(note))+'</p></div>'
+ if(page==='Discord'){
+  const actions=(c.connected?button('discordRefresh','Refresh roles'):'')+(!game?button('discordConnect',c.connected?'Change token':'Connect bot','primary'):'')
+  const status=c.connected?(c.status||'Configured'):'Not connected'
+  const roleRows=roles.map(r=>{
+   const group=state.staff.groups.find(g=>g.discord===r.id)
+   return item('@'+r.name,r.id,(allowed.includes(r.id)?'<small class="gateOk">'+esc(tr('Whitelist'))+'</small>':'')+(group?button('discordMap',group.name,'',group.id):''))
+  }).join('')
+  const mappings=state.staff.groups.map(g=>item(g.name,roles.find(r=>r.id===g.discord)?.name||(g.discord?'Missing role · '+g.discord:tr('No Discord role')),button('discordMap',tr('Map role'),'',g.id))).join('')
+  const details=item(status,c.guild||tr('Connect a bot to load your server roles.'),actions)+
+    (c.checked?row('Last role refresh',new Date(c.checked).toLocaleString()):'')+
+    row('Player verification','VI:MP 0.3.8+ · Launcher → Settings → Discord account → Link Discord.')+
+    (!game&&!c.connected?row('Bot setup','Create a bot in the Discord Developer Portal and invite it to your server. Administrator and Manage Roles are unnecessary.'):'')+
+    (game?row('Bot token','Use the owner web panel to manage the bot token.'):'')+
+    (c.connected&&!game?'<div class="pad">'+button('discordRemove','Disconnect bot','danger')+'</div>':'')
+  return '<div class="gateColumns"><div class="stack">'+card(tr('Discord server'),details)+card(tr('Staff roles'),row('Automatic F11 access','Manual assignments come first. Otherwise the highest mapped Discord role wins. No web login is created.')+mappings)+'</div>'+card(tr('Discord roles')+' · '+roles.length,roleRows||empty(tr('No roles loaded.')) )+'</div>'
+ }
+ if(page==='Whitelist'){
+  const rules=row(c.enabled?'Whitelist enabled':'Whitelist off','New connections only. Bans and manual blocks take priority. An allowed license or any selected Discord role grants entry.')+
+   roles.filter(r=>allowed.includes(r.id)).map(r=>item('@'+r.name,r.id)).join('')+
+   allowed.filter(id=>!roles.some(r=>r.id===id)).map(id=>item(tr('Missing role'),id)).join('')+
+   (!allowed.length?empty(tr('No Discord roles selected.')):'')
+  const access=entries.map(e=>item(e.name,(e.allow?tr('Allowed'):tr('Blocked'))+' · '+e.staff+(e.reason?' · '+e.reason:''),button('accessRemove','Remove','danger',e.hash))).join('')
+  return '<div class="gateColumns">'+card(tr('Join rules'),rules,button('saveWhitelist','Edit rules','primary'))+
+   card(tr('Manual access')+' · '+entries.length,access||empty(tr('No manual entries.')),button('accessAdd','Add player','primary'))+'</div>'
+ }
+ const groups=[['Join messages',['checking','unlinked','whitelist','blocked','unavailable']],['Staff messages',['kick','ban','warn','message']]]
+ return '<div class="stack">'+card(tr('Message tags'),row('$user · $Staff · $reason · $duration · $invite','Select a message to edit it and preview the result. Tags ignore capitalization.')+item(tr('Discord invite'),c.invite||'—',button('editMessage','Edit','','invite')))+
+  '<div class="gateColumns">'+groups.map(([title,keys])=>card(tr(title),keys.map(k=>item(tr(templates[k]),c.messages[k],button('editMessage','Edit','',k))).join(''))).join('')+'</div></div>'
+}
+function accessDialog(op,key){
+ const c=state.community,revision=c.revision,roles=Array.isArray(c.roles)?c.roles:[]
+ const allowed=Array.isArray(c.allowed)?c.allowed:[]
+ const info=text=>'<p>'+esc(tr(text))+'</p>'
+ if(op==='discordConnect'){
+  return modal(tr('Connect Discord'),info('Invite a bot to your Discord server. Copy the server ID using Developer Mode. Enter the raw bot token, not the application secret.')+
+   field(tr('Server ID'),'guild','',c.guild)+
+   '<label>'+esc(tr('Bot token'))+'<input type="password" name="token" autocomplete="off" required maxlength="256"></label>'+
+   info('The token is encrypted on this Windows account. It is never sent to players.'),tr('Verify and save'),f=>({op,revision,...f}))
+ }
+ if(op==='discordRefresh')return run({op,revision})
+ if(op==='discordRemove')return modal(tr("Disconnect bot"),info("Clear whitelist roles and staff mappings before disconnecting."),tr('Disconnect'),()=>({op,revision}))
+ if(op==='discordMap'){
+  const g=state.staff.groups.find(x=>x.id===key)
+  if(!g)return
+  const items=roles.filter(r=>!state.staff.groups.some(x=>x.id!==key&&x.discord===r.id))
+  const opts=[['',tr('No Discord role')],...items.map(r=>[r.id,r.name+' · '+r.id])]
+  return modal(g.name,selectStaff('Discord role','discord',opts,g.discord,false)+info("Everyone with this Discord role gets this group's F11 permissions.")+(g.id==='owner'?'<label class="confirmOwner"><input type="checkbox" name="confirmed"> '+esc(tr("I understand this grants full Owner access."))+'</label>':''),tr('Save'),f=>{
+   if(g.id==='owner'&&f.discord&&!f.confirmed)throw Error(tr('Confirm Owner access first.'))
+   return {op,group:key,discord:f.discord,confirmed:!!f.confirmed}
+  })
+ }
+ if(op==='saveWhitelist'){
+  const picks=roles.map(r=>'<label><input type="checkbox" name="role'+esc(r.id)+'" '+(allowed.includes(r.id)?'checked':'')+'>'+esc(r.name)+'</label>').join('')
+  return modal(tr('Join rules'),selectStaff('Whitelist','enabled',[['off',tr('Off')],['on',tr('Enabled')]],c.enabled?'on':'off')+
+    info('Whitelist rules apply to new connections, including staff. Add your own license or role before enabling.')+
+    (picks?'<div class="staffChecks">'+picks+'</div>':info('Connect Discord to select roles, or add a manual entry.')),tr('Save'),f=>({op,revision,enabled:f.enabled==='on',allowed:roles.filter(r=>f['role'+r.id]).map(r=>r.id)}))
+ }
+ if(op==='accessAdd'){
+  const opts=[['',tr('Enter a license')],...state.players.map(playerChoice)]
+  modal(tr('Manual access'),selectStaff('Player','ref',opts,key,false)+'<div id="manualLicense">'+field(tr('Name'),'name','', '',false)+field(tr('License'),'license','license:…','',false)+'</div>'+
+   selectStaff('Access','rule',[['allow',tr('Allow')],['block',tr('Block')]],'allow')+field(tr('Reason'),'reason','','',false)+info('Saving replaces any previous entry for this license.'),tr('Save'),f=>({op,revision,ref:f.ref,name:f.name,license:f.license,allow:f.rule==='allow',reason:f.reason}))
+  const sel=$('#modal [name=ref]')
+  sel.onchange=()=>$('#manualLicense').hidden=!!sel.value
+  sel.onchange()
+  return
+ }
+ if(op==='accessRemove')return modal(tr('Remove entry'),info('The normal whitelist rules will apply on the next join.'),tr('Remove'),()=>({op,revision,hash:key}))
+ if(op==='editMessage'){
+  const save=edits=>({op:'saveMessages',revision,messages:c.messages,invite:c.invite,...edits})
+  if(key==='invite')return modal(tr('Discord invite'),field(tr('Invite URL'),'invite','https://discord.gg/…',c.invite,false),tr('Save'),f=>save({invite:f.invite}))
+  const samples={user:'Alex',staff:'Jordan',reason:'Server rules',duration:'1h',invite:c.invite||'https://discord.gg/example'}
+  const tags=['$user',...(['blocked','kick','ban','warn','message'].includes(key)?['$Staff','$reason']:[]),...(key==='ban'?['$duration']:[]),'$invite']
+  modal(tr(templates[key]),area(tr('Message'),'template',c.messages[key])+'<div class="row tagStrip">'+tags.map(tag=>button('insertTag',tag,'',tag)).join('')+button('defaultText','Reset','',key)+'</div><small>'+esc(tr('Preview'))+'</small><div id="gatePreview"></div>',tr('Save'),f=>save({messages:{...c.messages,[key]:f.template}}))
+  const input=$('#modal textarea')
+  input.maxLength=400;input.required=true
+  input.oninput=()=>$('#gatePreview').textContent=input.value.replace(/\$([a-z]+)/gi,(s,k)=>samples[k.toLowerCase()]??s)
+  input.oninput()
+  return
+ }
+ const input=$('#modal textarea')
+ if(op==='insertTag')input.setRangeText(key,input.selectionStart,input.selectionEnd,'end')
+ else input.value=c.defaults[key]
+ input.oninput();input.focus()
+}
+
 function show(){
  query='';frozen=null
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page))
  $('#title').textContent=tr(page)
  if(page==='Server.cfg'){showConfig();return}
  let html=''
- if(page==='Overview'||page==='Console'){
+ if(['Discord','Whitelist','Messages'].includes(page))html='<div id="gatePage"></div>'
+ else if(page==='Overview'||page==='Console'){
   const consoleBox=card(tr("Live console"),logTools()+'<div id="feed"></div>'+(can('console')?("<form id=\"cmd\"><b>›</b><input aria-label=\""+esc(tr("VI:MP command"))+"\" placeholder=\"players, resources, refresh, ensure name…\" autocomplete=\"off\" required maxlength=\"512\"><button>"+esc(tr("Send"))+"</button></form>"):''),'<div class="row">'+button('pause',tr("Pause"))+button('copy',tr("Copy log"))+'</div>')
   html='<div class="grid"><div class="column">'+(can('logs')?consoleBox:can('players')?card(tr("Connected players"),'<div id="list"></div>'):'')+(can('monitor')?card(tr("Recent activity"),'<div id="recent"></div>',button('monitor',tr("View history"))):'')+'</div><div id="side" class="stack"></div></div>'
   if(page==='Console')html='<div class="consolePage">'+consoleBox+'</div>'
@@ -664,17 +760,67 @@ function rolePicker(key,current=''){
  return selectStaff("Web role",key,[['',tr("Choose…")],...roles],current)
 }
 function playerChoice(p){return [p.ref,'#'+p.id+' · '+p.name]}
-function playerRow(p,s){
+async function openProfile(ref){
+ const previous=page,session=epoch
+ try{
+  const p=await api({op:'profile',ref})
+  if(!active||previous!==page||session!==epoch||$('dialog[open]')||!state.players.some(q=>q.ref===ref))return
+  const stat=(k,v)=>'<div><small>'+esc(tr(k))+'</small><strong>'+esc(v)+'</strong></div>'
+  const identity=(label,value)=>value?'<div class="profileId"><small>'+esc(tr(label))+'</small><code>'+esc(value)+'</code>'+button('copyProfile','Copy','',value)+'</div>':''
+  const facts=stat('Server ID','#'+p.id)+stat('Ping',p.ping==null?'—':p.ping+' ms')+stat('Observed',duration(Math.max(0,Math.floor((p.clock-p.since)/1000))))+
+   (p.group?stat('Staff role',p.group+' · '+p.source):'')+(p.access?stat('Whitelist',tr(p.access)):'')
+  const history=Array.isArray(p.history)?p.history:[]
+  const entries=p.history?'<h3>'+esc(tr('Recent staff activity'))+'</h3><div class="caseRows">'+(history.map(h=>'<article><small>'+esc(new Date(h.time).toLocaleString())+' · '+esc(h.who)+'</small><p><b>'+esc(h.op==='note'?tr('Note'):tr('Requested')+' · '+h.op)+'</b> '+esc(h.text)+'</p></article>').join('')||empty(tr('No entries yet.')))+'</div>':''
+  const actions=playerActions({...state.players.find(q=>q.ref===ref),...p},state)
+  const body='<div class="profile"><div class="profileStats">'+facts+'</div>'+identity('License',p.license)+identity('ACE',''+(p.license?'identifier.'+p.license:''))+identity('Discord',p.discord)+
+    '<div class="row">'+actions+'</div>'+entries+(p.notes?area(tr('Private staff note'),'text'):'')+'</div>'
+  modal(p.name,body,tr('Save note'),f=>({op:'playerNote',ref,text:f.text}))
+  if(p.notes){
+   const note=$('#modal textarea')
+   note.required=true;note.maxLength=240
+  }else{
+   $('#modal .primary').remove()
+   $('#modal [data-op=cancel]').textContent=tr('Close')
+   submit=()=>null
+  }
+ }catch(e){toast(e.message)}
+}
+async function copyPosition(text){
+ try{
+  await navigator.clipboard.writeText(text)
+  toast(tr('Coordinates copied')+' · '+text)
+ }catch{
+  const dialog=$('#coordinateBox'),input=dialog.querySelector('input')
+  await nui('coordinateFocus',{on:true})
+  input.value=text
+  dialog.showModal();input.focus();input.select()
+ }
+}
+if(game){
+ const dialog=document.createElement('dialog')
+ dialog.id='coordinateBox'
+ dialog.innerHTML='<h2>'+esc(tr("Coordinates"))+'</h2><p>'+esc(tr('Press Ctrl+C to copy'))+'</p><input aria-label="Coordinates" readonly><footer><button type="button">'+esc(tr('Close'))+'</button></footer>'
+ document.body.append(dialog)
+ dialog.querySelector('button').onclick=()=>dialog.close()
+ dialog.onclose=()=>nui('coordinateFocus',{on:false})
+}
+
+function playerActions(p,s){
  const tools={teleport:tr("Go to"),bring:tr("Bring"),passenger:tr("Join vehicle"),revivePlayer:tr("Revive")}
  const movement=game&&String(p.id)!==String(s.selfId)?Object.entries(tools).filter(([op])=>s.tools?.[op]).map(([op,label])=>button(op,label,'',p.ref)).join(''):''
- const controls=movement+(can('moderate')?['Message','Warn','Kick'].map(k=>button(k.toLowerCase(),k,k==='Kick'?'danger':'',p.ref)).join(''):'')+(can('ban')?button('ban',tr("Ban"),'danger',p.ref):'')+(can('staff')&&p.member&&p.member!==s.staff?.actor&&canAssign(p)?button('memberEdit',tr("Staff group"),'',p.ref):'')
+ const controls=movement+(can('whitelist')?button('accessAdd','Whitelist','',p.ref):'')+(can('moderate')?['Message','Warn','Kick'].map(k=>button(k.toLowerCase(),k,k==='Kick'?'danger':'',p.ref)).join(''):'')+(can('ban')?button('ban',tr("Ban"),'danger',p.ref):'')+(can('staff')&&p.member&&p.member!==s.staff?.actor&&canAssign(p)?button('memberEdit',tr("Staff group"),'',p.ref):'')
+ return controls
+}
+function playerRow(p,s){
+ const controls=playerActions(p,s)
  const details=(p.ping==null?tr("Connected"):p.ping+' ms')+(p.since?tr(" · observed ")+duration(Math.max(0,Math.floor((s.clock-p.since)/1000))):'')
  const show=page==='Players'&&can('licenses')
  const license=show?(p.license?'<div class="licenseLine"><code>'+esc(p.license)+'</code><div class="row">'+button('copyLicense',tr("Copy license"),'',p.ref)+button('copyPrincipal',tr("Copy ACE ID"),'',p.ref)+'</div></div>':("<p>"+esc(tr("License unavailable"))+"</p>")):''
- return '<div class="item playerEntry"><div><b>#'+esc(p.id)+' · '+esc(p.name)+'</b><p>'+esc(details)+'</p>'+license+'</div><div class="row">'+controls+'</div></div>'
+ return '<div class="item playerEntry"><div>'+button('profile','#'+p.id+' · '+p.name+'  →','profileOpen',p.ref)+'<p>'+esc(details)+'</p>'+license+'</div><div class="row">'+controls+'</div></div>'
 }
 function update(){
  const s=state,feed=$('#feed'),list=$('#list')
+ if($('#gatePage')&&s.community)setMarkup($('#gatePage'),page==='Whitelist'&&!s.community.entries?empty(tr('Loading…')):accessPages())
  if($('#groups')&&s.staff){
   const {groups,members,web=[]}=s.staff
   const roleName=id=>groups.find(g=>g.id===id)?.name||tr("Unknown")
@@ -686,7 +832,7 @@ function update(){
   }).join('')||empty(tr("No staff logins yet. Grant access to create one.")))
   setMarkup($('#groups'),groups.map(g=>{
    const used=members.some(m=>m.group===g.id)||web.some(u=>u.role===g.id)
-   const actions=g.edit?button('groupEdit',tr("Edit"),'',g.id)+(used?'':button('groupDelete',tr("Delete"),'danger',g.id)):''
+   const actions=(can('owner')?button('discordMap','Discord','',''+g.id):'')+(g.edit?button('groupEdit',tr("Edit"),'',g.id)+(used||g.discord?'':button('groupDelete',tr("Delete"),'danger',g.id)):'')
    return item(g.name,g.rights.length+tr(" permissions · ")+members.filter(m=>m.group===g.id).length+tr(" members"),actions)
   }).join(''))
   setMarkup($('#members'),members.map(m=>{
@@ -740,7 +886,7 @@ function modal(title,html,label,fn){
  submit=fn;$('dialog').showModal()
 }
 $('dialog').addEventListener('close',()=>{
- if(!$('dialog').open&&$('#staffSecret')){
+ if(!$('dialog').open&&($('#staffSecret')||$('#modal [name=token]'))){
   $('#modal').replaceChildren()
   typingUntil=0
   if(active)poll()
@@ -756,6 +902,7 @@ $('#modal').onsubmit=async e=>{
  $('#problem').textContent=''
  try{
   const request=submit(Object.fromEntries(new FormData(e.target)))
+  if(!request)return
   if(request.op==='apply')e.target.inert=true
   const result=await api(request)
   if(b.isConnected)$('dialog').close()
@@ -790,6 +937,13 @@ document.addEventListener('click',async e=>{
  if(b.dataset.page){page=b.dataset.page;show();poll();return}
  const {op,key}=b.dataset
  if(!op)return
+ if(['discordConnect','discordRemove','discordRefresh','discordMap','saveWhitelist','accessAdd','accessRemove','editMessage','insertTag','defaultText'].includes(op))return accessDialog(op,key)
+ if(op==='profile')return openProfile(key)
+ if(op==='copyProfile'){
+  try{await navigator.clipboard.writeText(key);toast(tr("Copied"))}
+  catch{const range=document.createRange();range.selectNodeContents(b.previousElementSibling);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);toast(tr("Press Ctrl+C to copy"))}
+  return
+ }
  if(op==='utility')return tool({op:key})
  if(['teleport','bring','passenger','revivePlayer'].includes(op)){
   const p=state.players.find(x=>x.ref===key)

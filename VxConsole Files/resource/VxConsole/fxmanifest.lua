@@ -1,7 +1,7 @@
 fx_version 'cerulean'
 game 'common'
 author 'BIG MIGS'
-version '0.2.8'
+version '0.2.9'
 server_script 'server.lua'
 client_scripts { 'config.lua', 'client.lua' }
 ui_page 'ui/index.html'

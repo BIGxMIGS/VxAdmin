@@ -1,4 +1,4 @@
-# VxConsole 0.2.8 · Windows
+# VxConsole 0.2.9 · Windows
 
 [English](#english) · [Español](#español) · [Deutsch](#deutsch) · [Русский](#русский) · [Français](#français)
 
@@ -224,7 +224,7 @@ For **2** or **3**, follow [Remote access](#remote-access) before signing in. HT
 - **Owner** has all permissions, including staff and server settings.
 - **Head Admin** adds resource controls, restarts, schedules, audit history and console commands to Admin access.
 - **Admin** can read logs and resources, view licenses, ban and use player and vehicle tools.
-- **Moderator** can view players and history, message, warn, kick, announce and teleport to a player or back.
+- **Moderator** can view players and history, message, warn, kick, announce and teleport to a player or coordinates.
 
 **Staff → Assign player** grants F11 and creates a web login for the connected player. Verify the player before assigning a role. The login uses their in-game name, with unsupported characters replaced and a number added if needed. Send the one-time password privately. The license identifies the player after reconnects and name changes.
 
@@ -232,13 +232,43 @@ For **2** or **3**, follow [Remote access](#remote-access) before signing in. HT
 
 **Staff → + Group** creates a role for both panels. View resources permits inspection. Manage resources also enables start, restart and stop. Only give updates, configuration and staff permissions to trusted operators. Reassign all users before deleting a role. Existing installations keep custom groups and old web permissions.
 
+## Staff commands and profiles
+
+Use **/vxhelp** in chat for the commands available to your role. Press Enter to run a command. F11 access is required.
+
+| Command | Action |
+| --- | --- |
+| `/tp 12` | Go to player 12 on foot. |
+| `/tp -152.25, 48, 73.5` | Teleport to exact X, Y, Z coordinates on foot. Spaces also work. Check the height before teleporting. |
+| `/coords` | Copy your current X, Y, Z. If automatic copying is blocked, use Ctrl+C in the selected field. |
+| `/bring 12` · `/tpcar 12` | Bring a player to you or join their vehicle as a passenger. |
+| `/noclip` · `/heal` · `/fix` · `/flip` | Toggle flight, heal yourself, repair your vehicle or turn it upright. |
+| `/revive` · `/revive 12` | Revive yourself or a player using vimp-death. |
+| `/warn 12 reason` · `/dm 12 message` · `/announce message` | Warn a player, send a private message or broadcast to everyone. |
+
+Click a player’s name in **Players** to view session details, identifiers, staff role, whitelist overrides and recent staff activity according to your permissions. Notes and moderation requests follow the player’s license. The panel keeps the latest 2,000 entries across players and shows up to 15 per profile. Requested actions indicate a request was queued. Direct messages are excluded from profile history.
+
+## Discord, whitelist and messages
+
+**Link your own Owner account first.** Join VI:MP, then open **Staff → Web logins → Link player** next to your login. Select your online player and save. Press F11 after the bridge syncs. Use Tab for the full panel. You do not need a second account or another ACE line.
+
+1. Use a VI:MP build with verified Discord identifiers (tested against the v0.3.8 source). Players link in **Launcher → Settings → Discord account → Link Discord**. Both the launcher and server must support this. Check [VI:MP’s guide](https://github.com/VI-MP/VI-MP/blob/v0.3.8/docs/DISCORD.md) if identifiers are missing.
+2. Create a bot in the [Discord Developer Portal](https://discord.com/developers/applications). Invite it to your Discord server using the **bot** scope. It reads the server’s roles and individual memberships. It does not need Administrator or Manage Roles. In Discord enable Developer Mode and right-click your server to copy its ID.
+3. In the **Owner web panel → Discord → Connect bot**, enter that server ID and the bot token. Use local loopback or trusted HTTPS. VxConsole encrypts the token under your Windows account. Re-enter it if you move hosts. Never put it in Lua, server.cfg or screenshots. Click **Refresh roles** after changing Discord roles.
+4. **Whitelist → Add player** lets you allow your own license first. **Edit rules** enables the gate and accepts any checked role. Rules apply to new joins only. Bans always win. When enabled, manual blocks and allows override Discord. Role-based joins fail closed if verification fails. Other whitelist resources remain independent.
+5. **Staff → Discord** next to a group maps a role to F11, even if the whitelist is off. The first matching role in the displayed Discord list wins. A manual VxConsole membership takes priority. Automatic grants refresh in the background and expire if verification fails. They do not create permanent web logins. Mapping Owner grants full control to every holder of that role.
+6. **Messages** lets you edit, preview, reset and save join checks, refusals, kicks, bans, warnings and direct messages. Use `$user`, `$Staff`, `$reason`, `$duration` and `$invite`. Tags ignore case. Add your Discord invite in this tab. Older bans without an actor display “Server”.
+
+Back up the private folder before upgrading. The gate starts off. The bot token and saved rules are stored in private/community.json. Keep that folder private. When updating manually, update the manager and the deployed resource together. With VI:MP and VxConsole stopped, run `& '.\Start VxConsole.bat' deploy` in PowerShell beside the launcher, then start the BAT normally.
+
+
 ## Find or reset the owner password
 
 **Open PowerShell** on the server. In File Explorer, open the folder containing the BAT, type `powershell` in the address bar and press **Enter**.
 
 ### View the encrypted desktop backup
 
-Run this with the v0.2.8 BAT under the same Windows account that started VxConsole. The server can stay running.
+Run this with the v0.2.9 BAT under the same Windows account that started VxConsole. The server can stay running.
 
 ```powershell
 & '.\Start VxConsole.bat' login
@@ -257,7 +287,7 @@ Anyone using that Windows account can retrieve the login. Keep desktop copies pr
 & '.\Start VxConsole.bat' account
 ```
 
-3. With v0.2.8 and an older BAT, enter **?** at **Account name** to check the backup. If none exists, run the command again.
+3. With v0.2.9 and an older BAT, enter **?** at **Account name** to check the backup. If none exists, run the command again.
 4. To reset, enter the **exact existing owner name** shown, then enter **owner** for the role. A different name creates another account.
 5. Save the new password, close PowerShell and double-click the BAT.
 
