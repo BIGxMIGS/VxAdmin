@@ -23,7 +23,7 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.2.3", Repo="BIGxMIGS/bm_console";
+ const string Version="0.2.4", Repo="BIGxMIGS/bm_console";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();
@@ -142,7 +142,7 @@ public static partial class BM {
   string password=Token().Substring(0,32),user="admin-"+Token().Substring(0,12);
   C.A("accounts").Add(Account(user,password,"owner"));
   Must(!File.Exists(P(Priv,"first-login.txt")),"A login file already exists. Check your original private folder.");
-  Install(true);Save(Config,C);LoginFile(user,password);
+  Install(true);Save(Config,C);LoginFile(user,password);SaveOwnerLogin(user,password);
  }
  static void LoginFile(string name,string password){
   Write(P(Priv,"first-login.txt"),U.GetBytes("BM Console\r\n"+Origin+"\r\n\r\nUsername: "+name+"\r\nPassword: "+password+"\r\n\r\nSave these before signing in. This file is removed after the owner signs in.\r\n"));
@@ -174,6 +174,10 @@ public static partial class BM {
    var prior=P(Path.GetDirectoryName(Home),"private");
    if(Path.GetFileName(Home)=="runtime"&&File.Exists(P(prior,"config.json"))&&File.Exists(P(Home,"service.mjs")))Priv=prior;
    Desktop=mode=="desktop";
+   if(mode=="login"){
+    Config=Safe(P(Priv,"config.json"));Must(File.Exists(Config),"No installed BM Console configuration found.");
+    C=Read(Config);ShowOwnerLogins();return 0;
+   }
    PrivateFolder();
    using(var lease=new FileStream(Safe(P(Priv,"panel.lock")),FileMode.OpenOrCreate,FileAccess.Write,FileShare.None)){
     Boot(mode);if(mode=="account"||mode=="remove"||mode=="deploy"||mode=="setup")return 0;

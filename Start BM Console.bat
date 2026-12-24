@@ -10,7 +10,7 @@ echo   BM Console   /   VI:MP
 echo   Starting the panel. Keep this window open.
 echo.
 set "BM_ACTION=desktop"
-for %%A in (setup account remove deploy panel start) do if /i "%~1"=="%%A" set "BM_ACTION=%%A"
+for %%A in (setup login account remove deploy panel start) do if /i "%~1"=="%%A" set "BM_ACTION=%%A"
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -Command ^
  "$ErrorActionPreference='Stop'; try {" ^
  "$folder=[Environment]::CurrentDirectory; $source=@('Core','Access','Host','Panel','Maintenance','Resources','Editor') | ForEach-Object { [IO.Path]::Combine($folder,$_+'.cs') };" ^

@@ -267,6 +267,27 @@ if(game)window.addEventListener('message',e=>{
   noticeTimer=setTimeout(()=>$('#notice').hidden=true,9000)
  }
 })
+const staffWrites=new Set(['webCreate','webRole','webRemove','groupSave','groupDelete','memberAssign','memberRemove'])
+async function saveStaff(request){
+ const saveId=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')
+ const body=JSON.stringify({...request,saveId,instance:state.instance})
+ const started=Date.now(),session=epoch
+ for(let attempt=0;attempt<2;attempt++){
+  if(attempt){
+   await new Promise(resolve=>setTimeout(resolve,450))
+   if(!active||session!==epoch||Date.now()-started>20000)break
+  }
+  let response
+  try{
+   response=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body,signal:AbortSignal.timeout(15000)})
+   if(response.status===401)reset()
+   return await response.json()
+  }catch(err){
+   if(response&&!response.ok)throw Error('Staff save rejected (HTTP '+response.status+'). Check your session and panel address.')
+  }
+ }
+ throw Error('Could not confirm this save. Reconnect using the address in BM Console, then check Staff before trying again. If a login exists without a password, revoke it and grant access again.')
+}
 async function api(request){
  let result
  if(game){
@@ -276,6 +297,8 @@ async function api(request){
    pending.set(id,r=>{clearTimeout(timer);pending.delete(id);resolve(r)})
    nui('api',{id,request}).catch(reject)
   })
+ }else if(staffWrites.has(request.op)){
+  result=await saveStaff(request)
  }else{
   const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request),signal:request.op==='state'?AbortSignal.timeout(10000):undefined})
   if(r.status===401)reset()

@@ -40,8 +40,51 @@ public static partial class BM {
   var salt=Token();return O("name",name,"role",role,"salt",salt,"hash",Derive(password,salt),"format","pbkdf2-sha256-600000");
  }
  static D User(string name){return C.Rows("accounts").FirstOrDefault(x=>x.S("name")==name);}
+ // Separate installations and owners. The backup is never sent to the web panel.
+ static string OwnerFile(string name){
+  string desktop=Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+  Must(!String.IsNullOrWhiteSpace(desktop)&&Directory.Exists(desktop),"Windows Desktop unavailable");
+  return Safe(P(desktop,"BM Console Login - "+Hash(C.S("key")+"|"+name).Substring(0,16)+".txt"));
+ }
+ static void SaveOwnerLogin(string name,string password){
+  try{
+   string file=OwnerFile(name);
+   byte[] clear=U.GetBytes(Json(O("name",name,"password",password)));
+   try{
+    var encrypted=ProtectedData.Protect(clear,null,DataProtectionScope.CurrentUser);
+    string note="BM Console owner login - encrypted for this Windows account.\r\n"+
+     "Open PowerShell beside Start BM Console.bat and run:\r\n& '.\\Start BM Console.bat' login\r\n"+
+     "Older launcher? Close the manager, run the BAT with account and enter ? at Account name.\r\nKeep this file private.\r\n\r\n";
+    Write(file,U.GetBytes(note+Convert.ToBase64String(encrypted)+"\r\n"));
+   }finally{Array.Clear(clear,0,clear.Length);}
+  }catch(Exception){Console.WriteLine("  Desktop backup unavailable. Save the owner login in a password manager.");}
+ }
+ static void ShowOwnerLogins(){
+  bool found=false;
+  foreach(var owner in C.Rows("accounts").Where(x=>x.S("role")=="owner")){
+   try{
+    string file=OwnerFile(owner.S("name"));
+    if(!File.Exists(file))continue;
+    byte[] clear=ProtectedData.Unprotect(Convert.FromBase64String(File.ReadAllLines(file).Last()),null,DataProtectionScope.CurrentUser);
+    try{
+     var entry=(D)Parse(U.GetString(clear));
+     string password=entry.S("password");
+     if(entry.S("name")!=owner.S("name")||!Equal(Derive(password,owner.S("salt")),owner.S("hash")))continue;
+     Console.WriteLine("  Panel: "+C.S("origin")+"\n  Username: "+entry.S("name")+"\n  Password: "+password);
+     found=true;
+    }finally{Array.Clear(clear,0,clear.Length);}
+   }catch(Exception){continue;}
+  }
+  if(!found)Console.WriteLine("  No valid desktop backup for this Windows account. Sign in as owner or use the account command to reset.");
+  else Console.WriteLine("  Keep these details private. Close this terminal when finished.");
+ }
  static void ManageAccount(bool remove=false){
-  var name=Ask("Account name >");Must(Regex.IsMatch(name,@"^[a-zA-Z0-9_-]{2,32}$"),"Invalid username");
+  Console.WriteLine("  Owner accounts: "+String.Join(", ",C.Rows("accounts").Where(x=>x.S("role")=="owner").Select(x=>x.S("name"))));
+  Console.WriteLine("  Enter the exact existing name to reset its password. A new name creates an account.");
+  if(!remove)Console.WriteLine("  Enter ? to view saved desktop logins without changing accounts.");
+  var name=Ask("Account name >");
+  if(!remove&&name=="?"){ShowOwnerLogins();return;}
+  Must(Regex.IsMatch(name,@"^[a-zA-Z0-9_-]{2,32}$"),"Invalid username");
   var old=User(name);if(old!=null)C.A("accounts").Remove(old);
   var password=Token().Substring(0,32);
   if(!remove){
@@ -49,8 +92,9 @@ public static partial class BM {
    C.A("accounts").Add(Account(name,password,role));
   }else Must(old!=null,"Account not found");
   Must(C.Rows("accounts").Any(a=>a.S("role")=="owner"),"Keep at least one owner");
-  Save(Config,C);string first=P(Priv,"first-login.txt");
+  Backup(Config);Save(Config,C);string first=P(Priv,"first-login.txt");
   if(File.Exists(first)&&File.ReadAllLines(first).Contains("Username: "+name))File.Delete(first);
+  if(!remove&&User(name).S("role")=="owner")SaveOwnerLogin(name,password);
   if(!remove)Console.WriteLine("Save this login now. Username: "+name+"  Password: "+password);
  }
  static void Uninstall(){ManageAccount(true);}
@@ -369,7 +413,10 @@ static object ManageWebLogin(string who,D a){
    while(next.Count(x=>x.S("name")==name)>=32)next.Remove(next.First(x=>x.S("name")==name));
    next.Add(O("id",Hash(raw),"name",name,"issued",Now(),"stamp",Stamp(user)));
    Save(SessionFile,next);Sessions=next;Audit(name,"signed in");
-   if(user.S("role")=="owner")try{File.Delete(P(Priv,"first-login.txt"));}catch{Log("Remove the first-login file manually");}
+   if(user.S("role")=="owner"){
+    SaveOwnerLogin(name,password);
+    try{File.Delete(P(Priv,"first-login.txt"));}catch{Log("Remove the first-login file manually");}
+   }
    return raw;
   }
  }
@@ -441,6 +488,42 @@ static object ManageWebLogin(string who,D a){
    }
   }
  }
+ // Only authenticated Staff writes are replayable. Never serialize receipts into session files.
+ sealed class StaffReceipt {
+  public string Digest;public long Until;public byte[] Data;
+ }
+ static readonly Dictionary<string,StaffReceipt> Receipts=new Dictionary<string,StaffReceipt>();
+ static void ExpireReceipts(){
+  lock(Gate){
+   long now=Now();
+   foreach(var k in Receipts.Where(x=>x.Value.Until<=now).Select(x=>x.Key).ToList())Receipts.Remove(k);
+  }
+ }
+ static object StaffWrite(string sessionId,D user,D a){
+  var rights=Permissions[user.S("role")].Split(' ');
+  Must(rights.Contains("staff"));
+  Must(a.S("instance")==Instance,"Panel restarted. Refresh Staff and check the change.");
+  Must(Regex.IsMatch(a.S("saveId"),@"\A[a-f0-9]{32}\z"));
+  ExpireReceipts();
+  string key=sessionId+a.S("saveId"),digest=Hash(Json(a));
+  StaffReceipt previous;
+  if(Receipts.TryGetValue(key,out previous)){
+   Must(previous.Digest==digest,"This save has already been used.");
+   byte[] copy=(byte[])previous.Data.Clone();
+   try{
+    ProtectedMemory.Unprotect(copy,MemoryProtectionScope.SameProcess);
+    return Parse(U.GetString(copy).TrimEnd('\0'));
+   }finally{Array.Clear(copy,0,copy.Length);}
+  }
+  Must(Receipts.Count<256,"Too many staff changes. Wait one minute.");
+  var result=ActionFor(user.S("name"),rights,a,false);
+  var json=Json(result);
+  byte[] bytes=new byte[((U.GetByteCount(json)+15)/16)*16];
+  U.GetBytes(json,0,json.Length,bytes,0);
+  ProtectedMemory.Protect(bytes,MemoryProtectionScope.SameProcess);
+  Receipts[key]=new StaffReceipt{Digest=digest,Until=Now()+60000,Data=bytes};
+  return result;
+ }
  static object Web(string ip,Map h,D a,ref string extra){
   var cookie=Tls==null?"bmconsole":"__Host-bmconsole";
   var flags="; Path=/; HttpOnly; SameSite=Strict"+(Tls!=null?"; Secure":"");
@@ -455,6 +538,8 @@ static object ManageWebLogin(string who,D a){
    if(session==null)throw new HttpFailure(401,"Sign in to continue");
    if(op=="logout"){Sessions.Remove(session);Save(SessionFile,Sessions);extra="Set-Cookie: "+cookie+"="+flags+"; Max-Age=0\r\n";return O("data",true);}
    user=User(session.S("name"));expires=session.N("issued")+86400000;
+   if(a.ContainsKey("saveId")&&new[]{"groupSave","groupDelete","memberAssign","memberRemove","webCreate","webRole","webRemove"}.Contains(op))
+    return O("data",StaffWrite(id,user,a));
   }
   var result=ActionFor(user.S("name"),Permissions[user.S("role")].Split(' '),a,false);
   if(op=="state")((D)result)["sessionExpires"]=expires;

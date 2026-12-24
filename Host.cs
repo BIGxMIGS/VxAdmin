@@ -134,6 +134,7 @@ public static partial class BM {
  }
  static string Clock(long t){return DateTimeOffset.FromUnixTimeMilliseconds(t).UtcDateTime.ToString("HH:mm",CultureInfo.InvariantCulture);}
  static void Tick(){
+  ExpireReceipts();
   long now=Now();
   if(Manager!=""&&!Stopping&&now>=ManagerCheck){
    ManagerCheck=now+2000;try{MonitorManager();}catch{Identity="";Ping=0;}
