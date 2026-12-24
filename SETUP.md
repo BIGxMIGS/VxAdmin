@@ -1,4 +1,4 @@
-# VxConsole 0.2.10 · Windows
+# VxConsole 0.2.11 · Windows
 
 [English](#english) · [Español](#español) · [Deutsch](#deutsch) · [Русский](#русский) · [Français](#français)
 
@@ -248,6 +248,14 @@ Use **/vxhelp** in chat for the commands available to your role. Press Enter to 
 
 Click a player’s name in **Players** to view session details, identifiers, staff role, whitelist overrides and recent staff activity according to your permissions. Notes and moderation requests follow the player’s license. The panel keeps the latest 2,000 entries across players and shows up to 15 per profile. Requested actions indicate a request was queued. Direct messages are excluded from profile history.
 
+## Reports and staff chat
+
+- **Players** can type `/vxreport` to create a private report, check replies or respond. Use `/report` too when JDM Admin is absent. The two panels keep separate queues. Each player can have three active reports.
+- **Staff** can open Reports in F11 or the web panel. Claim a ticket to reply. Private notes stay with staff. Unclaim to hand it over, or close and reopen it as needed. Owners can release another staff member’s claim.
+- **Notifications** appear under the bell at the top of the panel. Select an alert to jump to the conversation. Mark all read clears your unread count. Players receive alerts for staff replies. Staff receive alerts for new tickets and player replies.
+- **Staff chat** is shared across F11 and web. Assign Manage reports and Staff chat separately under Staff. The standard moderation groups receive both on upgrade if they still have moderation access. Custom groups require manual selection. Existing ACE-only servers can grant `VxConsole.reports` and `VxConsole.staffChat` alongside `VxConsole.open`.
+- **Storage** stays on the server in `VxConsole Files/private/support.json`. Protect it with your other private settings. The panel keeps up to 150 reports, the first message and latest 59 entries in each, and 60 staff chat messages. At capacity, new reports replace the oldest closed report.
+
 ## Discord, whitelist and messages
 
 Open **Discord → Bot setup & server ID** for guided setup. If the launcher shows a linked account but the game asks you to link Discord, fully exit the game, update the launcher and game client, then launch directly into the same public server address as other players. If needed, unlink and relink on the gaming PC. A missing verified ID is checked before Discord roles.
@@ -270,7 +278,7 @@ Back up the private folder before upgrading. The gate starts off. The bot token 
 
 ### View the encrypted desktop backup
 
-Run this with the v0.2.10 BAT under the same Windows account that started VxConsole. The server can stay running.
+Run this with the v0.2.11 BAT under the same Windows account that started VxConsole. The server can stay running.
 
 ```powershell
 & '.\Start VxConsole.bat' login
@@ -289,7 +297,7 @@ Anyone using that Windows account can retrieve the login. Keep desktop copies pr
 & '.\Start VxConsole.bat' account
 ```
 
-3. With v0.2.10 and an older BAT, enter **?** at **Account name** to check the backup. If none exists, run the command again.
+3. With v0.2.11 and an older BAT, enter **?** at **Account name** to check the backup. If none exists, run the command again.
 4. To reset, enter the **exact existing owner name** shown, then enter **owner** for the role. A different name creates another account.
 5. Save the new password, close PowerShell and double-click the BAT.
 

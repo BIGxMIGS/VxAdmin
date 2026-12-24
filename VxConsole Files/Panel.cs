@@ -232,7 +232,7 @@ public static partial class BM {
   }
  }
 
- static D Capabilities=O("whitelist","Manage whitelist","messages","Customize messages","players","View players","monitor","View server history","resourceView","View resources","staff","Manage staff and web logins","power","Start and stop game","schedule","Edit schedules","audit","Read staff activity","updates","Manage updates and server folders","cfg","Edit server.cfg","open","Open staff menu","logs","Read console","console","Run console commands","resources","Manage resources","restart","Restart game","announce","Announcements","moderate","Message, warn and kick","ban","Ban and unban","licenses","View player licenses","noclip","Noclip","reviveSelf","Revive self","revivePlayer","Revive others","teleport","Go to player","bring","Bring player","passenger","Join vehicle","heal","Heal self","repair","Repair vehicle","flip","Flip vehicle");
+ static D Capabilities=O("reports","Manage reports","staffChat","Staff chat","whitelist","Manage whitelist","messages","Customize messages","players","View players","monitor","View server history","resourceView","View resources","staff","Manage staff and web logins","power","Start and stop game","schedule","Edit schedules","audit","Read staff activity","updates","Manage updates and server folders","cfg","Edit server.cfg","open","Open staff menu","logs","Read console","console","Run console commands","resources","Manage resources","restart","Restart game","announce","Announcements","moderate","Message, warn and kick","ban","Ban and unban","licenses","View player licenses","noclip","Noclip","reviveSelf","Revive self","revivePlayer","Revive others","teleport","Go to player","bring","Bring player","passenger","Join vehicle","heal","Heal self","repair","Repair vehicle","flip","Flip vehicle");
  static string License(string id){string license=Snap.Obj("licenses").S(id);return Regex.IsMatch(license,@"^license:[a-zA-Z0-9]{1,120}$")?license:"";}
  static string MemberId(string id){string license=License(id);return license==""?"":Hash(Key+"\0"+license);}
  static string[] Assigned(string id){
@@ -280,6 +280,12 @@ public static partial class BM {
     foreach(var u in users)u["role"]=legacy;
    }
    C["staff"]=Staff;Backup(Config);Save(Config,C);
+  }
+  if(!Staff.B("deskVersion")){
+   foreach(var g in Staff.Rows("groups").Where(x=>new[]{"moderator","admin","headAdmin"}.Contains(x.S("id"))&&x.A("rights").Contains("moderate"))){
+    foreach(string key in new[]{"reports","staffChat"})if(!g.A("rights").Contains(key))g.A("rights").Add(key);
+   }
+   Staff["deskVersion"]=true;Backup(Config);Save(Config,C);
   }
   State.Remove("staff");
  }
@@ -437,11 +443,136 @@ public static partial class BM {
    if(Samples.Count>120)Samples.RemoveAt(0);
   }
  }
+// Only the bridge can enter the player inbox. Its owner comes from the live snapshot.
+ static D Desk;
+ static string DeskPath(){return Safe(P(Priv,"support.json"));}
+ static D Support(){
+  if(Desk==null)Desk=File.Exists(DeskPath())?Read(DeskPath()):O("tickets",new L(),"chat",new L(),"serial",0);
+  return Desk;
+ }
+ static string StaffIdentity(string who,string actor){
+  var member=actor!=""?MemberId(actor):(User(who)??new D()).S("member");
+  if(member!="")return member;
+  return actor!=""?"session:"+actor:"web:"+Hash(who);
+ }
+ static D Alerts(string identity,bool staff,long seen){
+  var db=Support();string key=Hash((staff?"staff:":"player:")+identity);
+  var read=db.Obj("read");long last=read.N(key);
+  var items=db.Rows("notifications").Where(n=>n.S("to")==(staff?"staff":identity)).Take(30).ToArray();
+  if(seen>last&&items.Any(n=>n.N("id")==seen)){
+   ThrottleDesk("read:"+key,500);
+   var marks=new D();
+   foreach(var pair in read)if(read.N(pair.Key)>db.N("alertSerial")-300)marks[pair.Key]=pair.Value;
+   marks[key]=seen;
+   var previous=db.Get("read");db["read"]=marks;
+   try{Save(DeskPath(),db);}catch{db["read"]=previous;throw;}
+   last=seen;
+  }
+  return O("read",last,"items",items.Select(n=>O("id",n.N("id"),"ticket",n.N("ticket"),"time",n.N("time"),"text",n.S("text"))).ToArray());
+ }
+ static D Inbox(D a,string identity,bool staff){
+  var db=Support();var rows=new L();D selected=null;
+  foreach(var t in db.Rows("tickets").Where(x=>staff||x.S("member")==identity).OrderByDescending(x=>x.N("updated"))){
+   var row=O("id",t.N("id"),"title",t.S("title"),"category",t.S("category"),"status",t.S("status"),"reporter",t.S("reporter"),"agent",t.S("agent"),"updated",t.N("updated"),"mine",staff&&identity==t.S("assigned"));
+   rows.Add(row);
+   if(t.N("id")==a.N("ticket")){
+    selected=(D)Parse(Json(row));row=selected;
+    if(staff&&Live()){
+     var online=Snap.Rows("players").FirstOrDefault(p=>MemberId(p.S("ref"))==t.S("member"));
+     if(online!=null)row["ref"]=online.S("ref");
+    }
+    row["thread"]=t.Rows("thread").Where(m=>staff||m.S("kind")!="note").ToArray();
+   }
+  }
+  return O("rows",rows,"selected",selected);
+ }
+ static readonly Dictionary<string,long> DeskLimits=new Dictionary<string,long>();
+ static void ThrottleDesk(string key,long ms){
+  long now=Now(),until;
+  Must(!DeskLimits.TryGetValue(key,out until)||until<=now,"Please wait before sending again.");
+  if(DeskLimits.Count>500)foreach(var k in DeskLimits.Where(x=>x.Value<=now).Select(x=>x.Key).ToArray())DeskLimits.Remove(k);
+  DeskLimits[key]=now+ms;
+ }
+ static object PlayerInbox(D envelope){
+  var actor=envelope.S("actorRef");var player=Snap.Rows("players").FirstOrDefault(p=>p.S("ref")==actor);
+  var identity=MemberId(actor);
+  Must(Live()&&player!=null&&identity!="","Reconnect with a VI:MP license to open reports.");
+  var a=envelope.Obj("request");
+  if(a.S("action")=="read")return O("data",O("personal",true,"locale",Locale,"rights",new[]{"personal"},"who",player.S("name"),"phase","My reports","live",true,"alerts",Alerts(identity,false,a.N("seen")),"desk",Inbox(a,identity,false)));
+  Must(a.S("action")=="create"||a.S("action")=="reply");
+  return O("data",TicketChange(a,identity,player.S("name"),false,false));
+ }
+ static object TicketChange(D a,string identity,string who,bool staff,bool owner){
+  var db=Support();string action=a.S("action");long now=Now();
+  var next=O("notifications",db.A("notifications"),"alertSerial",db.N("alertSerial"),"read",db.Obj("read"),"serial",db.N("serial"),"chat",db.A("chat"),"tickets",new L(db.A("tickets")));
+  var tickets=next.A("tickets");string text="",kind=staff?"staff":"player";
+  if(action=="chat"){
+   Must(staff);text=Valid(a.S("text"),800);
+   ThrottleDesk("chat:"+identity,600);
+   var chat=new L(db.A("chat"));chat.Add(O("who",who,"time",now,"text",text,"kind","staff"));
+   if(chat.Count>60)chat.RemoveAt(0);
+   next["chat"]=chat;Save(DeskPath(),next);Desk=next;return true;
+  }
+  D t;
+  if(action=="create"){
+   Must(!staff);
+   string category=Valid(a.S("category"),40);
+   Must(new[]{"Player report","Bug report","General assistance","Lost item","Vehicle issue","Rule violation","Other"}.Contains(category),"Choose a report category.");
+   Must(db.Rows("tickets").Count(x=>x.S("member")==identity&&x.S("status")!="Closed")<3,"You already have three active reports.");
+   if(tickets.Count>=150){
+    var oldest=db.Rows("tickets").Where(x=>x.S("status")=="Closed").OrderBy(x=>x.N("updated")).FirstOrDefault();
+    Must(oldest!=null,"Report queue full. Contact staff.");tickets.Remove(oldest);next["notifications"]=db.Rows("notifications").Where(n=>n.N("ticket")!=oldest.N("id")).Cast<object>().ToList();
+   }
+   text=Valid(a.S("text"),800);
+   t=O("id",db.N("serial")+1,"status","Open","member",identity,"title",Valid(a.S("title"),80),"category",category,"reporter",who,"thread",new L());
+   next["serial"]=t.N("id");tickets.Add(t);
+  }else{
+   var original=db.Rows("tickets").FirstOrDefault(x=>x.N("id")==a.N("ticket"));
+   Must(original!=null&&(staff||original.S("member")==identity),"Report unavailable.");
+   t=(D)Parse(Json(original));tickets[tickets.IndexOf(original)]=t;
+   bool mine=t.S("assigned")==identity,open=t.S("status")=="Open",closed=t.S("status")=="Closed";
+   if(action=="reply"||action=="note"){
+    Must(!closed&&(action=="note"?staff:!staff||mine),"Claim the report before replying.");
+    text=Valid(a.S("text"),800);if(action=="note")kind="note";
+   }else{
+    Must(staff);kind="event";
+    if(action=="claim"&&open){t.Set("assigned",identity).Set("agent",who).Set("status","Claimed");text="Claimed the report";}
+    else if(action=="release"&&!closed&&!open&&(mine||owner)){t.Set("assigned","").Set("agent","").Set("status","Open");text="Released the report";}
+    else if(action=="close"&&!closed&&(open||mine||owner)){t["status"]="Closed";text="Closed the report";}
+    else if(action=="reopen"&&closed){
+     Must(db.Rows("tickets").Count(x=>x.S("member")==t.S("member")&&x.S("status")!="Closed")<3,"Player already has three active reports.");
+     t.Set("assigned","").Set("agent","").Set("status","Open");text="Reopened the report";
+    }else throw new Notice("Report changed or assigned to another staff member.");
+   }
+  }
+  ThrottleDesk((action=="create"?"create:":"ticket:")+identity,action=="create"?10000:staff?100:1500);
+  var thread=t.A("thread");thread.Add(O("kind",kind,"time",now,"who",who,"text",text));
+  if(thread.Count>60)thread.RemoveAt(1);
+  if(kind!="note")t["updated"]=now;
+  if(action=="create"||action=="reply"){
+   var alerts=new L(next.A("notifications"));long seq=db.N("alertSerial")+1;
+   string label=action=="create"?"New report":staff?"Staff reply":"Player reply";
+   alerts.Insert(0,O("id",seq,"to",staff?t.S("member"):"staff","ticket",t.N("id"),"time",now,"text",label+" #"+t.N("id")+" · "+t.S("title")));
+   if(alerts.Count>300)alerts.RemoveAt(300);
+   next.Set("notifications",alerts).Set("alertSerial",seq);
+  }
+  Save(DeskPath(),next);Desk=next;
+  if(Live()&&Jobs.Count<48&&kind!="note"){
+   if(!staff)Job("reportPing",O("text","Report #"+t.N("id")+(action=="create"?" opened":" · new reply")),"Reports");
+   else{
+    var target=Snap.Rows("players").FirstOrDefault(p=>MemberId(p.S("ref"))==t.S("member"));
+    if(target!=null)Job("message",O("ref",target.S("ref"),"text","Report #"+t.N("id")+" updated · /vxreport"),"Reports");
+   }
+  }
+  return t.N("id");
+ }
+
  static object Bridge(string route,D a){
   if(route=="/admit"){Must(Running(),"Server offline");return Admission(a);}
   string[] rights;
   lock(Gate){
    Must(Running(),"Server offline");
+   if(route=="/inbox")return PlayerInbox(a);
    if(route=="/sync"){
     foreach(string k in new[]{"players","resources","bans","results"})if(a.Get(k) is D&&a.Obj(k).Count==0)a[k]=new L();
     Must(a.Get("players") is L&&a.Get("resources") is L&&a.Get("bans") is L);
@@ -460,7 +591,7 @@ public static partial class BM {
    Must(!a.B("mapped")||group!=null,"Access changed");
    if(group!=null)rights=group;
    else{
-    var ace="moderate ban announce resources resourceView restart licenses logs console".Split(' ').Where(r=>a.A("rights").Contains(r)).ToList();
+    var ace="reports staffChat moderate ban announce resources resourceView restart licenses logs console".Split(' ').Where(r=>a.A("rights").Contains(r)).ToList();
     if(ace.Contains("resources"))ace.Add("resourceView");
     rights=ace.Concat(new[]{"view","players","monitor"}).Distinct().ToArray();
    }
@@ -496,6 +627,16 @@ public static partial class BM {
     "events",Events.Cast<D>().Where(x=>can("monitor")&&(x.S("kind")!="player"||can("players"))).Where(x=>x.S("kind")!="resource"||can("resourceView")).Take(page!=""&&page!="Monitor"?4:game?30:150).ToArray(),
     "peak",Peak,"bridgeAge",Ping==0?null:(object)(Now()-Ping),"countdown",Due==0?null:(object)Due,
     "samples",!can("monitor")||page!=""&&page!="Monitor"?new D[0]:Samples.Cast<D>().Skip(game?Math.Max(0,Samples.Count-30):0).Select(x=>O("time",x.Get("time"),"players",x.Get("players"),"running",can("resourceView")?x.Get("running"):null,"memory",x.Get("memory"))).ToArray());
+   if(can("reports")){
+    state["alerts"]=Alerts(StaffIdentity(who,actorRef),true,a.N("seen"));
+    state["openReports"]=Support().Rows("tickets").Count(t=>t.S("status")=="Open");
+    if(page=="Reports")state["desk"]=Inbox(a,StaffIdentity(who,actorRef),true);
+   }
+   if(can("staffChat")){
+    var chat=Support().A("chat");
+    state["chatTime"]=chat.Count==0?0:((D)chat.Last()).N("time");
+    if(page=="Staff chat")state["chat"]=chat;
+   }
    if(!game)state["instance"]=Instance;return state;
   }
  }
@@ -543,6 +684,10 @@ static void RecordPlayer(string id,string who,string op,string text){
 
  static object ActionFor(string who,string[] rights,D a,bool game,string actorRef=""){
   var op=Valid(a.S("op"),24);Action<string> need=r=>Must(rights.Contains(r));
+  if(op=="desk"){
+   need(a.S("action")=="chat"?"staffChat":"reports");
+   lock(Gate)return TicketChange(a,StaffIdentity(who,actorRef),who,true,rights.Contains("owner"));
+  }
   if(op=="profile"||op=="playerNote")return Profile(who,rights,a);
   if(op=="state")return Status(who,rights,a,game,actorRef);
   if(new[]{"discordConnect","discordRefresh","discordRemove","saveWhitelist","accessAdd","accessRemove","saveMessages"}.Contains(op))return CommunityAction(who,rights,a,game);

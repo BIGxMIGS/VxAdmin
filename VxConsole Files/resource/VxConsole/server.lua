@@ -149,6 +149,18 @@ local function handleRequest(id,request,n)
     local function send(result) TriggerClientEvent('VxConsole:reply',tonumber(id),n,json.encode(result)) end
     if (limits[id] or 0)>GetGameTimer() then return send({error='Please wait a moment'}) end
     limits[id]=GetGameTimer()+(request.op=='state' and 30 or 250)
+    if request.op=='inbox' then
+        if not cfg or not refs[id] then return send({error='Waiting for the game bridge. Try again shortly.'}) end
+        local session=refs[id]
+        local clean={action=request.action,ticket=tonumber(request.ticket),seen=tonumber(request.seen),title=request.title,category=request.category,text=request.text}
+        for k,v in pairs(clean) do
+            if k~='ticket' and k~='seen' and (type(v)~='string' or #v>3200) then return send({error='Invalid report'}) end
+        end
+        if clean.action=='read' then limits[id]=GetGameTimer()+200 end
+        return post('/inbox',{actorRef=session,request=clean},function(result)
+            if refs[id]==session then send(result or {error='Report service unavailable'}) end
+        end)
+    end
     if not allowed(id,'open') then return send({error='ACE access denied'}) end
     local ok,encoded=pcall(json.encode,request)
     if not ok or #encoded>20000 then return send({error='Request too large'}) end
@@ -190,7 +202,7 @@ local function handleRequest(id,request,n)
         return send({data='Revive sent to #'..target})
     end
     local session,rights=ref(id),{}
-    for _,p in ipairs({'moderate','ban','announce','resources','resourceView','restart','licenses','logs','console','teleport'}) do
+    for _,p in ipairs({'reports','staffChat','moderate','ban','announce','resources','resourceView','restart','licenses','logs','console','teleport'}) do
         if allowed(id,p) then rights[#rights+1]=p end
     end
     if allowed(id,'console') and not allowed(id,'logs') then
@@ -287,7 +299,23 @@ for name in pairs(commands) do
     RegisterCommand(name,function(src,args)runStaffCommand(src,name,args)end,false)
 end
 
+local function openInbox(src)
+    if tonumber(src) and tonumber(src)>0 then handleRequest(tostring(src),{op='inbox',action='read'},-3) end
+end
+RegisterCommand('vxreport',openInbox,false)
+-- Leave the JDM command alone on installations with both resources.
+if not GetResourceState or not ({started=true,starting=true,stopped=true})[GetResourceState('jdm_admin')] then
+    RegisterCommand('report',openInbox,false)
+end
 local function execute(j)
+    if j.op=='reportPing' then
+        for id in pairs(refs) do
+            if allowed(id,'open') and allowed(id,'reports') then
+                TriggerClientEvent('VxConsole:notice',tonumber(id),'Reports',j.text,nil,cfg.locale,false)
+            end
+        end
+        return
+    end
     if j.op=='resource' then
         local valid={start=true,stop=true,restart=true,ensure=true}
         assert(valid[j.verb] and j.name:match('^[%w_%-][%w_%.%-]*$') and j.name:lower()~=res)

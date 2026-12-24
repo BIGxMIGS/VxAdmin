@@ -90,14 +90,14 @@ RegisterNetEvent('VxConsole:reply', function(id, payload)
         SendNUIMessage({kind='notice', title='VxConsole', text=result.error or result.data})
         return
     end
-    if id == 0 or id == -2 then
+    if id == 0 or id == -2 or id == -3 then
         if result.error then
             SendNUIMessage({kind='notice', title='VxConsole', text=result.error})
             return
         end
         active = true
         SetNuiFocus(true, true)
-        SendNUIMessage({kind='open',payload=payload,keys=binds,followPitch=followPitch,focusPlayer=id==-2,mini=id==-2 or VxConsole.MiniFirst~=false})
+        SendNUIMessage({kind='open',payload=payload,keys=binds,volume=tonumber(VxConsole.AlertVolume) or 0.45,alertFile=VxConsole.AlertFile,followPitch=followPitch,focusPlayer=id==-2,mini=id~=-3 and (id==-2 or VxConsole.MiniFirst~=false)})
     elseif active then
         SendNUIMessage({kind='reply', id=id, payload=payload})
     end
