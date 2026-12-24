@@ -1,5 +1,5 @@
-$ErrorActionPreference = 'Stop'
-$source = Join-Path (Split-Path $PSScriptRoot) 'VxConsole Files'
+﻿$ErrorActionPreference = 'Stop'
+$source = Join-Path (Split-Path $PSScriptRoot) 'VxAdmin\VxAdmin Files'
 $work = (New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('VxConsole-test-' + [guid]::NewGuid()))).FullName
 # Use the real update flow, with network and process operations replaced by test doubles.
 $hostFile = [IO.File]::ReadAllText((Join-Path $source 'Host.cs'))
@@ -17,7 +17,7 @@ public static partial class BM {
  static bool TestActive=true;
  public static void TestBuildMetadata(string dir) {
   Root=dir;Manager="";C=new D();State=new D();
-  Data=Folder(P(dir,"server"));Target=Folder(P(Data,"resources","VxConsole"));
+  Data=Folder(P(dir,"server"));Target=Folder(P(Data,"resources","VxAdmin"));
   Exe=P(dir,"vimp-server.exe");File.WriteAllText(Exe,"fixture");
   File.WriteAllText(P(Data,"server.cfg"),"# fixture");
   var meta=P(Folder(P(dir,"server-updates")),"installed.json");

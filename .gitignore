@@ -7,3 +7,8 @@ bridge.json
 *.zip
 server.cfg
 node_modules/
+
+/VxAdmin/VI-MP/
+/VxAdmin/servers/
+Staff HTTPS.cer
+first-login.txt

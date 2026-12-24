@@ -1,0 +1,182 @@
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Sockets;
+using System.Net.Security;
+using System.Net.Http;
+using System.Collections;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Diagnostics;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Web.Script.Serialization;
+using System.Globalization;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using L=System.Collections.Generic.List<object>;
+using Map=System.Collections.Generic.Dictionary<string,string>;
+public static partial class BM {
+ // Windows PowerShell 5.1 may pass socket handles to Notepad or the game.
+ [System.Runtime.InteropServices.DllImport("kernel32.dll",SetLastError=true)]
+ static extern bool SetHandleInformation(IntPtr handle,uint mask,uint flags);
+ static readonly List<System.Net.Sockets.TcpListener> BoundPorts=new List<System.Net.Sockets.TcpListener>();
+ static void OwnSocket(System.Net.Sockets.Socket socket){
+  if(Environment.OSVersion.Platform==PlatformID.Win32NT&&!SetHandleInformation(socket.Handle,1,0))
+   throw new System.ComponentModel.Win32Exception();
+ }
+ static void ReleasePorts(){
+  lock(BoundPorts){
+   foreach(var server in BoundPorts)try{server.Stop();}catch{}
+   BoundPorts.Clear();
+  }
+ }
+
+
+
+ static bool UnixHost {get{return Environment.OSVersion.Platform==PlatformID.Unix;}}
+ static TcpListener BridgeListener;
+ static bool NativeNode;
+ static string DockerTitle="",DockerId="",ContainerId="",DockerSince="",DockerHealth="",DockerCpu="",DockerRam="";
+ static long DockerSample;
+ static bool DockerNode {get{return DockerId!="";}}
+ static readonly object FleetLock=new object();
+ static string DockerExe(){
+  var path=P(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Docker","Docker","resources","bin","docker.exe");
+  Must(File.Exists(path),"Install Docker Desktop for Windows and start its Linux engine.");return path;
+ }
+ static string ExecFile(string exe,string[] args,int timeout,string error,bool combined=false){
+  Must(args.All(x=>!String.IsNullOrEmpty(x)&&x.IndexOfAny(new[]{'"','\0','\r','\n'})<0&&!x.EndsWith(@"\")),"Invalid argument");
+  var p=new ProcessStartInfo(exe,String.Join(" ",args.Select(x=>"\""+x+"\""))){
+   UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,
+   StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8
+  };
+  foreach(string key in new[]{"DOCKER_CONTEXT","DOCKER_HOST","DOCKER_TLS_VERIFY","DOCKER_CERT_PATH","DOCKER_CONFIG","BUILDX_BUILDER","BUILDKIT_HOST"})p.EnvironmentVariables.Remove(key);
+  var output=new StringBuilder();
+  using(var proc=new Process{StartInfo=p}){
+   DataReceivedEventHandler read=(sender,e)=>{if(e.Data!=null)lock(output){if(output.Length<1500000)output.AppendLine(Cut(e.Data,16384));}};
+   proc.OutputDataReceived+=read;
+   proc.ErrorDataReceived+=combined?read:new DataReceivedEventHandler((sender,e)=>{});
+   proc.Start();proc.BeginOutputReadLine();proc.BeginErrorReadLine();
+   if(!proc.WaitForExit(timeout)){try{proc.Kill();}catch{}throw new Notice(error+" Timed out. Check Docker Desktop.");}
+   proc.WaitForExit();Must(proc.ExitCode==0,error);
+   return output.ToString().Trim();
+  }
+ }
+ static string Docker(int seconds,string error,params string[] args){
+  return ExecFile(DockerExe(),new[]{"--host","npipe:////./pipe/docker_engine"}.Concat(args).ToArray(),seconds*1000,error,args[0]=="logs");
+ }
+ static string Engine(){
+  string info=Docker(8,"Start Docker Desktop and switch to Linux containers.","version","--format","{{.Server.Os}}/{{.Server.Arch}}");
+  Must(info=="linux/amd64"||info=="linux/arm64","Docker Desktop must be running Linux containers (x64 or ARM64).");
+  return info=="linux/amd64"?"x64":"arm64";
+ }
+ static bool HexId(string value,int n){return value!=null&&value.Length==n&&Regex.IsMatch(value,@"\A[a-f0-9]+\z");}
+ static D InspectContainer(string cid,string node){
+  Must(HexId(cid,64),"Invalid container ID");
+  var row=(D)Parse(Docker(8,"Container unavailable. Check Docker Desktop and the original container.","inspect","--type","container","--format","{{json .}}",cid));
+  Must(row.S("Id")==cid&&(node==""||row.Obj("Config").Obj("Labels").S("io.vxconsole.node")==node),"Wrong container identity");
+  return row;
+ }
+ static string StatusId(D state){
+  if(!state.B("Running"))return "offline";
+  DateTime stamp;
+  var iso=Regex.Replace(state.S("StartedAt"),@"(\.\d{7})\d+Z$","$1Z");
+  Must(DateTime.TryParse(iso,CultureInfo.InvariantCulture,DateTimeStyles.AdjustToUniversal|DateTimeStyles.AssumeUniversal,out stamp),"Cannot read Docker start time");
+  return state.N("Pid")+"-"+stamp.ToFileTimeUtc();
+ }
+ static string DockerManager(string args){
+  var info=InspectContainer(ContainerId,DockerId);
+  var status=info.Obj("State");string id=StatusId(status);
+  if(args=="status"){
+   DockerHealth=status.Obj("Health").S("Status");
+   if(DockerHealth=="")DockerHealth=status.S("Status");
+   return id;
+  }
+  if(args=="start"){
+   Must(id=="offline","Already running");
+   Docker(30,"Docker start failed. Check the port and bind mount.","start",ContainerId);
+  }else{
+   Must(id!="offline"&&args=="stop "+id,"Container changed. Refresh before stopping.");
+   Docker(45,"Docker stop failed.","stop","--time","25",ContainerId);
+  }
+  return "";
+ }
+ static void DockerOutput(){
+  string stamp=DockerSince==""?"10m":DockerSince;
+  var rows=Docker(8,"Docker logs unavailable.","logs","--timestamps","--since",stamp,"--tail","250",ContainerId);
+  foreach(string line in rows.Split('\n').OrderBy(x=>x,StringComparer.Ordinal)){
+   int i=line.IndexOf(' ');if(i<1)continue;
+   string time=line.Substring(0,i);
+   if(!Regex.IsMatch(time,@"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{9}Z$")||String.CompareOrdinal(time,DockerSince)<=0)continue;
+   DockerSince=time;Log(line.Substring(i+1).TrimEnd('\r'));
+  }
+ }
+ static void DockerStats(){
+  if(!Running()||Now()<DockerSample)return;DockerSample=Now()+15000;
+  Background(()=>{
+   var s=(D)Parse(Docker(9,"Container statistics unavailable.","stats","--no-stream","--format","{{json .}}",ContainerId));
+   DockerCpu=Cut(s.S("CPUPerc"),32);DockerRam=Cut(s.S("MemUsage"),80);
+  });
+ }
+ static void BootNode(D init){
+  var node=init.Obj("node");
+  Home=init.S("home");Origin=init.S("origin");Url=new Uri(Origin);Locale=init.S("locale");
+  DockerTitle=node.S("name");DockerId=node.S("id");ContainerId=node.S("cid");
+  Priv=Folder(P(init.S("path"),"private"));Config=P(Priv,"config.json");StateFile=P(Priv,"state.json");
+  Template=P(Home,"resource","VxConsole");LoadCommunity();
+  Root=Safe(node.S("root"));Data=Safe(node.S("data"));Target=Safe(P(Data,"resources","VxConsole"));
+  NativeNode=node.B("native");if(!NativeNode)Template=P(Home,"docker-template");Exe=P(Root,NativeNode&&!UnixHost?"vimp-server.exe":"vimp-server");Manager=NativeNode?"":"docker";
+  bool fresh=!File.Exists(Config);
+  C=fresh?O("accounts",new L{Account("Fleet owner",Token(),"owner")},"key",Token(),"allowedIPs",new L()):Read(Safe(Config));
+  if(NativeNode)C.Set("args",new L{"--cfg",P(Data,"server.cfg")}).Set("recover",true);
+  Key=C.S("key");Must(Key.Length>=32,"Missing server key");
+  C.Set("bridgePort",node.N("bridgePort")).Set("origin",Origin).Set("detectedVersion",node.S("version"));
+  State=File.Exists(StateFile)?Read(Safe(StateFile)):new D();
+  foreach(var k in new[]{"times","broadcasts","links","audit"})if(!State.ContainsKey(k))State[k]=new L();
+  if(fresh)Save(Config,C);
+  InitRoles();LoadSessions();
+  NextCheck=Now()+60000;Install(fresh);
+  BridgeListener=new TcpListener(IPAddress.Loopback,(int)node.N("bridgePort"));Serve(BridgeListener,true,false);
+  Background(()=>{while(!Closing){try{Tick();}catch(Exception e){Log(e.Message);}Thread.Sleep(500);}});
+ }
+ static D NodeSummary(){
+  lock(Gate)return O("console",Version,"busy",Busy,"running",Running(),"online",Live(),"phase",!NativeNode&&Identity==""?"Unavailable":!Running()?"Stopped":Live()?"Online":"Waiting for bridge",
+    "players",Live()?Snap.A("players").Count:0,"health",Identity==""?"":DockerHealth,"usage",Running()?DockerCpu:"","memory",Running()?DockerRam:"");
+ }
+ static readonly string[] StaffOps={"discordMap","groupSave","groupDelete","memberAssign","memberRemove","webCreate","webRole","webRemove"};
+ static object ManagedAction(string session,D a){
+  var user=User("Fleet owner");Must(user!=null&&user.S("role")=="owner");
+  if(StaffOps.Contains(a.S("op")))lock(Gate)return StaffWrite(session,user,a);
+  return ActionFor("Fleet owner",WebRights(user),a,false);
+ }
+ public static string NodeEntry(string json){
+  try{
+   var req=(D)Parse(json);string action=req.S("action");
+   if(action=="boot"){Must(C==null);BootNode(req);return Json(O("ok",true));}
+   Must(DockerNode);
+   if(action=="retire"){
+    lock(Power){lock(Gate){
+     Must(!Running()&&!Stopping&&!Busy&&Retry==0&&!Pending,"Stop the server and wait for maintenance.");
+     Closing=true;BridgeListener.Stop();return Json(O("ok",true));
+    }}
+   }
+   if(action=="shutdown"){Closing=true;ReleasePorts();if(NativeNode){lock(Power){if(Running())Stop(false);}}return Json(O("ok",true));}
+   if(action=="summary")return Json(NodeSummary());
+   if(action=="power"){
+    string op=req.S("op");Must(new[]{"start","stop","restart"}.Contains(op));
+    return Json(O("data",ManagedAction("",O("op",op))));
+   }
+   Must(action=="web");
+   var a=req.Obj("request");string extra="";
+   var result=req.B("admin")?O("data",ManagedAction(req.S("session"),a)):(D)Web(req.S("ip"),new Map{{"cookie",req.S("cookie")}},a,ref extra);
+   return Json(O("result",result,"extra",extra));
+  }catch(HttpFailure e){return Json(O("status",e.Status,"error",e.Message));}
+   catch(Exception e){return Json(O("status",400,"error",e is Notice?e.Message:"Server worker failed. Check the server files and bridge port."));}
+ }
+}

@@ -1,5 +1,5 @@
-$ErrorActionPreference = 'Stop'
-$source = Join-Path (Split-Path $PSScriptRoot) 'VxConsole Files'
+﻿$ErrorActionPreference = 'Stop'
+$source = Join-Path (Split-Path $PSScriptRoot) 'VxAdmin\VxAdmin Files'
 $work = (New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('VxConsole-reports-' + [guid]::NewGuid()))).FullName
 $test = @'
 using System;

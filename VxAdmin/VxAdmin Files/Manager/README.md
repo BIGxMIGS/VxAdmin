@@ -1,0 +1,1 @@
+Start VxAdmin from the parent folder. Keep private/ and desktop login backups confidential. Do not redistribute an installed copy.

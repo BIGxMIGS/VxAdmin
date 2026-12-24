@@ -1,0 +1,148 @@
+{
+ "hooks": [
+  {
+   "file": "Access.cs",
+   "match": "var cookie=(Tls==null?\"\":\"__Host-\")+(LegacyLayout?\"bmconsole\":\"vxconsole\");",
+   "replacement": "var cookie=(Origin.StartsWith(\"https://\")?\"__Host-\":\"\")+\"vxconsole-\"+DockerId;"
+  },
+  {
+   "file": "Access.cs",
+   "match": "(Tls!=null?\"; Secure\":\"\")",
+   "replacement": "(Origin.StartsWith(\"https://\")?\"; Secure\":\"\")"
+  },
+  {
+   "file": "Access.cs",
+   "match": "static string Derive(",
+   "replacement": "[DllImport(\"libcrypto.so.3\")]static extern IntPtr EVP_sha256();\n [DllImport(\"libcrypto.so.3\")]static extern int PKCS5_PBKDF2_HMAC(byte[] pwd,int plen,byte[] salt,int slen,int iterations,IntPtr digest,int len,[Out]byte[] output);\n static string Derive("
+  },
+  {
+   "file": "Access.cs",
+   "match": "Must(BCryptOpen",
+   "replacement": "if(UnixHost){try{Must(PKCS5_PBKDF2_HMAC(p,p.Length,s,s.Length,600000,EVP_sha256(),b.Length,b)==1,\"Password provider unavailable\");return Hex(b);}finally{Array.Clear(p,0,p.Length);}}\n  Must(BCryptOpen"
+  },
+  {
+   "file": "Access.cs",
+   "match": "static void SaveOwnerLogin(string name,string password){",
+   "replacement": "static void SaveOwnerLogin(string name,string password){if(DockerNode)return;"
+  },
+  {
+   "file": "Panel.cs",
+   "match": "GlobalMemoryStatusEx(ref m);",
+   "replacement": "if(UnixHost){\n  foreach(string line in File.ReadLines(\"/proc/meminfo\")){\n   if(line.StartsWith(\"MemTotal:\"))m.total=UInt64.Parse(Regex.Match(line,@\"\\d+\").Value)*1024;\n   if(line.StartsWith(\"MemAvailable:\"))m.free=UInt64.Parse(Regex.Match(line,@\"\\d+\").Value)*1024;\n  }\n  if(m.total>0&&m.free<=m.total)m.load=(uint)((m.total-m.free)*100/m.total);\n }else GlobalMemoryStatusEx(ref m);"
+  },
+  {
+   "file": "Panel.cs",
+   "match": "var members=Staff.A(\"members\");var users=C.A(\"accounts\");",
+   "replacement": "var members=Staff.A(\"members\");var users=C.A(\"accounts\");Must(name!=\"Fleet owner\",\"Reserved account\");"
+  },
+  {
+   "file": "Panel.cs",
+   "match": "\"manage\",Grantable(Group(u.S(\"role\")),rights)",
+   "replacement": "\"manage\",u.S(\"name\")!=\"Fleet owner\"&&Grantable(Group(u.S(\"role\")),rights)"
+  },
+  {
+   "file": "Panel.cs",
+   "match": "if(op==\"state\")return Status",
+   "replacement": "Must(!new[]{\"selfUpdate\",\"paths\",\"serverUpdate\"}.Contains(op),\"Use VxAdmin to manage this install\");if(op==\"state\")return Status"
+  },
+  {
+   "file": "Editor.cs",
+   "match": "static bool Sensitive(string line){",
+   "replacement": "static bool Sensitive(string line){if(Regex.IsMatch(line,@\"(?i)^\\s*endpoint_add_(udp|tcp)\\b\"))return true;"
+  },
+  {
+   "file": "Core.cs",
+   "match": "var pair=O(\"gate\"",
+   "replacement": "var pair=O(\"docker\",!NativeNode,\"gate\""
+  },
+  {
+   "file": "Host.cs",
+   "match": "static string InvokeManager(string args){",
+   "replacement": "static string InvokeManager(string args){if(!NativeNode)return DockerManager(args);"
+  },
+  {
+   "file": "Host.cs",
+   "match": "string folder=P(Data,\"server-logs\")",
+   "replacement": "if(!NativeNode){DockerStats();try{DockerOutput();}catch{}return;}string folder=P(Data,\"server-logs\")"
+  },
+  {
+   "file": "Access.cs",
+   "match": " static object Web(string ip,",
+   "replacement": " static object PersonalLanguage(D user,D a){\n  string code=a.S(\"code\");Must(code==\"\"||Locales.Contains(code),\"Invalid language\");\n  lock(Gate){\n   var current=User(user.S(\"name\"));Must(current!=null&&current.S(\"salt\")==user.S(\"salt\"));\n   string previous=current.S(\"language\");\n   current.Set(\"language\",code);\n   try{Save(Config,C);}catch{current.Set(\"language\",previous);throw;}\n  }\n  return O(\"data\",true);\n }\n static object Web(string ip,"
+  },
+  {
+   "file": "Access.cs",
+   "match": "   granted=WebRights(user);",
+   "replacement": "   granted=WebRights(user);\n   if(op==\"myLanguage\")return PersonalLanguage(user,a);"
+  },
+  {
+   "file": "Access.cs",
+   "match": "((D)result)[\"sessionExpires\"]=expires;",
+   "replacement": "((D)result).Set(\"sessionExpires\",expires).Set(\"myLanguage\",user.S(\"language\"));"
+  },
+  {
+   "file": "Core.cs",
+   "match": "BIGxMIGS/VxConsole",
+   "replacement": "BIGxMIGS/VxAdmin"
+  },
+  {
+   "file": "Maintenance.cs",
+   "match": "var r=(D)Api(Repo,\"releases/latest\");var tag=r.S(\"tag_name\");",
+   "replacement": "var r=O(\"tag_name\",\"v\"+Version);var tag=r.S(\"tag_name\");"
+  },
+  {
+   "file": "Access.cs",
+   "match": "server.ExclusiveAddressUse=true;server.Start(64);break;",
+   "replacement": "server.ExclusiveAddressUse=true;OwnSocket(server.Server);server.Start(64);lock(BoundPorts){if(Closing){server.Stop();return;}BoundPorts.Add(server);}break;"
+  },
+  {
+   "file": "Access.cs",
+   "match": "if(!resume||attempt>=150||e.SocketErrorCode!=SocketError.AddressAlreadyInUse)throw;",
+   "replacement": "if(Closing||attempt>=(resume?150:12)||(e.SocketErrorCode!=SocketError.AddressAlreadyInUse&&e.SocketErrorCode!=SocketError.AccessDenied))throw;"
+  },
+  {
+   "file": "Access.cs",
+   "match": "Console.WriteLine(T(\"Reconnecting…\"));\n    Thread.Sleep(1000);",
+   "replacement": "Console.WriteLine(T(\"Reconnecting…\"));\n    Thread.Sleep(resume?1000:250);"
+  },
+  {
+   "file": "Access.cs",
+   "match": "TcpClient client=server.AcceptTcpClient();",
+   "replacement": "TcpClient client;\n   try{client=server.AcceptTcpClient();}\n   catch(ObjectDisposedException){return;}\n   catch(SocketException){if(Closing)return;throw;}\n   try{OwnSocket(client.Client);}catch{client.Close();continue;}"
+  }
+ ],
+ "languageUI": [
+  {
+   "match": "option.type='button';option.textContent=title",
+   "replacement": "option.type='button';option.textContent=i?i+' · '+title:title"
+  },
+  {
+   "match": "option.onclick=()=>{\n   preferred=languages[i-1]||''\n   try{localStorage.setItem(preferenceKey,preferred)}catch{}",
+   "replacement": "option.onclick=async()=>{\n   const value=languages[i-1]||''\n   if(!game&&state){\n    try{await api({op:'myLanguage',code:value})}catch(e){toast(e.message);return}\n    state.myLanguage=value\n   }else{try{localStorage.setItem(preferenceKey,value)}catch{}}\n   preferred=value"
+  },
+  {
+   "match": " serverLocale(s.locale)",
+   "replacement": " if(!game&&typeof s.myLanguage==='string'&&preferred!==s.myLanguage){\n  preferred=s.myLanguage\n  lang=preferred||s.locale||defaultLang;applyLocale()\n }\n serverLocale(s.locale)"
+  },
+  {
+   "match": ".filter(([,r])=>can(r))",
+   "replacement": ".filter(([k,r])=>can(r)||(k==='Settings'&&!s.personal))"
+  },
+  {
+   "match": " }else if(page==='Settings'){",
+   "replacement": " }else if(page==='Settings'&&!state.maintenance){\n  html=languageSettings()\n }else if(page==='Settings'){"
+  },
+  {
+   "match": "html='<div class=\"stack settings\">'+card(tr(\"Web access\")",
+   "replacement": "html='<div class=\"stack settings\">'+languageSettings()+card(tr(\"Web access\")"
+  },
+  {
+   "match": "function show(){",
+   "replacement": "function languageSettings(){return card(tr('Language'),item(languageNames[languages.indexOf(lang)],'',button('myLanguage','Language')))}\nfunction show(){"
+  },
+  {
+   "match": " if(!op)return\n",
+   "replacement": " if(!op)return\n if(op==='myLanguage')return document.querySelector('.languageButton').click()\n"
+  }
+ ]
+}
