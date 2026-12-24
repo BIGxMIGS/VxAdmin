@@ -88,11 +88,11 @@ RegisterNetEvent('VxConsole:request',function(request,n)
     local id=tostring(source)
     if not tonumber(id) or tonumber(id)<=0 or type(n)~='number' or type(request)~='table' or type(request.op)~='string' then return end
     local function send(result) TriggerClientEvent('VxConsole:reply',tonumber(id),n,json.encode(result)) end
-    if (limits[id] or 0)>GetGameTimer() then return end
+    if (limits[id] or 0)>GetGameTimer() then return send({error='Please wait a moment'}) end
     limits[id]=GetGameTimer()+(request.op=='state' and 30 or 250)
     if not allowed(id,'open') then return send({error='ACE access denied'}) end
     local ok,encoded=pcall(json.encode,request)
-    if not ok or #encoded>1600 then return end
+    if not ok or #encoded>20000 then return send({error='Request too large'}) end
     local op=request.op
     if selfTools[op] or playerTools[op] then
         if not allowed(id,op) then return send({error='Staff access denied'}) end
@@ -131,7 +131,7 @@ RegisterNetEvent('VxConsole:request',function(request,n)
         return send({data='Revive sent to #'..target})
     end
     local session,rights=ref(id),{}
-    for _,p in ipairs({'moderate','ban','announce','resources','restart','licenses','logs','console'}) do
+    for _,p in ipairs({'moderate','ban','announce','resources','resourceView','restart','licenses','logs','console'}) do
         if allowed(id,p) then rights[#rights+1]=p end
     end
     if allowed(id,'console') and not allowed(id,'logs') then
@@ -140,7 +140,7 @@ RegisterNetEvent('VxConsole:request',function(request,n)
     post('/staff',{actorRef=session,rights=rights,who=GetPlayerName(id)..' #'..id,request=request},function(result)
         if refs[id]~=session or not allowed(id,'open') then return end
         for _,p in ipairs(rights) do if not allowed(id,p) then return end end
-        if result and result.data and type(result.data)=='table' then
+        if op=='state' and result and result.data and type(result.data)=='table' then
             -- Preserve JSON empty arrays across the Lua NUI boundary.
             result.data.game=true
             result.data.selfId=id

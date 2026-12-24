@@ -222,7 +222,7 @@ function quick(){
  $('#fullKeys').hidden=!game
  if(!compact)return
  const tools=state.tools||{}
- $('#identity').textContent=state.who.replace(/^ACE /,'')+'   ·   '+state.players.length+tr(" online")
+ $('#identity').textContent=state.who.replace(/^(ACE|F11) /,'')+'   ·   '+(state.count??state.players.length)+tr(" online")
  $('#flight').hidden=!tools.noclip
  $('#mode').textContent=(bindings.noclip?bindings.noclip+' · ':'')+(state.flying?tr("ON"):tr("OFF"))
  $('#restore kbd').hidden=!bindings.reviveSelf
@@ -230,6 +230,7 @@ function quick(){
  $('#restore').hidden=!tools.reviveSelf
  $('#byid').hidden=!tools.revivePlayer
  $('#quickAnnounce').hidden=!can('announce')
+ $('#quickPlayers').hidden=!can('players')
  $('#quickConsole').hidden=!can('logs')
  const shortcuts={heal:tr("Heal self"),back:tr("Teleport back"),repair:tr("Repair vehicle"),flip:tr("Flip vehicle")}
  setMarkup($('#staffShortcuts'),Object.entries(shortcuts).filter(([k])=>tools[k]).map(([k,label])=>button('utility',label,'',k)).join(''))
@@ -378,7 +379,7 @@ async function api(request){
  if(game){
   result=await new Promise((resolve,reject)=>{
    const id=++reqId
-   const timer=setTimeout(()=>{pending.delete(id);reject(Error(tr("Staff request timed out")))},7500)
+   const timer=setTimeout(()=>{pending.delete(id);reject(Error(tr("Staff request timed out")))},request.op==='state'?7500:60000)
    pending.set(id,r=>{clearTimeout(timer);pending.delete(id);resolve(r)})
    nui('api',{id,request}).catch(reject)
   })
@@ -436,6 +437,11 @@ function render(s,first){
   if(switched){cfgDraft=null;$('dialog').close()}
  }
  const changed=first||switched||JSON.stringify(state?.rights)!==JSON.stringify(s.rights)
+ if(changed&&!first){cfgDraft=null;lines=[];cursor=0;frozen=null;$('#modal').replaceChildren();$('dialog').close()}
+ if(s.staff){
+  for(const k of ['groups','members','web'])if(!Array.isArray(s.staff[k]))s.staff[k]=[]
+  for(const g of s.staff.groups)if(!Array.isArray(g.rights))g.rights=[]
+ }
  for(const k of ['players','resources','bans','rights','times','logs','links','audit','broadcasts','events','samples'])if(!Array.isArray(s[k]))s[k]=[]
  state=s
  $('#login').hidden=true;$('#app').hidden=false
@@ -449,7 +455,7 @@ function render(s,first){
  if(changed){
   if(!first)page='Overview'
   $('#who').textContent=s.who;$('#exit').textContent=game?tr("Close panel"):tr("Sign out")
-  const pages={Overview:'view',Console:'logs',Monitor:'view',Players:'view',Staff:'staff',Resources:'resources','Server.cfg':'updates',Bans:'ban',Schedule:'schedule',Activity:'audit',Settings:'updates',Updates:can('updates')?'none':'view'}
+  const pages={Overview:'view',Console:'logs',Monitor:'monitor',Players:'players',Staff:'staff',Resources:'resourceView','Server.cfg':'cfg',Bans:'ban',Schedule:'schedule',Activity:'audit',Settings:'updates'}
   $('nav').innerHTML=Object.entries(pages).filter(([,r])=>can(r)).map(([k])=>'<button data-page="'+k+'">'+icon(k)+esc(tr(k))+'</button>').join('')
   $('#announce').hidden=!can('announce')
  }
@@ -457,14 +463,14 @@ function render(s,first){
  $('#phase').classList.toggle('online',s.live)
  $('#countdown').hidden=!s.countdown
  if(s.countdown)$('#countdown').innerHTML=("<b>"+esc(tr("Restart in "))+"")+duration(Math.max(0,Math.ceil((s.countdown-s.clock)/1000)))+'</b>'+(can('restart')?button('cancelCountdown',tr("Cancel restart")):'')
- const stats=[['Players',s.live?s.players.length+' / '+s.max:'—','Players'],[tr("Uptime"),s.uptime?duration(s.uptime):'—','Schedule']]
- if(can('resources'))stats.push([tr("Running resources"),s.live?s.resources.filter(r=>r.state==='started').length:'—','Resources'])
+ const stats=[['Players',s.live?(s.count??s.players.length)+' / '+s.max:'—','Players'],[tr("Uptime"),s.uptime?duration(s.uptime):'—','Schedule']]
+ if(can('resourceView'))stats.push([tr("Running resources"),s.live?s.resources.filter(r=>r.state==='started').length:'—','Resources'])
  if(s.host)stats.push([tr("Host memory"),Math.round((1-s.host.free/s.host.total)*100)+tr("% used"),'Activity'])
  const statBox=$('#stats')
  if(statBox.childElementCount!==stats.length||changed)statBox.innerHTML=stats.map(([k,v,i])=>'<article>'+icon(i)+'<small>'+esc(tr(k).toUpperCase())+'</small><b>'+esc(v)+'</b></article>').join('')
  else stats.forEach(([,v],i)=>{const el=statBox.children[i].querySelector('b');if(el.textContent!==String(v))el.textContent=v})
  if(s.logs.length){lines=lines.concat(s.logs).slice(-800);cursor=lines.at(-1).id}
- if(game){quick();if(compact)return}
+ if(game){quick();if(compact){if(changed)$('#content').replaceChildren();return}}
  if(changed)show()
  else update()
 }
@@ -479,7 +485,7 @@ function versionRows(s,detail=false){
   }
   const actionable=['missing','update','unknown','pending'].includes(v.kind)
   const dest=v.kind==='missing'?'paths':k
-  const click=!detail&&actionable
+  const click=!detail&&actionable&&can('updates')
   const tag=click?'button':'div'
   return '<'+tag+' class="versionRow '+esc(v.kind)+'"'+(click?' data-op="versionDetail" data-key="'+dest+'"':'')+'><span><b>'+name+'</b><em>'+esc(v.version?'v'+v.version:'—')+'</em></span><span class="versionStatus">'+esc(systemMessage(v.label))+(v.latest?' · '+esc(v.latest):'')+(click?'  →':'')+'</span></'+tag+'>'
  }).join('')
@@ -495,7 +501,7 @@ function listingCard(s){
 }
 function versionCard(s){
  const checked=s.versions?.updatedAt
- return card(tr("Versions"),versionRows(s)+'<div class="checked">'+(checked?tr("Checked ")+new Date(checked).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+tr(" · every 6h"):tr("Checking releases…"))+'</div>',button('versionDetail',tr("View"),'', 'versions'))
+ return card(tr("Versions"),versionRows(s)+'<div class="checked">'+(checked?tr("Checked ")+new Date(checked).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+tr(" · every 6h"):tr("Checking releases…"))+'</div>',can('updates')?button('versionDetail',tr("View"),'', 'versions'):'')
 }
 function activityEntry(time,label,message,kind){
  const date=new Date(time)
@@ -520,7 +526,8 @@ function diagnostics(m){
  return entries.length?entries.map(([k,v])=>'<p class="bad">'+esc(tr(labels[k]||k))+' · '+esc(systemMessage(v))+'</p>').join(''):("<p class=\"good\">"+esc(tr("Server and bridge files detected"))+"</p>")
 }
 function jumpToVersions(key){
- page=can('updates')?'Settings':'Updates'
+ if(!can('updates'))return
+ page='Settings'
  show()
  const target=(key==='paths'?$('#paths'):key==='server'||key==='panel'?$(key==='server'?'[data-op=serverUpdate]':'[data-op=selfUpdate]')?.closest('.item'):null)||$('#versions')||$('#readOnly')
  if(target){
@@ -584,29 +591,27 @@ function show(){
  let html=''
  if(page==='Overview'||page==='Console'){
   const consoleBox=card(tr("Live console"),logTools()+'<div id="feed"></div>'+(can('console')?("<form id=\"cmd\"><b>›</b><input aria-label=\""+esc(tr("VI:MP command"))+"\" placeholder=\"players, resources, refresh, ensure name…\" autocomplete=\"off\" required maxlength=\"512\"><button>"+esc(tr("Send"))+"</button></form>"):''),'<div class="row">'+button('pause',tr("Pause"))+button('copy',tr("Copy log"))+'</div>')
-  html='<div class="grid"><div class="column">'+(can('logs')?consoleBox:card(tr("Connected players"),'<div id="list"></div>'))+card(tr("Recent activity"),'<div id="recent"></div>',button('monitor',tr("View history")))+'</div><div id="side" class="stack"></div></div>'
+  html='<div class="grid"><div class="column">'+(can('logs')?consoleBox:can('players')?card(tr("Connected players"),'<div id="list"></div>'):'')+(can('monitor')?card(tr("Recent activity"),'<div id="recent"></div>',button('monitor',tr("View history"))):'')+'</div><div id="side" class="stack"></div></div>'
   if(page==='Console')html='<div class="consolePage">'+consoleBox+'</div>'
  }else if(page==='Staff'){
-  const address=location.protocol==='https:'?item(location.origin+'/',tr("Share this link with your staff."),button('staffUrl',tr("Copy staff URL"))):("<p class=\"pad\">"+esc(tr("Local access only. To invite remote staff, run setup and choose option 2."))+"</p>")
+  const address=state.origin?.startsWith('https:')?item(state.origin+'/',tr("Share this link with your staff."),button('staffUrl',tr("Copy staff URL"))):("<p class=\"pad\">"+esc(tr("Local access only. To invite remote staff, run setup and choose option 2."))+"</p>")
   html=card(tr("Web logins"),address+'<div id="webUsers"></div>',button('webCreate',tr("Grant access"),'primary'))+
-   card(tr("In-game staff groups"),("<p class=\"pad\">"+esc(tr("Groups control the F11 menu. Assign one group per license. A group replaces VxConsole ACE grants while assigned. Removing membership restores ACE permissions."))+"</p><div id=\"groups\"></div>"),button('groupEdit',tr("+ Group"),'primary'))+
+   card(tr("Staff roles"),("<p class=\"pad\">"+esc(tr("Linked accounts share one role on the web and in F11. Removing a membership restores ACE access."))+"</p><div id=\"groups\"></div>"),button('groupEdit',tr("+ Group"),'primary'))+
    card(tr("Members"),'<div id="members"></div>',button('memberEdit',tr("Assign player"),'primary'))
  }else if(page==='Monitor'){
-  html='<div class="column">'+card(tr("Server history"),'<div id="charts"></div><p class="pad" id="sampleNote"></p>')+card(tr("Event history"),'<div id="events"></div>',("<div class=\"row\"><input id=\"search\" type=\"search\" placeholder=\""+esc(tr("Search events"))+"\"><select id=\"kind\"><option value=\"\">"+esc(tr("All events"))+"</option><option value=\"player\">"+esc(tr("Players"))+"</option>")+(can('resources')?("<option value=\"resource\">"+esc(tr("Resources"))+"</option>"):'')+("<option value=\"bridge\">"+esc(tr("Bridge"))+"</option></select></div>"))+'</div>'
- }else if(page==='Updates'){
-  html=card(tr("Software updates"),("<div id=\"readOnly\"></div><p class=\"pad\">"+esc(tr("Updates and folder repairs require the owner account in the web panel. Open Settings there to review and install."))+"</p>"))
+  html='<div class="column">'+card(tr("Server history"),'<div id="charts"></div><p class="pad" id="sampleNote"></p>')+card(tr("Event history"),'<div id="events"></div>',("<div class=\"row\"><input id=\"search\" type=\"search\" placeholder=\""+esc(tr("Search events"))+"\"><select id=\"kind\"><option value=\"\">"+esc(tr("All events"))+"</option><option value=\"player\">"+esc(tr("Players"))+"</option>")+(can('resourceView')?("<option value=\"resource\">"+esc(tr("Resources"))+"</option>"):'')+("<option value=\"bridge\">"+esc(tr("Bridge"))+"</option></select></div>"))+'</div>'
  }else if(page==='Settings'){
   const m=state.maintenance
   const hints=m.locked?tr("Your JDM launcher pins these folders. Changing them also requires moving the JDM installation."):tr("Stop VI:MP before saving. Select an existing paired installation of this build. The resources folder must belong to the data directory.")
   const channels=("<div class=\"pad\"><label>"+esc(tr("VI:MP release channel"))+"<select id=\"serverChannel\"><option value=\"stable\">"+esc(tr("Stable"))+"</option><option value=\"beta\">"+esc(tr("Beta"))+"</option></select></label><p>"+esc(tr("Beta includes preview builds. Switching checks for newer versions without installing or downgrading."))+"")+(m.locked?tr(" The separate JDM startup updater follows server.cfg."):'')+'</p></div>'
-  const remote=location.protocol==='https:'
-  const access=remote?item(location.origin+'/','TCP '+(location.port||443)+tr(" · Use separate staff accounts. Check provider and router rules if access fails."),button('staffUrl',tr("Copy staff URL"))):item(location.origin+'/',tr("Local only. To enable staff HTTPS, stop the game and panel, then run \"Start VxConsole.bat\" setup. Opening a firewall port alone will not work."))
+  const remote=state.origin?.startsWith('https:')
+  const access=remote?item(state.origin+'/','TCP '+(new URL(state.origin).port||443)+tr(" · Use separate staff accounts. Check provider and router rules if access fails."),button('staffUrl',tr("Copy staff URL"))):item(state.origin+'/',tr("Local only. To enable staff HTTPS, stop the game and panel, then run \"Start VxConsole.bat\" setup. Opening a firewall port alone will not work."))
   html='<div class="stack settings">'+card(tr("Web access"),access)+card(tr("Software updates"),channels+'<div id="versions"></div>',button('versions',tr("Check now")))+
    card(tr("Server folders"),'<form class="pad" id="paths"><div id="diagnostics"></div><p>'+hints+'</p>'+field(tr("Server folder · vimp-server.exe"),'root','',m.root)+field(tr("Data folder · server.cfg"),'data','',m.data)+field(tr("Resources folder"),'resources','',m.resources)+(m.locked?'':("<button class=\"primary\">"+esc(tr("Save paths"))+"</button>"))+'</form>')+
    card(tr("Update protection"),("<p class=\"pad\">"+esc(tr("VI:MP updates replace only vimp-server.exe and record the previous build in server-updates. Your server.cfg, resources, database and keys stay in place. VxConsole backups are stored in private/self-backups."))+"</p>"))+'</div>'
  }else if(page==='Schedule'){
   html=card(tr("Daily schedule · UTC"),("<form id=\"schedule\" class=\"pad\"><p>"+esc(tr("Enter one restart time per line in 24-hour format. Warnings go out 15, 10, 5, 3, 2 and 1 minute before each restart."))+"</p>")+area(tr("Restart times · e.g. 04:00"),'times',state.times.join('\n'))+area(tr("Announcements · one per line, e.g. 18:30 Welcome to the server"),'broadcasts',state.broadcasts.map(b=>b.time+' '+b.text).join('\n'))+("<button class=\"primary\">"+esc(tr("Save schedule"))+"</button></form>"))
- }else html=card(page==='Activity'?tr("Staff activity"):page,'<div id="list"></div>','<div class="row"><input id="search" type="search" placeholder="Filter '+page.toLowerCase()+'">'+(page==='Resources'?(can('updates')?button('check',tr("Check updates")):'')+button('refresh',tr("Refresh")):'')+'</div>')
+ }else html=card(page==='Activity'?tr("Staff activity"):page,'<div id="list"></div>','<div class="row"><input id="search" type="search" placeholder="Filter '+page.toLowerCase()+'">'+(page==='Resources'?(can('updates')?button('check',tr("Check updates")):'')+(can('resources')?button('refresh',tr("Refresh")):''):'')+'</div>')
  $('#content').innerHTML=html
  gamePickers($('#content'))
  if($('#sourceFilter'))for(const id of ['#sourceFilter','#logQuery','#severity'])$(id).oninput=()=>{
@@ -646,10 +651,23 @@ function show(){
  }
  update()
 }
+function canAssign(p){
+ const {members,groups,web,actor}=state.staff
+ const old=members.find(m=>m.id===p.member)
+ return p.member&&p.member!==actor&&(!old||groups.some(g=>g.id===old.group&&g.assign))&&!web.some(u=>u.member===p.member&&u.self)
+}
+function selectStaff(label,key,options,current='',required=true){
+ return '<label>'+esc(tr(label))+'<select aria-label="'+esc(tr(label))+'" name="'+key+'" '+(required?'required':'')+'>'+options.map(([id,name])=>'<option value="'+esc(id)+'" '+(current===id?'selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label>'
+}
+function rolePicker(key,current=''){
+ const roles=state.staff.groups.filter(g=>g.assign).map(g=>[g.id,g.name])
+ return selectStaff("Web role",key,[['',tr("Choose…")],...roles],current)
+}
+function playerChoice(p){return [p.ref,'#'+p.id+' · '+p.name]}
 function playerRow(p,s){
  const tools={teleport:tr("Go to"),bring:tr("Bring"),passenger:tr("Join vehicle"),revivePlayer:tr("Revive")}
  const movement=game&&String(p.id)!==String(s.selfId)?Object.entries(tools).filter(([op])=>s.tools?.[op]).map(([op,label])=>button(op,label,'',p.ref)).join(''):''
- const controls=movement+(can('moderate')?['Message','Warn','Kick'].map(k=>button(k.toLowerCase(),k,k==='Kick'?'danger':'',p.ref)).join(''):'')+(can('ban')?button('ban',tr("Ban"),'danger',p.ref):'')+(can('staff')&&p.license?button('memberEdit',tr("Staff group"),'',p.ref):'')
+ const controls=movement+(can('moderate')?['Message','Warn','Kick'].map(k=>button(k.toLowerCase(),k,k==='Kick'?'danger':'',p.ref)).join(''):'')+(can('ban')?button('ban',tr("Ban"),'danger',p.ref):'')+(can('staff')&&p.member&&p.member!==s.staff?.actor&&canAssign(p)?button('memberEdit',tr("Staff group"),'',p.ref):'')
  const details=(p.ping==null?tr("Connected"):p.ping+' ms')+(p.since?tr(" · observed ")+duration(Math.max(0,Math.floor((s.clock-p.since)/1000))):'')
  const show=page==='Players'&&can('licenses')
  const license=show?(p.license?'<div class="licenseLine"><code>'+esc(p.license)+'</code><div class="row">'+button('copyLicense',tr("Copy license"),'',p.ref)+button('copyPrincipal',tr("Copy ACE ID"),'',p.ref)+'</div></div>':("<p>"+esc(tr("License unavailable"))+"</p>")):''
@@ -659,11 +677,25 @@ function update(){
  const s=state,feed=$('#feed'),list=$('#list')
  if($('#groups')&&s.staff){
   const {groups,members,web=[]}=s.staff
-  setMarkup($('#webUsers'),web.map(u=>item(u.name,tr(u.role),button('webRole',tr("Change role"),'',u.name)+button('webRemove',tr("Revoke"),'danger',u.name))).join('')||empty(tr("No staff logins yet. Grant access to create one.")))
-  setMarkup($('#groups'),groups.map(g=>item(g.name,g.rights.length+tr(" permissions · ")+members.filter(m=>m.group===g.id).length+tr(" members"),button('groupEdit',tr("Edit"),'',g.id)+button('groupDelete',tr("Delete"),'danger',g.id))).join('')||empty(tr("No groups yet. Existing ACE permissions apply.")))
-  setMarkup($('#members'),members.map(m=>item(m.name,groups.find(g=>g.id===m.group)?.name||tr("Unknown"),button('memberRemove',tr("Restore ACE"),'danger',m.id))).join('')||empty(tr("Assign an online player here or from Players.")))
+  const roleName=id=>groups.find(g=>g.id===id)?.name||tr("Unknown")
+  const writable=u=>u.manage&&(!u.member||u.member!==s.staff.actor)
+  setMarkup($('#webUsers'),web.map(u=>{
+   const linked=members.find(m=>m.id===u.member)
+   const actions=writable(u)?button('webRole',u.self?tr("Link player"):tr("Edit"),'',u.name)+(u.self?'':button('webRemove',tr("Revoke"),'danger',u.name)):''
+   return item(u.name,roleName(u.role)+(linked?' · '+linked.name:''),actions)
+  }).join('')||empty(tr("No staff logins yet. Grant access to create one.")))
+  setMarkup($('#groups'),groups.map(g=>{
+   const used=members.some(m=>m.group===g.id)||web.some(u=>u.role===g.id)
+   const actions=g.edit?button('groupEdit',tr("Edit"),'',g.id)+(used?'':button('groupDelete',tr("Delete"),'danger',g.id)):''
+   return item(g.name,g.rights.length+tr(" permissions · ")+members.filter(m=>m.group===g.id).length+tr(" members"),actions)
+  }).join(''))
+  setMarkup($('#members'),members.map(m=>{
+   const u=web.find(u=>u.member===m.id)
+   const edit=groups.some(g=>g.id===m.group&&g.assign)&&m.id!==s.staff.actor&&!u?.self
+   return item(m.name,roleName(m.group)+(u?' · '+u.name:''),edit?(u?button('webRole',tr("Edit"),'',u.name):'')+button('memberRemove',tr("Remove"),'danger',m.id):'')
+  }).join('')||empty(tr("Assign an online player here or from Players.")))
  }
- if($('#readOnly'))setMarkup($('#readOnly'),versionRows(s,true))
+
  if($('#recent'))setMarkup($('#recent'),activityRows(s,4))
  if($('#events')){
   setMarkup($('#events'),activityRows(s,150,$('#kind').value))
@@ -690,7 +722,7 @@ function update(){
   const power=(can('power')&&s.phase==='Offline'?button('start',tr("Start server"),'primary'):'')+(can('restart')&&s.uptime?button('restart',tr("Restart server")):'')+(can('power')&&s.phase!=='Offline'?button('stop',tr("Stop server"),'danger'):'')
   const t=new Date(s.clock).toISOString().slice(11,16),next=s.times.find(x=>x>t)||s.times[0]
   const timer=can('restart')&&s.live&&!s.countdown?button('countdown',tr("Restart with warning")):''
-  const side=(power?card(tr("Server controls"),'<div class="power">'+power+timer+'</div>'):'')+listingCard(s)+versionCard(s)+card(tr("Operations"),item(next?next+' UTC':tr("None scheduled"),tr("Daily restart · ")+t+tr(" UTC now"))+item(s.live?tr("Connected"):tr("Disconnected"),tr("Game bridge")+(s.live?tr(" · syncing"):tr(" · check resource"))))
+  const side=(power?card(tr("Server controls"),'<div class="power">'+power+timer+'</div>'):'')+listingCard(s)+versionCard(s)+card(tr("Operations"),(can('schedule')?item(next?next+' UTC':tr("None scheduled"),tr("Daily restart · ")+t+tr(" UTC now")):'')+item(s.live?tr("Connected"):tr("Disconnected"),tr("Game bridge")+(s.live?tr(" · syncing"):tr(" · check resource"))))
   if($('#side').dataset.view!==side){$('#side').innerHTML=side;$('#side').dataset.view=side}
  }
  if(!list)return
@@ -727,11 +759,11 @@ $('#modal').onsubmit=async e=>{
   if(request.op==='apply')e.target.inert=true
   const result=await api(request)
   if(b.isConnected)$('dialog').close()
-  if(request.op==='webCreate'){
-   if(!active||page!=='Staff'||!b.isConnected)return
+  if(result?.password&&staffWrites.has(request.op)){
+   if(!active||!b.isConnected)return
    const box=$('#modal')
    box.innerHTML=("<h2>"+esc(tr("Login created"))+"</h2><p>"+esc(tr("Send this privately. The password is shown once."))+"</p><label>"+esc(tr("Staff login"))+"<textarea id=\"staffSecret\" readonly rows=\"5\"></textarea></label><footer>")+button('cancel',tr("Done"))+button('copyStaff',tr("Copy login"),'primary')+'</footer>'
-   $('#staffSecret').value=(location.protocol==='https:'?location.origin+'/\n':tr("Local panel only\n"))+tr("Username: ")+result.name+tr("\nRole: ")+result.role+tr("\nPassword: ")+result.password
+   $('#staffSecret').value=(result.origin?.startsWith('https:')?result.origin+'/\n':tr("Local panel only\n"))+tr("Username: ")+result.name+tr("\nRole: ")+result.role+tr("\nPassword: ")+result.password
    submit=null
    $('dialog').showModal()
    return
@@ -766,33 +798,36 @@ document.addEventListener('click',async e=>{
   return modal(b.textContent+' · #'+p.id+' '+p.name,'<p>'+note[op]+'</p>',tr("Confirm"),()=>({op,target:String(p.id),ref:key}))
  }
  if(op==='webCreate'||op==='webRole'){
-  const creating=op==='webCreate',current=state.staff.web.find(u=>u.name===key)?.role
-  const roles=[['viewer',tr("Viewer · view status and players")],['moderator',tr("Moderator · messages, kicks and announcements")],['operator',tr("Operator · bans, server controls, resources, logs and schedules")]]
-  const pick=("<label>"+esc(tr("Web role"))+"<select name=\"role\" required>")+roles.map(([v,label])=>'<option value="'+v+'" '+(v===current?'selected':'')+'>'+label+'</option>').join('')+'</select></label>'
-  return modal(creating?tr("Grant staff access"):tr("Change role for ")+key,(creating?field(tr("Username"),'name',tr("e.g. Alex")):'')+pick+'<p>'+(creating?tr("A unique password will be shown once."):tr("Changing the role signs this user out."))+(""+esc(tr(" F11 permissions are managed separately below."))+"</p>"),creating?tr("Create login"):tr("Save role"),f=>({op,name:creating?f.name:key,role:f.role}))
+  const creating=op==='webCreate',u=creating?null:state.staff.web.find(x=>x.name===key)
+  const linked=u?.member&&state.staff.members.find(m=>m.id===u.member)
+  const online=state.players.filter(p=>canAssign(p)&&!state.staff.web.some(x=>x.member===p.member))
+  const link=linked?[['',linked.name],['unlink',tr("Unlink player")]]:[['',tr("Web only")],...online.map(playerChoice)]
+  const choose=selectStaff("Player",'ref',link,'',false)
+  const role=u?.self?'<p>'+esc(state.staff.groups.find(g=>g.id===u.role).name)+'</p>':rolePicker('role',u?.role)
+  const hint=creating?tr("Pick a player to use their name or enter a username. A password will be shown once."):tr("Linked accounts share one role on the web and in F11. Removing a membership restores ACE access.")
+  return modal(creating?tr("Grant staff access"):tr("Edit")+' · '+key,choose+(creating?field(tr("Username"),'name',tr("Automatic for players"),'',false):'')+role+'<p>'+esc(hint)+'</p>',creating?tr("Create login"):tr("Save role"),f=>({op,name:creating?f.name:key,role:u?.self?u.role:f.role,ref:f.ref}))
  }
- if(op==='webRemove')return modal(tr("Revoke access for ")+key,("<p>"+esc(tr("Remove this web login and sign out all its sessions? In-game permissions stay unchanged."))+"</p>"),tr("Revoke access"),()=>({op,name:key}))
+ if(op==='webRemove')return modal(tr("Revoke access for ")+key,'<p>'+esc(tr("Remove the login and linked membership? ACE access will apply."))+'</p>',tr("Revoke access"),()=>({op,name:key}))
  if(op==='groupEdit'){
   const g=state.staff.groups.find(g=>g.id===key)
   const choices=Object.entries(state.staff.capabilities).map(([k,v])=>'<label><input type="checkbox" name="'+k+'" '+((g?g.rights.includes(k):k==='open')?'checked':'')+'>'+esc(tr(v))+'</label>').join('')
-  return modal(g?tr("Edit staff group"):tr("New staff group"),field(tr("Group name"),'name','Support',g?.name||'')+("<p>"+esc(tr("Open staff menu is required for access. Console commands also enable log access. Resource commands need Manage resources."))+"</p><div class=\"staffChecks\">")+choices+'</div>',tr("Save group"),f=>({op:'groupSave',name:f.name,group:key,rights:Object.keys(state.staff.capabilities).filter(k=>f[k])}))
+  return modal(g?tr("Edit staff group"):tr("New staff group"),field(tr("Group name"),'name','Support',g?.name||'')+("<p>"+esc(tr("Assigned players can open F11 automatically. View resources is read-only. Manage resources also allows start, restart and stop."))+"</p><div class=\"staffChecks\">")+choices+'</div>',tr("Save group"),f=>({op:'groupSave',name:f.name,group:key,rights:Object.keys(state.staff.capabilities).filter(k=>f[k])}))
  }
  if(op==='memberEdit'){
-  if(!state.staff.groups.length)return toast(tr("Create a group in Staff first."))
-  if(!state.players.length)return toast(tr("No players online."))
-  const choose=(label,name,options)=>'<label>'+esc(tr(label))+'<select required name="'+name+("\"><option value=\"\">"+esc(tr("Choose…"))+"</option>")+options.join('')+'</select></label>'
-  const players=state.players.filter(p=>!key||p.ref===key).map(p=>'<option value="'+esc(p.ref)+'" '+(key?'selected':'')+'>#'+esc(p.id)+' · '+esc(p.name)+'</option>')
-  const groups=state.staff.groups.map(g=>'<option value="'+esc(g.id)+'">'+esc(g.name)+'</option>')
-  return modal(tr("Assign staff group"),choose(tr("Player"),'ref',players)+choose(tr("Group"),'group',groups)+("<p>"+esc(tr("Replaces the player’s VxConsole permissions until removed. Other scripts keep their ACE permissions."))+"</p>"),tr("Assign"),f=>({op:'memberAssign',...f}))
+  const players=state.players.filter(p=>canAssign(p)&&(!key||p.ref===key))
+  if(!players.length)return toast(tr("No eligible players online"))
+  const old=key&&state.staff.members.find(m=>m.id===players[0].member)
+  const pick=selectStaff("Player",'ref',[['',tr("Choose…")],...players.map(playerChoice)],key||'')
+  return modal(tr("Assign staff group"),pick+rolePicker('group',old?.group)+'<p>'+esc(tr("New members get a web login. Linked members keep their password."))+'</p>',tr("Assign"),f=>({op:'memberAssign',...f}))
  }
- if(op==='groupDelete'||op==='memberRemove')return modal(b.textContent,op==='groupDelete'?tr("Delete this empty group?"):tr("Remove this assignment and restore the player’s ACE permissions?"),tr("Confirm"),()=>({op,group:key,member:key}))
+ if(op==='groupDelete'||op==='memberRemove')return modal(b.textContent,op==='groupDelete'?tr("Delete this empty group?"):tr("Remove the login and linked membership? ACE access will apply."),tr("Confirm"),()=>({op,group:key,member:key}))
  if(op==='copyStaff'){
   const value=$('#staffSecret')
   try{await navigator.clipboard.writeText(value.value);toast(tr("Staff login copied"))}catch{value.select();toast(tr("Press Ctrl+C to copy"))}
   return
  }
- if(op==='staffUrl'&&!game&&location.protocol==='https:'){
-  try{await navigator.clipboard.writeText(location.origin+'/');toast(tr("Staff URL copied"))}
+ if(op==='staffUrl'&&state.origin?.startsWith('https:')){
+  try{await navigator.clipboard.writeText(state.origin+'/');toast(tr("Staff URL copied"))}
   catch{toast(tr("Copy the address shown under Web access"))}
   return
  }
@@ -813,7 +848,7 @@ document.addEventListener('click',async e=>{
  }
  if(op==='cancel')return $('dialog').close()
  if(op==='versionDetail')return jumpToVersions(key)
- if(op==='monitor'){page='Monitor';show();poll();return}
+ if(op==='monitor'&&can('monitor')){page='Monitor';show();poll();return}
  if(op==='pause'){
   frozen=frozen?null:lines.slice()
   b.textContent=frozen?tr("Resume"):tr("Pause")
@@ -876,7 +911,7 @@ function resourceRows(s,match){
  return [...all.values()].filter(r=>match(r.name,r.state,r.version,links.get(r.name)?.repo)).sort((a,b)=>a.name.localeCompare(b.name)).map(r=>{
   const key=r.name,u=links.get(key),running=r.state==='started'
   const system=['vxconsole','bm_console'].includes(key.toLowerCase()),version=r.version||u?.tag||'—'
-  let actions=system||!s.live||r.state==='Unavailable'?'':(running?['Restart','Stop']:['Start']).map(k=>button('res'+k,tr(k),k==='Stop'?'danger':'',key)).join('')
+  let actions=!can('resources')||system||!s.live||r.state==='Unavailable'?'':(running?['Restart','Stop']:['Start']).map(k=>button('res'+k,tr(k),k==='Stop'?'danger':'',key)).join('')
   if(can('updates')){
    if(system)actions=button('versionDetail','Settings','','panel')
    else if(key!=='jdm_admin'){

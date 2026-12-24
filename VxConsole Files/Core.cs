@@ -23,7 +23,7 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.2.7", Repo="BIGxMIGS/VxConsole";
+ const string Version="0.2.8", Repo="BIGxMIGS/VxConsole";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();
@@ -337,7 +337,7 @@ static readonly string[] Locales={"en","es","de","ru","fr"};
   if(!File.Exists(Config)){Must(mode!="network"&&mode!="account"&&mode!="remove"&&mode!="deploy","Run VxConsole once to install it.");First(mode);}
   else{
    C=Read(Config);Resolve();if(LegacyLayout)Template=P(Home,"resource","bm_console");
-   if(mode=="account"){ManageAccount();return;}
+   if(mode=="account"){State=File.Exists(StateFile)?Read(StateFile):new D();InitRoles();ManageAccount();return;}
    if(mode=="network"||mode=="desktop"){
     if(GameSetup(mode=="network",false)){
      Backup(Config);Install(false);Save(Config,C);
@@ -355,8 +355,7 @@ static readonly string[] Locales={"en","es","de","ru","fr"};
   }
   State=File.Exists(StateFile)?Read(StateFile):new D();
   foreach(var k in new[]{"times","broadcasts","links","audit"})if(!State.ContainsKey(k))State[k]=new L();
-  Staff=State.Obj("staff");State["staff"]=Staff;
-  foreach(var k in new[]{"members","groups"})if(!Staff.ContainsKey(k))Staff[k]=new L();
+  InitRoles();
   LoadSessions();
  }
  public static int Run(string folder,string mode){

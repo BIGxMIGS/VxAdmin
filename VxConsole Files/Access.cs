@@ -23,10 +23,6 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- static readonly Dictionary<string,string> Permissions=new Dictionary<string,string>{
-  {"owner","view moderate ban announce resources restart power schedule logs console updates audit licenses staff"},
-  {"operator","view moderate ban announce resources restart power schedule logs audit"},
-  {"moderator","view moderate announce"},{"viewer","view"}};
  [DllImport("bcrypt.dll",CharSet=CharSet.Unicode)]static extern int BCryptOpenAlgorithmProvider(out IntPtr algorithm,string name,string provider,int flags);
  [DllImport("bcrypt.dll")]static extern int BCryptDeriveKeyPBKDF2(IntPtr algorithm,byte[] password,int passwordSize,byte[] salt,int saltSize,ulong rounds,byte[] result,int size,int flags);
  [DllImport("bcrypt.dll")]static extern int BCryptCloseAlgorithmProvider(IntPtr algorithm,int flags);
@@ -39,6 +35,7 @@ public static partial class BM {
  static D Account(string name,string password,string role){
   var salt=Token();return O("name",name,"role",role,"salt",salt,"hash",Derive(password,salt),"format","pbkdf2-sha256-600000");
  }
+ static bool LoginName(string name){return name==name.Trim()&&Regex.IsMatch(name,@"\A[\p{L}\p{M}\p{N}_. -]{1,48}\z");}
  static D User(string name){return C.Rows("accounts").FirstOrDefault(x=>x.S("name")==name);}
  // Separate installations and owners. The backup is never sent to the web panel.
  static string OwnerFile(string name){
@@ -85,13 +82,23 @@ public static partial class BM {
   if(!remove)Console.WriteLine(T("  Enter ? to view saved desktop logins without changing accounts."));
   var name=Ask("Account name >");
   if(!remove&&name=="?"){ShowOwnerLogins();return;}
-  Must(Regex.IsMatch(name,@"^[a-zA-Z0-9_-]{2,32}$"),"Invalid username");
+  Must(LoginName(name),"Invalid username");
   var old=User(name);if(old!=null)C.A("accounts").Remove(old);
   var password=Token().Substring(0,32);
   if(!remove){
-   var role=Ask("Role (owner, operator, moderator or viewer) >");Must(Permissions.ContainsKey(role),"Invalid role");
-   C.A("accounts").Add(Account(name,password,role));
-  }else Must(old!=null,"Account not found");
+   Console.WriteLine(String.Join(", ",Staff.Rows("groups").Select(row=>row.S("name"))));
+   var choice=Ask("Role >");
+   var g=Staff.Rows("groups").FirstOrDefault(x=>String.Equals(choice,x.S("name"),StringComparison.OrdinalIgnoreCase)||choice==x.S("id"));
+   Must(g!=null,"Invalid role");var updated=Account(name,password,g.S("id"));
+   if(old!=null&&old.S("member")!=""){
+    updated["member"]=old.S("member");
+    Staff.Rows("members").Single(x=>x.S("id")==old.S("member"))["group"]=g.S("id");
+   }
+   C.A("accounts").Add(updated);
+  }else{
+   Must(old!=null,"Account not found");
+   if(old.S("member")!="")Staff.A("members").RemoveAll(x=>((D)x).S("id")==old.S("member"));
+  }
   Must(C.Rows("accounts").Any(a=>a.S("role")=="owner"),"Keep at least one owner");
   Backup(Config);Save(Config,C);string first=P(Priv,"first-login.txt");
   if(File.Exists(first)&&File.ReadAllLines(first).Any(line=>line.EndsWith(" "+name,StringComparison.Ordinal)))File.Delete(first);
@@ -122,37 +129,6 @@ const int PanelPort=40120;
     s.Split('.').All(part=>Regex.IsMatch(part,@"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"))&&
     Regex.IsMatch(s.Split('.').Last(),"[a-z]");
  }
-static object ManageWebLogin(string who,D a){
-  string name=a.S("name"),role=a.S("role"),op=a.S("op");
-  Must(Regex.IsMatch(name,@"\A[a-zA-Z0-9_-]{2,32}\z"),"Use 2–32 letters, numbers, underscores or hyphens");
-  Must(op=="webRemove"||new[]{"viewer","moderator","operator"}.Contains(role),"Select a staff role");
-  string password=op=="webCreate"?Token().Substring(0,32):"";
-  lock(Gate){
-   Must(!Busy&&!Pending,"Wait for maintenance to finish");
-   var accounts=C.A("accounts");
-   var prior=C.Rows("accounts").FirstOrDefault(u=>String.Equals(u.S("name"),name,StringComparison.OrdinalIgnoreCase));
-   var next=accounts.ToList();
-   if(op=="webCreate"){
-    Must(prior==null,"This username already exists");
-    Must(next.Count<128,"Account limit reached");next.Add(Account(name,password,role));
-   }else{
-    Must(prior!=null&&prior.S("name")==name&&prior.S("role")!="owner"&&name!=who,"Choose an existing staff account");
-    next.Remove(prior);
-    if(op=="webRole"){
-     Must(prior.S("role")!=role,"Choose a different role");
-     var changed=(D)Parse(Json(prior));changed.Set("role",role);next.Add(changed);
-    }
-    var live=Sessions.Where(s=>s.S("name")!=name).ToList();
-    Save(SessionFile,live);Sessions=live;
-   }
-   var config=(D)Parse(Json(C));config["accounts"]=next;
-   Save(Config,config);C=config;
-   Audit(who,op+" "+name+" "+role);
-   if(op=="webCreate")return O("name",name,"password",password,"role",role);
-   return op=="webRemove"?"Login removed":"Role updated. Staff member must sign in again.";
-  }
- }
-
  static string[] StaffIPs(string value){
   var ips=value.Split(',').Select(x=>x.Trim()).Distinct().ToArray();
   Must(ips.Length<=32&&ips.All(Address),"Enter individual IPv4 addresses separated by commas. No ranges or wildcards.");
@@ -374,9 +350,9 @@ static object ManageWebLogin(string who,D a){
  static string SessionFile;
  static List<D> Sessions=new List<D>(),Attempts=new List<D>();
  static int Checking;
- static string Stamp(D user){return Hash(Json(new[]{Origin,user.S("name"),user.S("role"),user.S("salt"),user.S("hash")}));}
+ static string Stamp(D user){return Hash(Json(new[]{Origin,user.S("name"),user.S("role"),user.S("salt"),user.S("hash")})+user.S("revision"));}
  static bool Active(D s){
-  long age=Now()-s.N("issued");var user=User(s.S("name"));return age>=0&&age<86400000&&user!=null&&s.S("stamp")==Stamp(user);
+  long age=Now()-s.N("issued");var user=User(s.S("name"));return age>=0&&age<86400000&&user!=null&&Group(user.S("role"))!=null&&s.S("stamp")==Stamp(user);
  }
  static void LoadSessions(){
   SessionFile=Safe(P(Priv,"sessions.json"));
@@ -385,7 +361,7 @@ static object ManageWebLogin(string who,D a){
  static partial void VerifyPrevious(D account,string password,ref bool ok);
  static string Login(D a,string ip,string previous){
   string name=a.S("name"),password=a.S("password");
-  if(!Regex.IsMatch(name,@"^[A-Za-z0-9_-]{2,32}$"))name="";
+  if(!LoginName(name))name="";
   D attempt=O("ip",ip,"name",name,"at",Now()),user;
   lock(Gate){
    Attempts.RemoveAll(x=>Now()-x.N("at")>300000);
@@ -399,7 +375,7 @@ static object ManageWebLogin(string who,D a){
    if(user!=null&&user.S("format")==""&&password.Length<=256){
     bool verified=false;VerifyPrevious(user,password,ref verified);
     if(verified)lock(Gate){
-     var updated=Account(name,password,user.S("role"));int index=C.A("accounts").IndexOf(user);
+     var updated=Account(name,password,user.S("role"));if(user.S("member")!="")updated["member"]=user.S("member");int index=C.A("accounts").IndexOf(user);
      if(index>=0){
       C.A("accounts")[index]=updated;
       try{Save(Config,C);user=updated;ok=true;}catch{C.A("accounts")[index]=user;throw;}
@@ -409,7 +385,7 @@ static object ManageWebLogin(string who,D a){
   }finally{lock(Gate){Checking--;if(ok)Attempts.Remove(attempt);}}
   if(!ok)throw new HttpFailure(401,"Invalid credentials");
   lock(Gate){
-   if(!Object.ReferenceEquals(User(name),user))throw new HttpFailure(401,"Account changed. Sign in again.");
+   if(!Object.ReferenceEquals(User(name),user)||Group(user.S("role"))==null)throw new HttpFailure(401,"Account changed. Sign in again.");
    string raw=Token();var next=Sessions.Where(s=>Active(s)&&s.S("id")!=previous).ToList();
    while(next.Count(x=>x.S("name")==name)>=32)next.Remove(next.First(x=>x.S("name")==name));
    next.Add(O("id",Hash(raw),"name",name,"issued",Now(),"stamp",Stamp(user)));
@@ -516,7 +492,7 @@ static object ManageWebLogin(string who,D a){
   }
  }
  static object StaffWrite(string sessionId,D user,D a){
-  var rights=Permissions[user.S("role")].Split(' ');
+  var rights=WebRights(user);
   Must(rights.Contains("staff"));
   Must(a.S("instance")==Instance,"Panel restarted. Refresh Staff and check the change.");
   Must(Regex.IsMatch(a.S("saveId"),@"\A[a-f0-9]{32}\z"));
@@ -548,16 +524,17 @@ static object ManageWebLogin(string who,D a){
   if(op=="login"){
    string raw=Login(a,ip,id);extra="Set-Cookie: "+cookie+"="+raw+flags+"; Max-Age=86400\r\n";return O("data",true);
   }
-  D user;long expires;
+  D user;long expires;string[] granted;
   lock(Gate){
    var session=Sessions.FirstOrDefault(x=>x.S("id")==id&&Active(x));
    if(session==null)throw new HttpFailure(401,"Sign in to continue");
    if(op=="logout"){Sessions.Remove(session);Save(SessionFile,Sessions);extra="Set-Cookie: "+cookie+"="+flags+"; Max-Age=0\r\n";return O("data",true);}
    user=User(session.S("name"));expires=session.N("issued")+86400000;
-   if(a.ContainsKey("saveId")&&new[]{"groupSave","groupDelete","memberAssign","memberRemove","webCreate","webRole","webRemove"}.Contains(op))
+   granted=WebRights(user);
+   if(new[]{"groupSave","groupDelete","memberAssign","memberRemove","webCreate","webRole","webRemove"}.Contains(op))
     return O("data",StaffWrite(id,user,a));
   }
-  var result=ActionFor(user.S("name"),Permissions[user.S("role")].Split(' '),a,false);
+  var result=ActionFor(user.S("name"),granted,a,false);
   if(op=="state")((D)result)["sessionExpires"]=expires;
   return O("data",result);
  }

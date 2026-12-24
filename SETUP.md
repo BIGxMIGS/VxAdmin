@@ -1,4 +1,4 @@
-# VxConsole 0.2.7 · Windows
+# VxConsole 0.2.8 · Windows
 
 [English](#english) · [Español](#español) · [Deutsch](#deutsch) · [Русский](#русский) · [Français](#français)
 
@@ -8,7 +8,7 @@
 2. Double-click **Start VxConsole.bat**. Choose **1** for English. Press **Enter** at the web panel prompt for local access or choose **2** for staff HTTPS. The BAT starts the game and opens the panel in your browser. Keep it open.
    Existing game addresses are preserved. If asked, choose 1 for local play, 2 for public listing or 3 to reuse the detected address. Keep the game port or enter your own. The web access question is separate.
 3. Open `VxConsole Files\private\first-login.txt`. Save the login before signing in. The file disappears after the first owner login. Type `/panel` in the server window. Check **Resources → VxConsole**.
-4. **Staff → Grant access** creates web logins. For F11, create a group, enable **Open staff menu** and assign the connected player. **Tab** opens the full panel. Use **Language** to change only your device.
+4. In **Staff → Assign player**, choose a connected player and a role. F11 opens the menu and Tab opens the full panel. Save the new login and password shown once. For an existing login, use **Web logins → Edit** to link the player.
 
 For remote access, enter the server IP or domain without a port. Confirm with **Y**. Anyone who reaches TCP 40120 can see the login page. Check your provider firewall. Keep 40121 private. Use the printed HTTPS link. Verify a generated certificate before trusting it.
 
@@ -41,7 +41,7 @@ Get-FileHash '.\Staff HTTPS.cer' -Algorithm SHA256
 2. Abre **Start VxConsole.bat** y elige **2** para español. En la pregunta sobre el panel web pulsa **Intro** para acceso local o **2** para HTTPS. El BAT inicia el panel y el juego. Deja la ventana abierta.
    Se conservan las direcciones del juego. Si se solicita, elige 1 para jugar en local, 2 para publicar o 3 para usar la dirección detectada. Conserva el puerto o indica otro. El acceso web se configura aparte.
 3. Guarda los datos de `VxConsole Files\private\first-login.txt` antes de entrar. El archivo se elimina al iniciar sesión el propietario. Escribe `/panel` en la ventana del servidor y comprueba **Recursos → VxConsole**.
-4. Crea cuentas web en **Personal → Dar acceso**. Para F11, crea un grupo, activa **Abrir menú del personal** y asigna al jugador conectado. **Tab** abre la consola completa. **Idioma** solo cambia este dispositivo.
+4. En **Personal**, asigna un rol al jugador conectado. F11 abre el menú y Tab abre el panel completo. Guarda la contraseña que aparece una sola vez. Para vincular una cuenta existente, edita su acceso web.
 
 Para el acceso remoto, introduce la IP o el dominio del servidor sin puerto. Confirma con **Y**. Cualquiera que alcance TCP 40120 puede ver el inicio de sesión. Comprueba el firewall del proveedor y mantén 40121 privado. Usa el enlace HTTPS mostrado. Verifica el certificado generado antes de confiar en él.
 
@@ -74,7 +74,7 @@ Get-FileHash '.\Staff HTTPS.cer' -Algorithm SHA256
 2. Starte **Start VxConsole.bat** und wähle **3** für Deutsch. Drücke bei der Frage zum Webpanel **Eingabe** für lokalen Zugriff oder **2** für HTTPS. Die BAT startet Panel und Spiel. Lass das Fenster offen.
    Bestehende Spieladressen bleiben erhalten. Falls gefragt, wähle 1 für lokal, 2 für öffentlich oder 3 für die erkannte Adresse. Spielport behalten oder ändern. Der Webzugriff wird separat eingerichtet.
 3. Sichere die Zugangsdaten aus `VxConsole Files\private\first-login.txt` vor der Anmeldung. Nach der ersten Anmeldung des Inhabers wird die Datei gelöscht. Gib im Serverfenster `/panel` ein und prüfe **Ressourcen → VxConsole**.
-4. Erstelle Webkonten unter **Team → Zugriff gewähren**. Erstelle für F11 eine Gruppe, aktiviere **Teammenü öffnen** und weise den verbundenen Spieler zu. **Tab** öffnet die vollständige Konsole. **Sprache** gilt nur für dieses Gerät.
+4. Weise unter **Team** einem verbundenen Spieler eine Rolle zu. F11 öffnet das Menü und Tab das ganze Panel. Speichere das einmal angezeigte Passwort. Bearbeite einen bestehenden Webzugang, um ihn mit dem Spieler zu verknüpfen.
 
 Für Fernzugriff gib die Server-IP oder Domain ohne Port ein und bestätige mit **Y**. Wer TCP 40120 erreicht, sieht die Anmeldung. Prüfe die Firewall des Anbieters. Port 40121 bleibt privat. Verwende den angezeigten HTTPS-Link und prüfe ein erzeugtes Zertifikat, bevor du ihm vertraust.
 
@@ -107,7 +107,7 @@ Get-FileHash '.\Staff HTTPS.cer' -Algorithm SHA256
 2. Запустите **Start VxConsole.bat** и выберите **4** для русского языка. В вопросе о веб-панели нажмите **Enter** для локального доступа или **2** для HTTPS. BAT запускает панель и игру. Не закрывайте окно.
    Имеющиеся адреса игры сохраняются. При запросе выберите 1 для локальной игры, 2 для публикации или 3 для найденного адреса. Оставьте порт или введите свой. Веб-доступ настраивается отдельно.
 3. Сохраните данные из `VxConsole Files\private\first-login.txt` до входа. Файл удаляется после первого входа владельца. Введите `/panel` в окне сервера и проверьте **Ресурсы → VxConsole**.
-4. Создайте веб-аккаунты в разделе **Персонал → Дать доступ**. Для F11 создайте группу, включите **Открыть меню персонала** и назначьте группу подключённому игроку. **Tab** открывает полную консоль. **Язык** меняет настройки только этого устройства.
+4. В разделе **Персонал** назначьте роль подключённому игроку. F11 открывает меню, а Tab — полную панель. Сохраните пароль, он появится только один раз. Для привязки существующей учётной записи измените её веб-доступ.
 
 Для удалённого доступа введите IP или домен сервера без порта и подтвердите клавишей **Y**. Страница входа доступна всем, кто может подключиться к TCP 40120. Проверьте брандмауэр провайдера. Не открывайте 40121. Используйте указанный адрес HTTPS. Проверьте созданный сертификат перед добавлением в доверенные.
 
@@ -140,7 +140,7 @@ Get-FileHash '.\Staff HTTPS.cer' -Algorithm SHA256
 2. Lancez **Start VxConsole.bat** et choisissez **5** pour le français. À la question sur le panneau web, appuyez sur **Entrée** pour un accès local ou sur **2** pour HTTPS. Le BAT lance le panneau et le jeu. Gardez la fenêtre ouverte.
    Les adresses de jeu existantes sont conservées. Si demandé, choisissez 1 pour jouer localement, 2 pour publier ou 3 pour reprendre l’adresse détectée. Gardez le port ou saisissez le vôtre. L’accès web se règle séparément.
 3. Conservez les identifiants de `VxConsole Files\private\first-login.txt` avant de vous connecter. Le fichier disparaît à la première connexion du propriétaire. Tapez `/panel` dans la fenêtre du serveur et vérifiez **Ressources → VxConsole**.
-4. Créez les comptes web dans **Équipe → Accorder l’accès**. Pour F11, créez un groupe, activez **Ouvrir le menu de l’équipe** et affectez le joueur connecté. **Tab** ouvre la console complète. **Langue** ne modifie que cet appareil.
+4. Dans **Équipe**, attribuez un rôle au joueur connecté. F11 ouvre le menu et Tab le panneau complet. Enregistrez le mot de passe affiché une seule fois. Pour lier un compte existant, modifiez son accès web.
 
 Pour l’accès distant, saisissez l’IP ou le domaine du serveur sans port et confirmez avec **Y**. Toute personne pouvant atteindre TCP 40120 voit la page de connexion. Vérifiez le pare-feu de l’hébergeur. Gardez 40121 privé. Utilisez le lien HTTPS affiché. Vérifiez le certificat généré avant de lui faire confiance.
 
@@ -221,13 +221,16 @@ For **2** or **3**, follow [Remote access](#remote-access) before signing in. HT
 
 **Web panel** — As owner, open **Staff → Grant access**. Enter a username, choose a role and click **Create login**. Use **Copy login** and send it privately. The password appears once. Use **Copy staff URL** for the HTTPS link.
 
-- **Viewer** sees status and players.
-- **Moderator** can also message, warn, kick and announce.
-- **Operator** can also manage bans, resources, server power and schedules, and read logs and audit history.
+- **Owner** has all permissions, including staff and server settings.
+- **Head Admin** adds resource controls, restarts, schedules, audit history and console commands to Admin access.
+- **Admin** can read logs and resources, view licenses, ban and use player and vehicle tools.
+- **Moderator** can view players and history, message, warn, kick, announce and teleport to a player or back.
 
-**Change role** and **Revoke** sign that user out. If a save loses connection, check Staff before repeating it. If a login exists but you missed its password, revoke it and grant access again.
+**Staff → Assign player** grants F11 and creates a web login for the connected player. Verify the player before assigning a role. The login uses their in-game name, with unsupported characters replaced and a number added if needed. Send the one-time password privately. The license identifies the player after reconnects and name changes.
 
-**In-game menu** — Join VI:MP. In the owner's web panel, select **Staff → + Group**, enable **Open staff menu**, select the tools needed and save. Choose **Assign player**, then the connected player and group. Press **F11** in game and **Tab** for the full panel. Web logins are separate.
+**Web logins → Edit** links an existing account without changing its password. Both panels use the same role. Changing permissions signs the affected users out of the web panel. Unlinking keeps the web login. Removing a linked member revokes both the login and the assignment. Previous ACE access applies again.
+
+**Staff → + Group** creates a role for both panels. View resources permits inspection. Manage resources also enables start, restart and stop. Only give updates, configuration and staff permissions to trusted operators. Reassign all users before deleting a role. Existing installations keep custom groups and old web permissions.
 
 ## Find or reset the owner password
 
@@ -235,7 +238,7 @@ For **2** or **3**, follow [Remote access](#remote-access) before signing in. HT
 
 ### View the encrypted desktop backup
 
-Run this with the v0.2.7 BAT under the same Windows account that started VxConsole. The server can stay running.
+Run this with the v0.2.8 BAT under the same Windows account that started VxConsole. The server can stay running.
 
 ```powershell
 & '.\Start VxConsole.bat' login
@@ -254,7 +257,7 @@ Anyone using that Windows account can retrieve the login. Keep desktop copies pr
 & '.\Start VxConsole.bat' account
 ```
 
-3. With v0.2.7 and an older BAT, enter **?** at **Account name** to check the backup. If none exists, run the command again.
+3. With v0.2.8 and an older BAT, enter **?** at **Account name** to check the backup. If none exists, run the command again.
 4. To reset, enter the **exact existing owner name** shown, then enter **owner** for the role. A different name creates another account.
 5. Save the new password, close PowerShell and double-click the BAT.
 
