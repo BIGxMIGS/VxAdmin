@@ -429,12 +429,20 @@ dialog:has(.profile){width:min(660px,94vw)}
 .ticketHead .row,#deskForm .row{flex-wrap:wrap}
 #deskStream{overflow:auto;max-height:44vh;overscroll-behavior:contain}
 #deskStream:not(:empty){min-height:23vh}
-.deskMsg{padding:14px 18px;border-bottom:1px solid #263441;overflow-wrap:anywhere}
-.deskMsg div{display:flex;flex-wrap:wrap;gap:10px;align-items:baseline}
-.deskMsg p{margin-top:6px;line-height:1.45;user-select:text}
-.deskMsg.player b{color:#8fbfff}
-.deskMsg.event{color:#9cb4c8;font-size:13px}
-.deskMsg.note{background:#302a1d;border-left:3px solid #f2bd64}
+.roster{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 14px}
+.roster span{padding:5px 9px;border:1px solid #314050;background:#121d29;border-radius:5px;overflow-wrap:anywhere}
+.roster small{display:block;color:#8fa7bc}
+.roster button{font-size:12px;padding:2px 5px;margin-left:8px}
+.deskMsg{width:fit-content;max-width:85%;margin:10px 14px;padding:10px 15px;background:hsl(var(--tone) 35% 19%);border-radius:18px 18px 18px 4px;overflow-wrap:anywhere}
+.deskMsg div{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.deskMsg p{margin:5px 0 0;line-height:1.45;user-select:text;white-space:pre-wrap}
+.deskMsg b{color:hsl(var(--tone) 85% 82%)}
+.deskMsg small{color:#cad8e5;font-size:11px}
+.deskMsg.own{margin-left:auto;background:#105c58;border-radius:18px 18px 4px 18px}
+.deskMsg.own b{color:#9affed}
+.deskMsg.event{display:flex;width:auto;max-width:none;align-items:center;gap:10px;color:#a6bacd;font-size:12px;text-align:center;padding:4px 0;background:none}
+.deskMsg.event::before,.deskMsg.event::after{content:"";flex:1;border-top:1px solid #354655}
+.deskMsg.note{background:#302a1d;border:1px solid #916c34}
 .deskMsg.note b,.deskMsg.note small{color:#ffd288}
 #deskForm input{flex:1;min-width:160px}
 nav button[data-badge]::after{content:attr(data-badge);margin-left:auto;font-weight:700}
@@ -465,3 +473,7 @@ nav button[data-badge]::after{content:attr(data-badge);margin-left:auto;font-wei
 #timeline .typeConnections{color:#94bcfa}
 #timeline p{padding:0 16px 14px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
 @media(max-width:980px){#timeline summary{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px}}
+
+.bar .banTools{flex:1;justify-content:flex-end}
+.bar .banTools input{flex:1;min-width:100px;width:auto}
+.bar .banTools button{white-space:nowrap}

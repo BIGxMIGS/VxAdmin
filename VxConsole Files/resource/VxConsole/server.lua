@@ -343,6 +343,12 @@ local function execute(j)
     local id
     for k,v in pairs(refs) do if v==j.ref then id=k break end end
     assert(id and GetPlayerName(id),'Player left')
+    if j.op=='reportNotify' then
+        if j.staff and not (allowed(id,'open') and allowed(id,'reports')) then return end
+        TriggerClientEvent('VxConsole:notice',tonumber(id),'Reports',j.text,nil,cfg.locale,false)
+        TriggerClientEvent('chat:addMessage',tonumber(id),{args={'VxConsole',j.text}})
+        return
+    end
     local expires
     if j.op=='ban' then
         local key=assert(GetPlayerIdentifierByType(id,'license'),'No license')
@@ -368,7 +374,7 @@ local function sync()
             licenses[ref(id)]=license
         end
         discord[ref(id)]=discordOf(id)
-        players[#players+1]={id=id,name=GetPlayerName(id),ping=GetPlayerPing and GetPlayerPing(id) or nil,ref=ref(id)}
+        players[#players+1]={id=id,reportStaff=IsPlayerAceAllowed(tonumber(id),res..'.open') and IsPlayerAceAllowed(tonumber(id),res..'.reports'),name=GetPlayerName(id),ping=GetPlayerPing and GetPlayerPing(id) or nil,ref=ref(id)}
     end
     for i,b in ipairs(bans) do public[i]={ref=b.ref,name=b.name,text=b.text,expires=b.expires} end
     local done=false

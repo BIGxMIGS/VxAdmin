@@ -31,6 +31,20 @@ public static partial class BM {
   Must(Json(Inbox(reply,"S",true)).Contains("private"));
   Must(Inbox(reply,"Q",false).A("rows").Count==0);
   Must(Alerts("S",true,0).N("read")==1);
+  var thread=((D)Parse(Json(Inbox(reply,"P",false)))).Obj("selected").Rows("thread").ToArray();
+  Must(thread.First().B("own")&&!thread.Last().B("own")&&!thread.Last().ContainsKey("author"));
+  var ticket=Support().Rows("tickets").First();
+  ticket["participants"]=new System.Collections.Generic.List<object>{O("scope","player","member","Q","name","Witness","token","one"),O("scope","staff","member","T","name","Helper","token","two")};
+  Must(!Json(Inbox(reply,"Q",false)).Contains("private")&&Inbox(reply,"Q",false).A("rows").Count==1);
+  Must(Inbox(reply,"T",false).A("rows").Count==0);
+  DeskLimits.Clear();
+  TicketChange(reply,"T","Helper",true,false);
+  Must(((D)Parse(Json(Alerts("Q",false,0)))).A("items").Count==1);
+  var remove=O("action","remove","ticket",1,"token","one");
+  ExpectDenied(()=>TicketChange(remove,"T","Helper",true,false));
+  TicketChange(remove,"S","Mod",true,false);
+  Must(((D)Parse(Json(Alerts("Q",false,0)))).A("items").Count==0);
+  ExpectDenied(()=>TicketChange(reply,"Q","Witness",false,false));
   for(int i=0;i<2;i++){DeskLimits.Clear();TicketChange(create,"P","A",false,false);}
   DeskLimits.Clear();
   ExpectDenied(()=>TicketChange(create,"P","A",false,false));

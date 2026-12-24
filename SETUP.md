@@ -1,4 +1,4 @@
-# VxConsole 0.2.13 · Windows
+# VxConsole 0.2.14 · Windows
 
 [English](#english) · [Español](#español) · [Deutsch](#deutsch) · [Русский](#русский) · [Français](#français)
 
@@ -8,7 +8,7 @@
 2. Double-click **Start VxConsole.bat**. Choose **1** for English. Press **Enter** at the web panel prompt for local access or choose **2** for staff HTTPS. The BAT starts the game and opens the panel in your browser. Keep it open.
    Existing game addresses are preserved. If asked, choose 1 for local play, 2 for public listing or 3 to reuse the detected address. Keep the game port or enter your own. The web access question is separate.
 3. Open `VxConsole Files\private\first-login.txt`. Save the login before signing in. The file disappears after the first owner login. Type `/panel` in the server window. Check **Resources → VxConsole**.
-4. In Fresh installs include four staff roles. Each level includes the permissions below it.
+4. Fresh installs include four staff roles. Each level includes the permissions below it.
 
 - **Owner** has all permissions, including staff management and server settings.
 - **Head Admin** adds offline bans, whitelist rules, custom messages, resources, restarts, schedules and console commands.
@@ -272,9 +272,14 @@ Choose **Players → View player** to view session details, identifiers, staff r
 
 - **Players** can type `/vxreport` to create a private report, check replies or respond. Use `/report` too when JDM Admin is absent. The two panels keep separate queues. Each player can have three active reports.
 - **Staff** can open Reports in F11 or the web panel. Claim a ticket to reply. Private notes stay with staff. Unclaim to hand it over, or close and reopen it as needed. Owners can release another staff member’s claim.
-- **Notifications** appear under the bell at the top of the panel. Select an alert to jump to the conversation. Mark all read clears your unread count. Players receive alerts for staff replies. Staff receive alerts for new tickets and player replies.
+- **Add player** or **Add staff** on a claimed report as the claimant or owner. Invite up to 20 online participants. Players see earlier public messages and can reply until removed. Staff with report access can help reply while the ticket is claimed. Removing a helper leaves their normal staff permissions intact.
+- **Notifications** appear under the bell at the top of the panel. Select an alert to jump to the conversation. Mark all read clears your unread count. Players receive a bell alert on replies and a private chat reminder while online. Staff receive alerts for new tickets and player replies.
 - **Staff chat** is shared across F11 and web. Assign Manage reports and Staff chat separately under Staff. The standard moderation groups receive both on upgrade if they still have moderation access. Custom groups require manual selection. Existing ACE-only servers can grant `VxConsole.reports` and `VxConsole.staffChat` alongside `VxConsole.open`.
 - **Storage** stays on the server in `VxConsole Files/private/support.json`. Protect it with your other private settings. The panel keeps up to 150 reports, the first message and latest 59 entries in each, and 60 staff chat messages. At capacity, new reports replace the oldest closed report.
+
+## Announcement sound
+
+Open **F11 → Keybinds → Test announcement sound**. If silent, click **Playback** to switch between WAV and Web Audio, then test again. This preference applies to the bundled recording on this PC. If playback finishes silently, check the VI:MP output device and Windows Volume Mixer. A custom AlertFile takes priority.
 
 ## Discord, whitelist and messages
 
@@ -298,7 +303,7 @@ Back up the private folder before upgrading. The gate starts off. The bot token 
 
 ### View the encrypted desktop backup
 
-Run this with the v0.2.13 BAT under the same Windows account that started VxConsole. The server can stay running.
+Run this with the v0.2.14 BAT under the same Windows account that started VxConsole. The server can stay running.
 
 ```powershell
 & '.\Start VxConsole.bat' login
@@ -317,7 +322,7 @@ Anyone using that Windows account can retrieve the login. Keep desktop copies pr
 & '.\Start VxConsole.bat' account
 ```
 
-3. With v0.2.13 and an older BAT, enter **?** at **Account name** to check the backup. If none exists, run the command again.
+3. With v0.2.14 and an older BAT, enter **?** at **Account name** to check the backup. If none exists, run the command again.
 4. To reset, enter the **exact existing owner name** shown, then enter **owner** for the role. A different name creates another account.
 5. Save the new password, close PowerShell and double-click the BAT.
 

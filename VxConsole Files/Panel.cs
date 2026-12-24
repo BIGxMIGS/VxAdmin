@@ -592,10 +592,28 @@ public static partial class BM {
   if(member!="")return member;
   return actor!=""?"session:"+actor:"web:"+Hash(who);
  }
+ static bool Guest(D ticket,string id,string scope){
+  return ticket.Rows("participants").Any(g=>g.S("member")==id&&g.S("scope")==scope);
+ }
+ static bool PersonalAccess(D ticket,string id){
+  return id!=""&&(ticket.S("member")==id||Guest(ticket,id,"player"));
+ }
+ static bool ReportStaff(D player){
+  var rights=Assigned(player.S("ref"));
+  return rights==null?player.B("reportStaff"):rights.Contains("open")&&rights.Contains("reports");
+ }
+ static bool Available(D t,string id,string self){
+  return id!=""&&id!=self&&id!=t.S("member")&&id!=t.S("assigned")&&!t.Rows("participants").Any(g=>g.S("member")==id);
+ }
+ static D Bubble(D m,string id,string reporter){
+  var author=m.S("author");
+  if(author==""&&m.S("kind")=="player")author=reporter;
+  return O("who",m.S("who"),"kind",m.S("kind"),"time",m.N("time"),"text",m.S("text"),"own",author!=""&&id==author);
+ }
  static D Alerts(string identity,bool staff,long seen){
   var db=Support();string key=Hash((staff?"staff:":"player:")+identity);
   var read=db.Obj("read");long last=read.N(key);
-  var items=db.Rows("notifications").Where(n=>n.S("to")==(staff?"staff":identity)).Take(30).ToArray();
+  var items=db.Rows("notifications").Where(n=>staff?(n.S("to")=="staff"||n.S("to")=="staff:"+identity):n.S("to")==identity).Take(30).ToArray();
   if(seen>last&&items.Any(n=>n.N("id")==seen)){
    ThrottleDesk("read:"+key,500);
    var marks=new D();
@@ -607,10 +625,11 @@ public static partial class BM {
   }
   return O("read",last,"items",items.Select(n=>O("id",n.N("id"),"ticket",n.N("ticket"),"time",n.N("time"),"text",n.S("text"))).ToArray());
  }
- static D Inbox(D a,string identity,bool staff){
+ static D Inbox(D a,string identity,bool staff,bool owner=false){
   var db=Support();var rows=new L();D selected=null;
-  foreach(var t in db.Rows("tickets").Where(x=>staff||x.S("member")==identity).OrderByDescending(x=>x.N("updated"))){
+  foreach(var t in db.Rows("tickets").Where(x=>staff||PersonalAccess(x,identity)).OrderByDescending(x=>x.N("updated"))){
    var row=O("id",t.N("id"),"title",t.S("title"),"category",t.S("category"),"status",t.S("status"),"reporter",t.S("reporter"),"agent",t.S("agent"),"updated",t.N("updated"),"mine",staff&&identity==t.S("assigned"));
+   row["helper"]=staff&&Guest(t,identity,"staff")&&t.S("status")=="Claimed";
    rows.Add(row);
    if(t.N("id")==a.N("ticket")){
     selected=(D)Parse(Json(row));row=selected;
@@ -618,7 +637,12 @@ public static partial class BM {
      var online=Snap.Rows("players").FirstOrDefault(p=>MemberId(p.S("ref"))==t.S("member"));
      if(online!=null)row["ref"]=online.S("ref");
     }
-    row["thread"]=t.Rows("thread").Where(m=>staff||m.S("kind")!="note").ToArray();
+    bool manage=staff&&t.S("status")=="Claimed"&&(owner||row.B("mine"));
+    row["canManage"]=manage;
+    row["participants"]=t.Rows("participants").Select(g=>O("name",g.S("name"),"scope",g.S("scope"),"token",manage?g.S("token"):"")).ToArray();
+    if(manage&&Live())row["candidates"]=Snap.Rows("players").Where(p=>Available(t,MemberId(p.S("ref")),identity))
+     .Select(p=>O("name",p.S("name"),"id",p.Get("id"),"ref",p.S("ref"),"scope",ReportStaff(p)?"staff":"player")).ToArray();
+    row["thread"]=t.Rows("thread").Where(m=>staff||m.S("kind")!="note").Select(m=>Bubble(m,identity,t.S("member"))).ToArray();
    }
   }
   return O("rows",rows,"selected",selected);
@@ -646,11 +670,11 @@ public static partial class BM {
   if(action=="chat"){
    Must(staff);text=Valid(a.S("text"),800);
    ThrottleDesk("chat:"+identity,600);
-   var chat=new L(db.A("chat"));chat.Add(O("who",who,"time",now,"text",text,"kind","staff"));
+   var chat=new L(db.A("chat"));chat.Add(O("author",identity,"who",who,"time",now,"text",text,"kind","staff"));
    if(chat.Count>60)chat.RemoveAt(0);
    next["chat"]=chat;Save(DeskPath(),next);Desk=next;return true;
   }
-  D t;
+  D t,guest=null;
   if(action=="create"){
    Must(!staff);
    string category=Valid(a.S("category"),40);
@@ -665,15 +689,34 @@ public static partial class BM {
    next["serial"]=t.N("id");tickets.Add(t);
   }else{
    var original=db.Rows("tickets").FirstOrDefault(x=>x.N("id")==a.N("ticket"));
-   Must(original!=null&&(staff||original.S("member")==identity),"Report unavailable.");
+   Must(original!=null&&(staff||PersonalAccess(original,identity)),"Report unavailable.");
    t=(D)Parse(Json(original));tickets[tickets.IndexOf(original)]=t;
    bool mine=t.S("assigned")==identity,open=t.S("status")=="Open",closed=t.S("status")=="Closed";
    if(action=="reply"||action=="note"){
-    Must(!closed&&(action=="note"?staff:!staff||mine),"Claim the report before replying.");
+    Must(!closed&&(action=="note"?staff:!staff||mine||(!open&&Guest(t,identity,"staff"))),"Claim the report before replying.");
     text=Valid(a.S("text"),800);if(action=="note")kind="note";
    }else{
     Must(staff);kind="event";
-    if(action=="claim"&&open){t.Set("assigned",identity).Set("agent",who).Set("status","Claimed");text="Claimed the report";}
+    if((action=="add"||action=="remove")&&!closed&&!open&&(mine||owner)){
+     var guests=t.A("participants");t["participants"]=guests;
+     if(action=="add"){
+      var target=Live()?Snap.Rows("players").FirstOrDefault(p=>p.S("ref")==a.S("ref")):null;
+      Must(target!=null&&guests.Count<20,"Player unavailable or report full.");
+      var member=MemberId(target.S("ref"));
+      var scope=ReportStaff(target)?"staff":"player";
+      Must(Available(t,member,identity)&&scope==a.S("scope"),"Participant or role changed. Refresh the report.");
+      guest=O("scope",scope,"name",target.S("name"),"member",member,"token",Token());
+      guests.Add(guest);
+      text="added "+guest.S("name")+(scope=="staff"?" as staff":" as a player");
+     }else{
+      guest=t.Rows("participants").FirstOrDefault(g=>g.S("token")==a.S("token"));
+      Must(guest!=null,"Participant unavailable.");guests.Remove(guest);
+      text="removed "+guest.S("name")+" from the report";
+     }
+    }
+    else if(action=="claim"&&open){
+     t["participants"]=t.Rows("participants").Where(g=>g.S("member")!=identity).Cast<object>().ToList();
+     t.Set("assigned",identity).Set("agent",who).Set("status","Claimed");text="Claimed the report";}
     else if(action=="release"&&!closed&&!open&&(mine||owner)){t.Set("assigned","").Set("agent","").Set("status","Open");text="Released the report";}
     else if(action=="close"&&!closed&&(open||mine||owner)){t["status"]="Closed";text="Closed the report";}
     else if(action=="reopen"&&closed){
@@ -683,22 +726,42 @@ public static partial class BM {
    }
   }
   ThrottleDesk((action=="create"?"create:":"ticket:")+identity,action=="create"?10000:staff?100:1500);
-  var thread=t.A("thread");thread.Add(O("kind",kind,"time",now,"who",who,"text",text));
+  var thread=t.A("thread");thread.Add(O("author",identity,"kind",kind,"time",now,"who",who,"text",text));
   if(thread.Count>60)thread.RemoveAt(1);
   if(kind!="note")t["updated"]=now;
-  if(action=="create"||action=="reply"){
-   var alerts=new L(next.A("notifications"));long seq=db.N("alertSerial")+1;
-   string label=action=="create"?"New report":staff?"Staff reply":"Player reply";
-   alerts.Insert(0,O("id",seq,"to",staff?t.S("member"):"staff","ticket",t.N("id"),"time",now,"text",label+" #"+t.N("id")+" · "+t.S("title")));
-   if(alerts.Count>300)alerts.RemoveAt(300);
-   next.Set("notifications",alerts).Set("alertSerial",seq);
+  var recipients=new HashSet<string>();
+  string label=action=="create"?"New report":action=="add"?"Added to report":staff?"Staff reply":"Player reply";
+  if(action=="remove"){
+   string removed=(guest.S("scope")=="staff"?"staff:":"")+guest.S("member");
+   next["notifications"]=db.Rows("notifications").Where(n=>n.N("ticket")!=t.N("id")||n.S("to")!=removed).Cast<object>().ToList();
+  }
+  if(action=="create"||action=="reply"||action=="add"){
+   if(action=="add")recipients.Add((guest.S("scope")=="staff"?"staff:":"")+guest.S("member"));
+   else{
+    if(!staff)recipients.Add("staff");
+    if(action=="reply"){
+     recipients.Add(t.S("member"));
+     foreach(var g in t.Rows("participants"))recipients.Add((g.S("scope")=="staff"?"staff:":"")+g.S("member"));
+     if(t.S("assigned")!="")recipients.Add("staff:"+t.S("assigned"));
+    }
+    recipients.Remove(identity);recipients.Remove("staff:"+identity);
+    if(!staff)recipients.RemoveWhere(k=>k.StartsWith("staff:"));
+   }
+   var alerts=new L(next.A("notifications"));long seq=db.N("alertSerial");
+   foreach(var dest in recipients)alerts.Insert(0,O("id",++seq,"to",dest,"ticket",t.N("id"),"time",now,"text",label+" #"+t.N("id")+" · "+t.S("title")));
+   next.Set("notifications",alerts.Take(300).ToList()).Set("alertSerial",seq);
   }
   Save(DeskPath(),next);Desk=next;
   if(Live()&&Jobs.Count<48&&kind!="note"){
    if(!staff)Job("reportPing",O("text","Report #"+t.N("id")+(action=="create"?" opened":" · new reply")),"Reports");
-   else{
-    var target=Snap.Rows("players").FirstOrDefault(p=>MemberId(p.S("ref"))==t.S("member"));
-    if(target!=null)Job("message",O("ref",target.S("ref"),"text","Report #"+t.N("id")+" updated · /vxreport"),"Reports");
+   foreach(var target in Snap.Rows("players")){
+    if(Jobs.Count>=48)break;
+    string member=MemberId(target.S("ref"));
+    bool helper=recipients.Contains("staff:"+member);
+    if(helper||recipients.Contains(member)){
+     Job("reportNotify",O("ref",target.S("ref"),"staff",helper,"text",label+" #"+t.N("id")+(helper?" · F11 Reports":" · /vxreport")),"Reports");
+    }else if(staff&&action!="reply"&&action!="add"&&member==t.S("member"))
+     Job("message",O("ref",target.S("ref"),"text","Report #"+t.N("id")+" updated · /vxreport"),"Reports");
    }
   }
   return t.N("id");
@@ -779,12 +842,12 @@ public static partial class BM {
    if(can("reports")){
     state["alerts"]=Alerts(StaffIdentity(who,actorRef),true,a.N("seen"));
     state["openReports"]=Support().Rows("tickets").Count(t=>t.S("status")=="Open");
-    if(page=="Reports")state["desk"]=Inbox(a,StaffIdentity(who,actorRef),true);
+    if(page=="Reports")state["desk"]=Inbox(a,StaffIdentity(who,actorRef),true,can("owner"));
    }
    if(can("staffChat")){
     var chat=Support().A("chat");
     state["chatTime"]=chat.Count==0?0:((D)chat.Last()).N("time");
-    if(page=="Staff chat")state["chat"]=chat;
+    if(page=="Staff chat")state["chat"]=chat.Cast<D>().Select(msg=>Bubble(msg,StaffIdentity(who,actorRef),"")).ToArray();
    }
    if(!game)state["instance"]=Instance;
    return state;
