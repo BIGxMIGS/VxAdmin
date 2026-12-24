@@ -109,17 +109,6 @@ public static partial class BM {
   if(!remove&&User(name).S("role")=="owner")SaveOwnerLogin(name,password);
   if(!remove)Console.WriteLine(T("Save this login now. Username: ")+name+T("  Password: ")+password);
  }
- static void Uninstall(){ManageAccount(true);}
- static void Redeploy(){
-  Must(!Process.GetProcessesByName("vimp-server").Any(),"Stop VI:MP before redeploying");
-  Safe(Target);Folder(Target);string dir=Folder(P(Priv,"deploy-"+Id()));
-  foreach(var f in ResourceFiles){
-   string path=Safe(P(Target,f));Folder(Path.GetDirectoryName(path));
-   if(File.Exists(path)){if(f=="config.lua")continue;Folder(Path.GetDirectoryName(P(dir,f)));File.Copy(path,P(dir,f));}
-   Write(path,File.ReadAllBytes(P(Template,f)));
-  }
-  Install(false);Console.WriteLine(T("Bridge files deployed."));
- }
 const int PanelPort=40120;
  static bool Address(string s){
   IPAddress ip;

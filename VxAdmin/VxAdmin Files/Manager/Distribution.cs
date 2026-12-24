@@ -10,13 +10,13 @@ using System.Text.RegularExpressions;
 using L=System.Collections.Generic.List<object>;
 public static partial class BM {
  const string ServerRepo="BIGxMIGS/VxAdmin";
- const string BundleHash="43036a776af08da8b8900fe85b467f3e7d8c651f16a16e6d69e79ec32c0ebb7a";
+ const string BundleHash="9be541b26ac27169b5a64f6b1ac30f39db9c9a3b6f6df6c15fbbb9ad275acfba";
  static string ServerDirectory(){return Folder(P(Path.GetDirectoryName(Path.GetDirectoryName(Home)),"servers"));}
  static string RecordPath(string id){Must(HexId(id,32),"Unknown server");return Safe(P(FleetRoot(),id,"node.json"));}
  static D Record(string id){var file=RecordPath(id);Must(File.Exists(file),"Server not found");var n=Read(file);Must(n.S("id")==id,"Invalid server record");return n;}
  static D Latest(bool manager,string channel){
   Must(channel=="stable"||channel=="beta","Choose stable or beta");
-  if(!manager)return O("tag","v0.2.16","digest",BundleHash,"name","VxConsole.zip","bundled",true,"channel",channel);
+  if(!manager)return O("tag","v0.2.17","digest",BundleHash,"name","VxConsole.zip","bundled",true,"channel",channel);
   string repo=ServerRepo;
   var rows=channel=="stable"?new L{Api(repo,"releases/latest")}:(L)Api(repo,"releases?per_page=60");
   var releases=rows.OfType<D>().Where(r=>!r.B("draft")&&r.Rows("assets").Any(a=>a.S("name")=="VxAdmin.zip")&&Regex.IsMatch(r.S("tag_name"),@"\Av\d{1,6}\.\d{1,6}\.\d{1,6}(-beta\.\d{1,6})?\z")&&(channel=="beta"||(!r.B("prerelease")&&!r.S("tag_name").Contains("-"))));

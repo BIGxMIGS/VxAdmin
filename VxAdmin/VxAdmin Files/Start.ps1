@@ -26,8 +26,9 @@ try{
   $env:VX_LANGUAGE=$codes[$idx]
  }
  $ui=ConvertFrom-Json -InputObject @'
-{"One server": ["One server", "Un servidor", "Ein Server", "Один сервер", "Un serveur", "Um servidor", "Un server", "Jeden serwer", "Eén server"], "Multiple servers": ["Multiple servers", "Varios servidores", "Mehrere Server", "Несколько серверов", "Plusieurs serveurs", "Vários servidores", "Più server", "Kilka serwerów", "Meerdere servers"], "Choose 1 or 2": ["Choose 1 or 2", "Elige 1 o 2", "Wähle 1 oder 2", "Выберите 1 или 2", "Choisissez 1 ou 2", "Escolha 1 ou 2", "Scegli 1 o 2", "Wybierz 1 lub 2", "Kies 1 of 2"], "Keep this window open. Restart with Start VxAdmin.bat.": ["Keep this window open. Restart with Start VxAdmin.bat.", "Mantén abierta esta ventana. Reinicia con Start VxAdmin.bat.", "Dieses Fenster offen lassen. Neustart über Start VxAdmin.bat.", "Не закрывайте окно. Для повторного запуска используйте Start VxAdmin.bat.", "Gardez cette fenêtre ouverte. Relancez avec Start VxAdmin.bat.", "Mantenha esta janela aberta. Reinicie com Start VxAdmin.bat.", "Lascia aperta questa finestra. Riavvia con Start VxAdmin.bat.", "Nie zamykaj okna. Uruchom ponownie przez Start VxAdmin.bat.", "Houd dit venster open. Start opnieuw met Start VxAdmin.bat."], "Desktop shortcut created.": ["Desktop shortcut created.", "Acceso directo creado.", "Desktopverknüpfung erstellt.", "Ярлык создан на рабочем столе.", "Raccourci créé sur le bureau.", "Atalho criado no ambiente de trabalho.", "Collegamento creato sul desktop.", "Utworzono skrót na pulpicie.", "Snelkoppeling op het bureaublad gemaakt."]}
+{"Use an existing server":["Use an existing server", "Usar un servidor existente", "Vorhandenen Server verwenden", "Использовать существующий сервер", "Utiliser un serveur existant", "Usar servidor existente", "Usa un server esistente", "Użyj istniejącego serwera", "Bestaande server gebruiken"],"One server": ["One server", "Un servidor", "Ein Server", "Один сервер", "Un serveur", "Um servidor", "Un server", "Jeden serwer", "Eén server"], "Multiple servers": ["Multiple servers", "Varios servidores", "Mehrere Server", "Несколько серверов", "Plusieurs serveurs", "Vários servidores", "Più server", "Kilka serwerów", "Meerdere servers"], "Choose 1 or 2": ["Choose 1 or 2", "Elige 1 o 2", "Wähle 1 oder 2", "Выберите 1 или 2", "Choisissez 1 ou 2", "Escolha 1 ou 2", "Scegli 1 o 2", "Wybierz 1 lub 2", "Kies 1 of 2"], "Keep this window open. Restart with Start VxAdmin.bat.": ["Keep this window open. Restart with Start VxAdmin.bat.", "Mantén abierta esta ventana. Reinicia con Start VxAdmin.bat.", "Dieses Fenster offen lassen. Neustart über Start VxAdmin.bat.", "Не закрывайте окно. Для повторного запуска используйте Start VxAdmin.bat.", "Gardez cette fenêtre ouverte. Relancez avec Start VxAdmin.bat.", "Mantenha esta janela aberta. Reinicie com Start VxAdmin.bat.", "Lascia aperta questa finestra. Riavvia con Start VxAdmin.bat.", "Nie zamykaj okna. Uruchom ponownie przez Start VxAdmin.bat.", "Houd dit venster open. Start opnieuw met Start VxAdmin.bat."], "Desktop shortcut created.": ["Desktop shortcut created.", "Acceso directo creado.", "Desktopverknüpfung erstellt.", "Ярлык создан на рабочем столе.", "Raccourci créé sur le bureau.", "Atalho criado no ambiente de trabalho.", "Collegamento creato sul desktop.", "Utworzono skrót na pulpicie.", "Snelkoppeling op het bureaublad gemaakt."]}
 '@
+ $env:VX_EXISTING=''
  $multiple=$false
  if(Test-Path -LiteralPath $cfg){
   $settings=Get-Content -LiteralPath $cfg -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -38,13 +39,15 @@ try{
   Write-Host $names[$idx] -ForegroundColor Cyan
   Write-Host ('  1  '+$ui.'One server'[$idx])
   Write-Host ('  2  '+$ui.'Multiple servers'[$idx])
+  Write-Host ('  3  '+$ui.'Use an existing server'[$idx])
   Write-Host ''
   do {
-   [Console]::Write('  '+$ui.'Choose 1 or 2'[$idx]+' [1] > ')
+   [Console]::Write('  '+'1-3'+' [1] > ')
    $pick=[Console]::ReadLine()
    if($null -eq $pick){throw 'Setup cancelled.'}
    $pick=$pick.Trim()
-  } while ($pick -notin '','1','2')
+  } while ($pick -notin '','1','2','3')
+  if($pick -eq '3'){$env:VX_EXISTING='1'}
   $multiple=$pick -eq '2'
  }
  $desktop=[Environment]::GetFolderPath('DesktopDirectory')

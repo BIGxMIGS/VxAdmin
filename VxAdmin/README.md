@@ -10,6 +10,7 @@
      `Documents\VxAdmin\VI-MP\server\` → `server.cfg` + `resources\`
    - **2** — Multiple servers. After signing in, click **New server**, choose a name and access, then click **Create and start**.  
      `Documents\VxAdmin\servers\Name - ID\server\` → `server.cfg` + `resources\`
+   - **3** — Existing server. Stop VI:MP. Paste the folder containing `vimp-server.exe`, or its `server\resources` folder. VxAdmin backs up `server.cfg` in `VxAdmin Files\private`, adds the bridge and keeps your game port. Use **Start VxAdmin.bat** instead of the old launcher. Custom BAT arguments are not imported.
 3. Confirm the server IP or domain staff will use. For a VPS, check the public IP in your hosting dashboard. Type **Y** to install and approve Windows Firewall.
 4. Save the owner login from Notepad in a password manager before signing in. If the file doesn’t open, look here  
    `VxAdmin Files\private\first-login.txt`
@@ -36,6 +37,7 @@ VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
      `Documents\VxAdmin\VI-MP\server\` → `server.cfg` + `resources\`
    - **2** — Varios servidores. Tras iniciar sesión, pulsa **Nuevo servidor**, elige el nombre y el acceso y pulsa **Crear e iniciar**.  
      `Documents\VxAdmin\servers\Name - ID\server\` → `server.cfg` + `resources\`
+   - **3** — Servidor existente. Detén VI:MP. Pega la ruta de la carpeta que contiene `vimp-server.exe` o de `server\resources`. VxAdmin guarda una copia de `server.cfg` en `VxAdmin Files\private`, añade el puente y conserva el puerto del juego. Usa **Start VxAdmin.bat** en adelante. No se importan argumentos del BAT anterior.
 3. Confirma la IP o el dominio para el equipo. Si usas un VPS, verifica la IP pública en el panel del proveedor. Escribe **Y** y acepta el aviso del firewall de Windows.
 4. Antes de iniciar sesión, guarda las credenciales del propietario que muestra el Bloc de notas en un gestor de contraseñas. Si no se abre el archivo, búscalo aquí  
    `VxAdmin Files\private\first-login.txt`
@@ -62,6 +64,7 @@ VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
      `Documents\VxAdmin\VI-MP\server\` → `server.cfg` + `resources\`
    - **2** — Mehrere Server. Klicke nach der Anmeldung auf **Neuer Server**, wähle Name und Zugriff und klicke auf **Erstellen und starten**.  
      `Documents\VxAdmin\servers\Name - ID\server\` → `server.cfg` + `resources\`
+   - **3** — Vorhandener Server. VI:MP stoppen. Den Ordner mit `vimp-server.exe` oder `server\resources` einfügen. VxAdmin sichert `server.cfg` unter `VxAdmin Files\private`, ergänzt die Bridge und behält den Spielport bei. Fortan **Start VxAdmin.bat** verwenden. Eigene BAT-Parameter werden nicht übernommen.
 3. Bestätige die IP oder Domain für dein Team. Prüfe bei einem VPS die öffentliche IP beim Anbieter. Gib **Y** ein und bestätige die Anfrage der Windows-Firewall.
 4. Speichere die im Editor angezeigten Zugangsdaten des Eigentümers vor der Anmeldung im Passwortmanager. Falls die Datei nicht erscheint, öffne sie hier  
    `VxAdmin Files\private\first-login.txt`
@@ -88,6 +91,7 @@ VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
      `Documents\VxAdmin\VI-MP\server\` → `server.cfg` + `resources\`
    - **2** — Несколько серверов. После входа нажмите **Новый сервер**, задайте имя и доступ, затем нажмите **Создать и запустить**.  
      `Documents\VxAdmin\servers\Name - ID\server\` → `server.cfg` + `resources\`
+   - **3** — Существующий сервер. Остановите VI:MP. Вставьте путь к папке с `vimp-server.exe` или к `server\resources`. VxAdmin сохранит копию `server.cfg` в `VxAdmin Files\private`, добавит мост и сохранит порт игры. Запускайте через **Start VxAdmin.bat**. Свои параметры старого BAT не переносятся.
 3. Подтвердите IP или домен для администрации. Для VPS сверьте публичный IP с панелью хостинга. Введите **Y** и разрешите доступ в брандмауэре Windows.
 4. До входа сохраните логин и пароль владельца из Блокнота в менеджере паролей. Если файл не открылся, найдите его здесь  
    `VxAdmin Files\private\first-login.txt`
@@ -114,6 +118,7 @@ VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
      `Documents\VxAdmin\VI-MP\server\` → `server.cfg` + `resources\`
    - **2** — Plusieurs serveurs. Après connexion, cliquez sur **Nouveau serveur**, choisissez le nom et les accès, puis cliquez sur **Créer et démarrer**.  
      `Documents\VxAdmin\servers\Name - ID\server\` → `server.cfg` + `resources\`
+   - **3** — Serveur existant. Arrêtez VI:MP. Collez le chemin du dossier contenant `vimp-server.exe` ou de `server\resources`. VxAdmin sauvegarde `server.cfg` dans `VxAdmin Files\private`, ajoute le pont et conserve le port du jeu. Utilisez ensuite **Start VxAdmin.bat**. Les arguments personnalisés de l’ancien BAT ne sont pas importés.
 3. Confirmez l’IP ou le domaine de votre équipe. Pour un VPS, vérifiez l’IP publique chez votre hébergeur. Tapez **Y** et acceptez la demande du pare-feu Windows.
 4. Avant de vous connecter, enregistrez les identifiants du propriétaire affichés dans le Bloc-notes dans un gestionnaire de mots de passe. Si le fichier ne s’ouvre pas, retrouvez-le ici  
    `VxAdmin Files\private\first-login.txt`
@@ -140,6 +145,7 @@ VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
      `Documents\VxAdmin\VI-MP\server\` → `server.cfg` + `resources\`
    - **2** — Vários servidores. Depois de iniciar sessão, clique em **Novo servidor**, escolha o nome e o acesso e clique em **Criar e iniciar**.  
      `Documents\VxAdmin\servers\Name - ID\server\` → `server.cfg` + `resources\`
+   - **3** — Servidor existente. Pare o VI:MP. Cole o caminho da pasta com `vimp-server.exe` ou de `server\resources`. O VxAdmin guarda uma cópia de `server.cfg` em `VxAdmin Files\private`, adiciona a ponte e mantém a porta do jogo. Passe a usar **Start VxAdmin.bat**. Os argumentos do BAT antigo não são importados.
 3. Confirme o IP ou domínio da equipa. Num VPS, confirme o IP público no painel do fornecedor. Escreva **Y** e autorize a firewall do Windows.
 4. Antes de iniciar sessão, guarde os dados do proprietário apresentados no Bloco de Notas num gestor de palavras-passe. Se o ficheiro não abrir, procure aqui  
    `VxAdmin Files\private\first-login.txt`
@@ -166,6 +172,7 @@ VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
      `Documents\VxAdmin\VI-MP\server\` → `server.cfg` + `resources\`
    - **2** — Più server. Dopo l’accesso, fai clic su **Nuovo server**, scegli nome e accesso e premi **Crea e avvia**.  
      `Documents\VxAdmin\servers\Name - ID\server\` → `server.cfg` + `resources\`
+   - **3** — Server esistente. Arresta VI:MP. Incolla il percorso della cartella con `vimp-server.exe` o di `server\resources`. VxAdmin salva una copia di `server.cfg` in `VxAdmin Files\private`, aggiunge il bridge e mantiene la porta del gioco. Usa **Start VxAdmin.bat**. Gli argomenti del vecchio BAT non vengono importati.
 3. Conferma l’IP o il dominio per lo staff. Per un VPS, verifica l’IP pubblico nel pannello del provider. Digita **Y** e autorizza il firewall di Windows.
 4. Prima di accedere, salva in un gestore di password le credenziali del proprietario mostrate nel Blocco note. Se il file non si apre, cercalo qui  
    `VxAdmin Files\private\first-login.txt`
@@ -192,6 +199,7 @@ VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
      `Documents\VxAdmin\VI-MP\server\` → `server.cfg` + `resources\`
    - **2** — Kilka serwerów. Po zalogowaniu kliknij **Nowy serwer**, wybierz nazwę i dostęp, a następnie **Utwórz i uruchom**.  
      `Documents\VxAdmin\servers\Name - ID\server\` → `server.cfg` + `resources\`
+   - **3** — Istniejący serwer. Zatrzymaj VI:MP. Wklej ścieżkę folderu z `vimp-server.exe` lub `server\resources`. VxAdmin zapisze kopię `server.cfg` w `VxAdmin Files\private`, doda most i zachowa port gry. Używaj **Start VxAdmin.bat**. Argumenty starego pliku BAT nie są importowane.
 3. Potwierdź adres IP lub domenę dla administracji. W przypadku VPS sprawdź publiczny IP w panelu dostawcy. Wpisz **Y** i zatwierdź prośbę Zapory systemu Windows.
 4. Przed zalogowaniem zapisz dane właściciela z Notatnika w menedżerze haseł. Jeśli plik się nie otworzy, znajdziesz go tutaj  
    `VxAdmin Files\private\first-login.txt`
@@ -218,6 +226,7 @@ VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
      `Documents\VxAdmin\VI-MP\server\` → `server.cfg` + `resources\`
    - **2** — Meerdere servers. Klik na het aanmelden op **Nieuwe server**, kies een naam en wie toegang heeft en klik op **Aanmaken en starten**.  
      `Documents\VxAdmin\servers\Name - ID\server\` → `server.cfg` + `resources\`
+   - **3** — Bestaande server. Stop VI:MP. Plak het pad naar de map met `vimp-server.exe` of naar `server\resources`. VxAdmin maakt een kopie van `server.cfg` in `VxAdmin Files\private`, voegt de brug toe en behoudt de spelpoort. Gebruik voortaan **Start VxAdmin.bat**. Aangepaste BAT-argumenten worden niet overgenomen.
 3. Bevestig het IP-adres of domein voor je team. Controleer bij een VPS het openbare IP-adres in het hostingpaneel. Typ **Y** en geef toestemming in Windows Firewall.
 4. Bewaar de eigenaarsgegevens uit Kladblok vóór het aanmelden in een wachtwoordmanager. Als het bestand niet opent, vind je het hier  
    `VxAdmin Files\private\first-login.txt`

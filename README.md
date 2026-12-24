@@ -4,7 +4,7 @@
 
 1. Extract **VxAdmin.zip** directly into Documents.
 2. Open **VxAdmin → Start VxAdmin.bat** and pick your language.
-3. Choose one server for automatic setup or multiple servers for the server dashboard.
+3. Choose **1** for a new server, **2** for multiple servers or **3** to use an existing Windows VI:MP server.
 4. Follow the prompts, save your owner login and keep the launcher open. Use the same BAT every time.
 
 ### What’s included
@@ -15,11 +15,17 @@
 - Personal staff language settings and setup guides in nine languages.
 - HTTPS fingerprint checks with **/verify** in the launcher. Read the included guide before accepting a certificate warning.
 
-### New in v0.3.1
+### Already have a VI:MP server?
 
-- Open **Server.cfg → Easy Setup** to review and group settings before saving.
-- Use **Overview → Time & weather → Edit** to change the clock and weather for connected players.
-- Press **F11** for staff toggles and **Spawn cars & vehicle tools**. Owners can assign these permissions in Staff.
+Stop it first. In a fresh VxAdmin folder, choose **3** and paste the folder containing `vimp-server.exe` or its `server\resources` folder. Check the paths before confirming. VxAdmin backs up `server.cfg` in `VxAdmin Files\private` and appends its bridge settings. It keeps your game port, resources and listing. Only the panel requests a firewall rule for HTTPS on TCP 40120.
+
+Use **Start VxAdmin.bat** from now on. Custom arguments from other launchers are not imported. Assign staff access through the panel. Existing VxAdmin installations should use the built-in updater.
+
+### New in v0.3.2
+
+- F11 Vehicle Menu and Weapons Menu with separate staff permissions.
+- Easy Setup, weather, vehicle categories and staff controls in nine languages.
+- Less redrawing in the F11 menu.
 
 ### Already running VxConsole?
 

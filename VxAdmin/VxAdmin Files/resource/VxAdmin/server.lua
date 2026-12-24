@@ -124,7 +124,9 @@ local function allowed(id,p)
     return IsPlayerAceAllowed(tonumber(id),res..'.'..p)
 end
 local powers,spawnAfter={},{}
-local switches={god=true,stamina=true,ammo=true}
+local switches={god=true,stamina=true,ammo=true,noReload=true,steadyCam=true}
+local weaponKeys={}
+for id in ('63701876 29EB8AE0 362C337E 58A6DAA2 5875B5DC 7F0243FE 9FCAD864 A0F6D6A7 63900E61 B0942FB7 796A1F2A A96D4140 40C2BFB8 78F78BAD 5EA6E528 3B209582 42A2194A 9B877501 EDDA1BF8 241C85A2 817F229B 73C0E6BD F238661C 2E40179C A4C51AAE 218CBD7D 8A47693C 62315124 6EE185AC DD26FA33 E33BF980 3A7F4DE1 F6A49C8C D20C3144 A13BCF8E 298D4E30 1CDD313E 01B42DD9 5DD5E66D B371B958 E685E32F ACBF3E81 CF339C0D 77080F3E 5694B416 F6F083A9 2F824957 13A8DC79 3DB03763 C4E9D4ED D1882243 F2FB85F4 9C7767FE 7115D13A 1FEF3CBD 5DDF8E20 9A605B86 82ACE2D4 C24E18BF 517AB3F0 25EAE03C CECD88AB F591E1D5 A856495A 29E48687 304358ED E9578D10 8D6185FC 98E79C22 3BB4EDF6 F59F9D17 573FE73A D5B28DE0 92B24A47 4969611C D39BACD9 EC26DA4A BB98E9A9 1F1A340C 6B992EEE ED6E6008 72E7B75C 2EDAFB4B DC972F17 2ADA4BA0 25DCBACC FB1F3128 57DF654F CD41EFD4 027DF103 44B3E022 A17B7528 3DEF9F33 C64CC482 8A545EC9 6531E559 9B1C613C A120AF7B A6023444 EBA4BBDE A2FB1CAE D17E2826 665A20B5 CCCA787D 300AEA9F 0208AC5F 2B14D923 1D1EABBB 6D3C24F6 7B806ACE C35C9BF1 48281305 B77A8708 B46F4EFE 74FBF8D2 9BFBEA47 535741A4'):gmatch('%S+') do weaponKeys[id]=true end
 local models={}
 for key in ('ambulance ambulance2 aphid bmx cruiser crusher eboost erode lombike mobilityscooter nimbe scorcher tribike wheelchair cretacean fortune hemming inflatableflamingo inflatabletowring kayak marquis bombora dinghy lurepredator skivvy tao blade500 clarion nepa rhode speeder700gt squalo azure seashark sedna airgator seacab flatdeck pontoon calder dibnah seaenchantress shasa torlan yakuruna airbus bus2 coach rentalbus shuttle devanity impaler6 manana parkland sentinelclassic2 stanier55 sungrazer woodland akane blista2 vigero3 zion2 arcturus cypher dominator7 drafter fr36 futo penumbra penumbraff vectre hermes hustler slamvan raiden schutzen emerus thrax zorrusso jubilee paragon windsor2 buccaneer chino deviant dominator dominator9 dominatorclassic gauntlet4 gauntlet5 phoenix ruiner stallion transgressor tulip tulip2 vamos bandito bfinjection4 bison4 dominatorbuggy marshall mesa outlaw swamp wastelander bison bison1800 bison3800 bison900 bobcatxl caracara4x4 contender crawler declasse500 ganado kamacho montagnepu picador rancher rebel reclaimer reclaimerclassic riata riataclassic sandkingxt walton yosemite yosemite1500 animus asterope2 bogan buffalo buffalo6 chavosxs emperor feroci greta grouse impaler5 intruder lowline meritlx pmp700 primo schafter3 schafters stanier stanierg2 sugoi sultan tailgater2 vstr willard banshee carbonizzare comet7 cometretro coquette coquette4 elegy growler italirsx jugular neon cheetah2 coquette2 infernus2 lasso mambagt wymankitcar furia tempesta vitello aleutian allander astron baller2 baller8 cavalcade3 dorado dubsta granger granger3600lx gresleyxt hellion landstalker2 montagne montagnexl reblagts toros xls coastguard bulldozer crane digger dump telehandler baletrailer furrowtc2350 graintrailer sprayer spreader tractor2 firetruk2 216cstreamer buzzard dodo duster duster2 dzy dzy200 dzy80 jet jet2 mallard mammatus maverick nimbus seasparrow shamal supervolito swift volatus airtug forklift ripley apc cargobob lazer patriot3 rhino ridgway valkyrie alvinov1 avarus carbonrs cliffhanger double enduro esskey fcr lectro manchez nightblade2 pulsebike ragno sanchez sfb1000 sovereign107 zombieb brigade crake polmav riot blast blazer4 verus stockade freighttrailer quadtrailer traileradvert trailerbaggage1 trailerbaggage2 trailerboats1 trailerboats2 trailerboats3 trailerboats4 trailerboats5 trailerbox trailercar trailerfood trailerfuel trailergenerator trailergooseneck trailerjetfuel trailerlivestock trailermotorbike trailers trailersmall trailersmoker trailertip traileruld1 traileruld2 trailerwyman airmule freight freightcar freightgrain metromule metrotrain2 tankercar train traincar2 benson biff guardiantx2 hauler mb210 mule packer phantom3 rubble tiptruck towtruck caddy caddy2 golfcarthotrod iota muckspreader boxville burrito journey minivan moocher rumpo shifter speedo spritz taco trotter vivanite voyager youga2 yougaxl'):gmatch('%S+') do models[key]=true end
 local skies={}
@@ -136,7 +138,7 @@ local function grantEffects(id)
     for mode in pairs(flags) do
         if not allowed(id,'open') or not allowed(id,mode) then flags[mode]=nil end
     end
-    TriggerClientEvent('VxAdmin:effects',tonumber(id),flags.god==true,flags.stamina==true,flags.ammo==true)
+    TriggerClientEvent('VxAdmin:effects',tonumber(id),flags.god==true,flags.stamina==true,flags.ammo==true,flags.noReload==true,flags.steadyCam==true)
     if not next(flags) then powers[id]=nil end
 end
 AddEventHandler('playerDropped',function()
@@ -205,7 +207,7 @@ local function changeWorld(j)
     end
 end
 
-local selfTools={wash=true,spawnCar=true,heal=true,repair=true,flip=true}
+local selfTools={giveWeapon=true,refill=true,wash=true,spawnCar=true,heal=true,repair=true,flip=true}
 local playerTools={teleport=true,bring=true,passenger=true}
 local function movement(id,op,target)
     local moved=op=='bring' and target or id
@@ -264,6 +266,15 @@ if switches[op] then
         grantEffects(id)
         print(('Staff #%s %s %s'):format(id,op,enabled and 'on' or 'off'))
         return send({data={enabled=enabled}})
+    end
+    if op=='giveWeapon' then
+        local item=request.item
+        if not allowed(id,op) or type(item)~='string' or not weaponKeys[item] then
+            return send({error='Weapon unavailable or access denied'})
+        end
+        TriggerClientEvent('VxAdmin:giveWeapon',tonumber(id),item)
+        print(('Staff #%s requested weapon %s'):format(id,item))
+        return send({data='Weapon requested'})
     end
     if op=='spawnCar' then
         if not allowed(id,op) or type(request.model)~='string' or not models[request.model] then return send({error='Vehicle unavailable or access denied'}) end

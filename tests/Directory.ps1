@@ -12,10 +12,23 @@ public static partial class BM {
   throw new Exception("Expected permission or validation error");
  }
  public static void CheckDirectory(string path){
+  var gameDir=Folder(P(path,"My [RP] server"));
+  var data=Folder(P(gameDir,"server"));
+  var resources=Folder(P(data,"resources"));
+  var config=P(data,"server.cfg");
+  var exe=P(gameDir,"vimp-server.exe");
+  File.WriteAllText(config,"# existing");
+  Must(ExistingData(gameDir)==null);
+  File.WriteAllText(exe,"test");
+  foreach(var location in new[]{gameDir,data,resources,config,exe})Must(ExistingData(location)==data);
+  Must(ExistingData(Folder(P(data,"unrelated")))==null);
+  Home=Priv=path;Exe=exe;C=O("existingServer",true);
+  Must(SetupRules().Contains("foreach($kind in 'panel')"));
+  C=O();Must(SetupRules().Contains("foreach($kind in 'game-TCP','game-UDP','panel')"));
   Home=Target=Priv=path;Manager="";Key=Token();Config=P(path,"config.json");StateFile=P(path,"state.json");
   State=O("audit",new L());C=O("accounts",new L());Save(Config,C);InitRoles();
   var mod=Rights(Group("moderator"));var admin=Rights(Group("admin"));var head=Rights(Group("headAdmin"));
-  foreach(var newPermission in new[]{"god","ammo","stamina","world","wash","spawnCar"}){
+  foreach(var newPermission in new[]{"god","ammo","stamina","world","wash","spawnCar","noReload","steadyCam","refill","giveWeapon"}){
    Must(!mod.Contains(newPermission)&&head.Contains(newPermission)&&Rights(Group("owner")).Contains(newPermission));
    Must(admin.Contains(newPermission)==(newPermission=="wash"||newPermission=="spawnCar"));
   }

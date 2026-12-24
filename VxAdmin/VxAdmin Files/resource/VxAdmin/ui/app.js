@@ -20,7 +20,7 @@ function systemMessage(s){
  const restart=s.match(/^Server restarting in (\d+) (min|seconds)\.$/)
  if(restart)return tr('Server restarting in')+' '+restart[1]+' '+(restart[2]==='min'?'min':tr('seconds'))+'.'
  if(tr(s)!==s)return tr(s)
- for(const prefix of ['Update available','Up to date','Saved group','Deleted','Requested •','Assigned','Maintenance:','Checked','GitHub HTTP','Revive sent to #','Local edit','Check failed','Installed','Restart in','Saved','Linked','Removed','Invalid','Disconnected','Signed in until','Player left','Server restart']){
+ for(const prefix of ['Spawned','Could not spawn','Update available','Up to date','Saved group','Deleted','Requested •','Assigned','Maintenance:','Checked','GitHub HTTP','Revive sent to #','Local edit','Check failed','Installed','Restart in','Saved','Linked','Removed','Invalid','Disconnected','Signed in until','Player left','Server restart']){
   if(s.startsWith(prefix+' '))return tr(prefix)+s.slice(prefix.length)
  }
  return s
@@ -225,47 +225,62 @@ function targetChanged(){
  $('#byid button').disabled=!p
 }
 const garage={"Ambulance":["ambulance","ambulance2"],"Bicycles-scooters-mobility":["aphid","bmx","cruiser","crusher","eboost","erode","lombike","mobilityscooter","nimbe","scorcher","tribike","wheelchair"],"Boats fishing":["cretacean","fortune","hemming"],"Boats misc":["inflatableflamingo","inflatabletowring","kayak"],"Boats sail":["marquis"],"Boats small":["bombora","dinghy","lurepredator","skivvy","tao"],"Boats speed":["blade500","clarion","nepa","rhode","speeder700gt","squalo"],"Boats sports":["azure","seashark","sedna"],"Boats swamp":["airgator"],"Boats tour":["seacab"],"Boats util-transport":["flatdeck","pontoon"],"Boats yachts":["calder","dibnah","seaenchantress","shasa","torlan","yakuruna"],"Bus":["airbus","bus2","coach","rentalbus","shuttle"],"Cars classic":["devanity","impaler6","manana","parkland","sentinelclassic2","stanier55","sungrazer","woodland"],"Cars compact":["akane","blista2"],"Cars convertible":["vigero3","zion2"],"Cars coupe":["arcturus","cypher","dominator7","drafter","fr36","futo","penumbra","penumbraff","vectre"],"Cars custom":["hermes","hustler","slamvan"],"Cars electric":["raiden","schutzen"],"Cars hyper":["emerus","thrax","zorrusso"],"Cars luxury":["jubilee","paragon","windsor2"],"Cars muscle":["buccaneer","chino","deviant","dominator","dominator9","dominatorclassic","gauntlet4","gauntlet5","phoenix","ruiner","stallion","transgressor","tulip","tulip2","vamos"],"Cars off-road":["bandito","bfinjection4","bison4","dominatorbuggy","marshall","mesa","outlaw","swamp","wastelander"],"Cars pickup":["bison","bison1800","bison3800","bison900","bobcatxl","caracara4x4","contender","crawler","declasse500","ganado","kamacho","montagnepu","picador","rancher","rebel","reclaimer","reclaimerclassic","riata","riataclassic","sandkingxt","walton","yosemite","yosemite1500"],"Cars sedan":["animus","asterope2","bogan","buffalo","buffalo6","chavosxs","emperor","feroci","greta","grouse","impaler5","intruder","lowline","meritlx","pmp700","primo","schafter3","schafters","stanier","stanierg2","sugoi","sultan","tailgater2","vstr","willard"],"Cars sport":["banshee","carbonizzare","comet7","cometretro","coquette","coquette4","elegy","growler","italirsx","jugular","neon"],"Cars sport-classic":["cheetah2","coquette2","infernus2","lasso","mambagt","wymankitcar"],"Cars super":["furia","tempesta","vitello"],"Cars suv":["aleutian","allander","astron","baller2","baller8","cavalcade3","dorado","dubsta","granger","granger3600lx","gresleyxt","hellion","landstalker2","montagne","montagnexl","reblagts","toros","xls"],"Coastguard":["coastguard"],"Construction":["bulldozer","crane","digger","dump","telehandler"],"Farm":["baletrailer","furrowtc2350","graintrailer","sprayer","spreader","tractor2"],"Fire":["firetruk2"],"Flyers":["216cstreamer","buzzard","dodo","duster","duster2","dzy","dzy200","dzy80","jet","jet2","mallard","mammatus","maverick","nimbus","seasparrow","shamal","supervolito","swift","volatus"],"Industrial":["airtug","forklift","ripley"],"Military":["apc","cargobob","lazer","patriot3","rhino","ridgway","valkyrie"],"Motorbikes":["alvinov1","avarus","carbonrs","cliffhanger","double","enduro","esskey","fcr","lectro","manchez","nightblade2","pulsebike","ragno","sanchez","sfb1000","sovereign107","zombieb"],"Police":["brigade","crake","polmav","riot"],"Quads":["blast","blazer4","verus"],"Security":["stockade"],"Trailers":["freighttrailer","quadtrailer","traileradvert","trailerbaggage1","trailerbaggage2","trailerboats1","trailerboats2","trailerboats3","trailerboats4","trailerboats5","trailerbox","trailercar","trailerfood","trailerfuel","trailergenerator","trailergooseneck","trailerjetfuel","trailerlivestock","trailermotorbike","trailers","trailersmall","trailersmoker","trailertip","traileruld1","traileruld2","trailerwyman"],"Trains":["airmule","freight","freightcar","freightgrain","metromule","metrotrain2","tankercar","train","traincar2"],"Trucks":["benson","biff","guardiantx2","hauler","mb210","mule","packer","phantom3","rubble","tiptruck","towtruck"],"Utility":["caddy","caddy2","golfcarthotrod","iota","muckspreader"],"Vans":["boxville","burrito","journey","minivan","moocher","rumpo","shifter","speedo","spritz","taco","trotter","vivanite","voyager","youga2","yougaxl"]}
-let carPage=null
-function openCars(page){
- carPage=page
+const weaponList={"Pistols":[["Duke 1922 Pistol","63701876"],["Fairview Kalinga .50","29EB8AE0"],["Girardi ES9 Pistol","362C337E"],["Klose K17 MCD Pistol","58A6DAA2"],["Klose K17 Pistol","5875B5DC"],["Pistol","7F0243FE"],["Schlamm DRX Pistol","9FCAD864"],["Scorpio Nipper .38","A0F6D6A7"]],"Revolvers":[["Duke Mustang .357 Revolver","63900E61"],["Hawk & Little .38","B0942FB7"],["Hawk & Little Morgan","796A1F2A"],["Scorpio Akulus Revolver","A96D4140"],["Wortham WCR1","40C2BFB8"]],"SMGs":[["AdB PD-90","78F78BAD"],["BZI Vatra","5EA6E528"],["Deever Tech DSG SMG","3B209582"],["Schlamm DW-9 SMG","42A2194A"],["Vom Feuer VF5","9B877501"],["Vom Feuer VF5C","EDDA1BF8"],["Wortham W-10","241C85A2"],["Zhang Wu Type 9","817F229B"]],"Shotguns":[["Fortune & Son Gorse 425","73C0E6BD"],["Fortune & Son Moreland 850","F238661C"],["Girardi AZ1200 Shotgun","2E40179C"],["Girardi Super400 Shotgun","A4C51AAE"],["Girardi Verro Shotgun","218CBD7D"],["Goodwin Comshot 12","8A47693C"],["Kozlov KVGA-12","62315124"],["Mason & Keen Longshot","6EE185AC"],["Mason & Keen Shortstraw","DD26FA33"],["Shotgun","E33BF980"],["Shrewsbury Drifter Shotgun","3A7F4DE1"],["Shrewsbury Hobo Shotgun","F6A49C8C"]],"Assault rifles":[["AdB FRA","D20C3144"],["Assault Rifle","A13BCF8E"],["Duke 556 Assault Rifle","298D4E30"],["Hillinger Heathen","1CDD313E"],["Kozlov Hind Assault Rifle","01B42DD9"],["Kozlov KZ-59","5DD5E66D"],["Vom Feuer VF-G1","B371B958"]],"Tactical rifles":[["Hawk & Little Mediator","E685E32F"],["Hillinger M306","ACBF3E81"],["Hillinger M306 TMR","CF339C0D"],["Wortham W-14","77080F3E"],["Wortham W-22","5694B416"]],"Sniper rifles":[["Fairview FF-50","F6F083A9"],["Fairview FF-SR","2F824957"],["Fortune & Son Laird 350","13A8DC79"],["Shrewsbury SM-69","3DB03763"],["Shrewsbury SMS-01","C4E9D4ED"]],"Machine guns":[["AdB M350","D1882243"],["Goodwin LMG 6","F2FB85F4"]],"Launchers":[["Arras Bullhead","9C7767FE"],["Deever Tech GLR40","7115D13A"],["Hauners H-AT (H-AT Launcher) 1","1FEF3CBD"],["Hauners H-AT (H-AT Launcher) 2","5DDF8E20"],["Hillinger Boomer","9A605B86"]],"Thrown":[["Flash Grenade","82ACE2D4"],["Frag Grenade","C24E18BF"],["Molotov","517AB3F0"],["Sticky Bomb","25EAE03C"]],"Special":[["Arras Flasher","CECD88AB"],["Coil Shocker","F591E1D5"]],"Melee":[["Aluminum Bat","A856495A"],["Baseball Bat","29E48687"],["Baton","304358ED"],["Brass Knuckles","E9578D10"],["Bushcraft Knife","8D6185FC"],["Chef's Knife","98E79C22"],["Claw Hammer (Hammer) 1","3BB4EDF6"],["Claw Hammer (Hammer) 2","F59F9D17"],["Claw Hammer (Hammer) 3","573FE73A"],["Cleaver","D5B28DE0"],["Club Hammer","92B24A47"],["Combat Knife","4969611C"],["Crowbar","D39BACD9"],["Diving Knife","EC26DA4A"],["EDC Knife","BB98E9A9"],["Fillet Knife","1F1A340C"],["Hunting Knife","6B992EEE"],["Machete","ED6E6008"],["Mallet","72E7B75C"],["Pipe","2EDAFB4B"],["Pipe Wrench (Wrench) 1","DC972F17"],["Pipe Wrench (Wrench) 2","2ADA4BA0"],["Pool Cue","25DCBACC"],["Shovel (01a)","FB1F3128"],["Shovel (02a) 1","57DF654F"],["Shovel (02a) 2","CD41EFD4"],["Sledgehammer","027DF103"],["Spade","44B3E022"],["Survival Knife","A17B7528"],["Switchblade","3DEF9F33"],["Torque Wrench","C64CC482"],["Vegetable Knife","8A545EC9"],["Wrench","6531E559"]],"Tools":[["Binoculars (default)","9B1C613C"],["Binoculars (hightech)","A120AF7B"],["Camera","A6023444"],["Flashlight","EBA4BBDE"],["Gas Can","A2FB1CAE"],["Metal Detector","D17E2826"]],"Sports":[["Basketball","665A20B5"],["Fishing Rod","CCCA787D"],["Football","300AEA9F"],["Golf Club (Driver)","0208AC5F"],["Golf Club (Iron)","2B14D923"],["Golf Club (Putter)","1D1EABBB"],["Golf Club (Wedge)","6D3C24F6"],["Tennis Racket","7B806ACE"],["Volleyball","C35C9BF1"],["Wheee Disc","48281305"]],"Other":[["Easter Egg","B77A8708"],["Girardi ES18 Pistol","B46F4EFE"],["Golf Club","74FBF8D2"],["Mini Football","9BFBEA47"],["Wrench","535741A4"]]}
+let toolPage='',toolCategory='',menuStamp=''
+const effectKeys={god:'God mode',stamina:'Unlimited stamina',ammo:'Unlimited ammo',noReload:'No reload',steadyCam:'Reduce camera shake'}
+function openTools(page='',category=''){
+ toolPage=page;toolCategory=category
  quick()
  $('#mini').scrollTop=0
+ $('#staffShortcuts').scrollTop=0
  focusMini()
 }
-function renderGarage(tools){
- const actions=[['repair','Repair vehicle'],['wash','Wash vehicle'],['flip','Flip upright']].filter(([k])=>tools[k])
- const exists=tools.spawnCar||actions.length
- if(!exists||!tools.spawnCar&&carPage!==null)carPage=null
- const isSub=carPage!==null
- $('#mini .quick').classList.toggle('garage',isSub)
- const menu=$('#staffShortcuts')
- const focused=menu.contains(document.activeElement)?document.activeElement.dataset.key:null
+function toolsBack(){openTools(toolCategory?toolPage:'')}
+function renderTools(tools){
+ const flags=state.effects||{}
+ const vehicles=tools.spawnCar||tools.repair||tools.flip||tools.wash
+ const weapons=tools.giveWeapon||tools.ammo||tools.noReload||tools.steadyCam||tools.refill
+ if(toolPage==='vehicles'&&!vehicles||toolPage==='weapons'&&!weapons)toolPage=''
+ const cars=toolPage==='vehicles',catalog=cars?garage:weaponList
+ const browse=cars?tools.spawnCar:tools.giveWeapon
+ if(!toolPage||!browse||!Object.hasOwn(catalog,toolCategory))toolCategory=''
+ const stamp=[lang,toolPage,toolCategory,...['spawnCar','repair','flip','wash','giveWeapon','refill',...Object.keys(effectKeys)].map(k=>+!!tools[k]),...Object.keys(effectKeys).map(k=>+!!flags[k])].join('|')
+ if(stamp===menuStamp)return
+ menuStamp=stamp
+ $('#mini .quick').classList.toggle('garage',!!toolPage)
+ const menu=$('#staffShortcuts'),scroll=menu.scrollTop
+ const focus=menu.contains(document.activeElement)?document.activeElement.dataset.key:null
+ const toggle=k=>tools[k]?'<button type="button" data-op="effect" data-key="'+k+'" aria-pressed="'+!!flags[k]+'">'+esc(tr(effectKeys[k]))+'<kbd>'+esc(tr(flags[k]?'ON':'OFF'))+'</kbd></button>':''
+ const branch=(op,key,label,count='')=>'<button type="button" data-op="'+op+'" data-key="'+esc(key)+'">'+esc(tr(label))+'<kbd>'+count+' ›</kbd></button>'
  let content=''
- if(!isSub){
-  for(const [op,label] of [['god','God mode'],['stamina','Unlimited stamina'],['ammo','Unlimited ammo']]){
-   if(!tools[op])continue
-   const on=!!state.effects?.[op]
-   content+='<button type="button" data-op="effect" data-key="'+op+'" aria-pressed="'+on+'">'+esc(tr(label))+'<kbd>'+esc(tr(on?'ON':'OFF'))+'</kbd></button>'
-  }
-  if(exists)content+=button('cars',tools.spawnCar?'Spawn cars & vehicle tools':'Vehicle tools','','all')
+ if(!toolPage){
+  content=toggle('god')+toggle('stamina')
+  if(vehicles)content+=branch('toolsMenu','vehicles','Vehicle Menu')
+  if(weapons)content+=branch('toolsMenu','weapons','Weapons Menu')
  }else{
-  const categories=Object.keys(garage)
-  const all=carPage==='all'
-  content=button('cars',all?'‹  Main menu':'‹  Vehicle categories','garageBack',all?'home':'all')
-  if(all){
-   content+=actions.map(([op,label])=>button('utility',label,'',op)).join('')
-   if(tools.spawnCar){
-    content+='<small>SPAWN CARS · '+categories.length+' CATEGORIES</small>'
-    content+=categories.map(name=>'<button type="button" data-op="cars" data-key="'+esc(name)+'">'+esc(name)+'<kbd>'+garage[name].length+' ›</kbd></button>').join('')
+  content=button('toolsBack','‹  '+tr(toolCategory?(cars?'Vehicle Menu':'Weapons Menu'):'Main menu'),'garageBack','back')
+  if(!toolCategory){
+   if(cars){
+    for(const [k,label] of [['repair','Repair vehicle'],['wash','Wash vehicle'],['flip','Flip upright']])if(tools[k])content+=button('utility',label,'',k)
+   }else{
+    content+=toggle('ammo')+toggle('noReload')+toggle('steadyCam')
+    if(tools.refill)content+=button('utility','Refill current weapon','','refill')
+   }
+   if(browse){
+    const entries=Object.entries(catalog)
+    content+='<small>'+esc(tr(cars?'Vehicle categories':'Weapon categories'))+' · '+entries.length+'</small>'
+    for(const [name,list] of entries)content+=branch('toolCategory',name,name,list.length)
    }
   }else{
-   content+='<small>'+esc(carPage)+'</small>'
-   content+=garage[carPage].map(model=>button('spawnCar',model.charAt(0).toUpperCase()+model.slice(1),'',model)).join('')
+   content+='<small>'+esc(tr(toolCategory))+'</small>'
+   for(const item of catalog[toolCategory])content+=cars?button('spawnCar',item.charAt(0).toUpperCase()+item.slice(1),'',item):button('giveWeapon',item[0],'',item[1])
   }
  }
  setMarkup(menu,content)
- if(focused&&!menu.contains(document.activeElement))Array.from(menu.querySelectorAll('button')).find(b=>b.dataset.key===focused)?.focus()
+ menu.scrollTop=scroll
+ if(focus&&!menu.contains(document.activeElement))Array.from(menu.querySelectorAll('button')).find(b=>b.dataset.key===focus)?.focus()
 }
+
 async function effect(b,op){
  if(b.disabled)return
  b.disabled=true
@@ -282,18 +297,18 @@ async function effect(b,op){
 const weatherNames={"am_highpressure":"High Pressure","am_highpressure_cool":"High Pressure, Cool","am_clear":"Clear","am_clear_cool":"Clear, Cool","am_sunny":"Sunny","am_scattered_clouds":"Scattered Clouds","am_clouds":"Cloudy","am_mixed":"Mixed Clouds","am_mixed_heavy":"Heavy Clouds","am_overcast_light":"Light Overcast","am_overcast_bright":"Bright Overcast","am_overcast":"Overcast","am_haze":"Haze","am_haze_cool":"Haze, Cool","am_veryhaze":"Heavy Haze","am_misty":"Misty","am_patchymist":"Patchy Mist","am_fog":"Fog","am_veryfoggy":"Thick Fog","am_seafog":"Sea Fog","am_drizzle":"Drizzle","am_shower":"Showers","am_heavyshowera":"Heavy Showers","am_heavyshowerb":"Heavy Showers 2","am_rain":"Rain","am_heavyrain":"Heavy Rain","am_convection":"Storm Clouds Building","am_thunder":"Thunder","am_thunder_lightning":"Thunder and Lightning","am_thunder_storm":"Thunderstorm","am_tropical_storm":"Tropical Storm","am_hurricane":"Hurricane","sandstorm":"Sandstorm","highpressure":"High Pressure","sunny":"Sunny","misty":"Misty","fog":"Fog","clouds":"Cloudy","overcastdark":"Dark Overcast","drizzle":"Drizzle","rain":"Rain","thunder":"Thunder","thunderstorm":"Thunderstorm","hurricane":"Hurricane","shower":"Showers"}
 const padWorld=n=>String(n).padStart(2,'0')
 function worldLabel(w){
- if(!w||w.blocked)return w?.blocked?'Unavailable':'—'
- const clock=w.noClock?'Local':padWorld(w.hour)+':'+padWorld(w.minute)
- return clock+' · '+(w.cycle?'Cycle':weatherNames[w.weather]||'Local')
+ if(!w||w.blocked)return w?.blocked?tr('Unavailable'):'—'
+ const clock=w.noClock?tr('Local'):padWorld(w.hour)+':'+padWorld(w.minute)
+ return clock+' · '+tr(w.cycle?'Cycle':weatherNames[w.weather]||'Local')
 }
 function worldEdit(){
  const w=state.world
  if(!can('world')||!state.live||!w?.provider||w.blocked)return
- const stepper=(id,label,max,val)=>'<div><label for="world'+id+'">'+esc(tr(label))+'</label><div class="clockField"><input required type="text" inputmode="numeric" maxlength="2" pattern="[0-9]{1,2}" autocomplete="off" id="world'+id+'" name="'+id+'" value="'+padWorld(val)+'"><div>'+[1,-1].map(step=>'<button type="button" data-delta="'+step+'" data-part="'+id+'" aria-label="'+(step===1?'Increase ':'Decrease ')+label+'">'+(step===1?'▲':'▼')+'</button>').join('')+'</div></div></div>'
+ const stepper=(id,label,max,val)=>'<div><label for="world'+id+'">'+esc(tr(label))+'</label><div class="clockField"><input required type="text" inputmode="numeric" maxlength="2" pattern="[0-9]{1,2}" autocomplete="off" id="world'+id+'" name="'+id+'" value="'+padWorld(val)+'"><div>'+[1,-1].map(step=>'<button type="button" data-delta="'+step+'" data-part="'+id+'" aria-label="'+esc(tr(step===1?'Increase':'Decrease')+' '+tr(label))+'">'+(step===1?'▲':'▼')+'</button>').join('')+'</div></div></div>'
  const list={...weatherNames}
  if(w.provider==='vimp-timeweather')list.auto='Automatic cycle'
- const options=Object.entries(list).map(([id,label])=>'<option value="'+esc(id)+'">'+esc(label)+'</option>').join('')
- modal('Time & weather','<p>'+esc(w.provider)+' · '+esc(tr("All players"))+(w.frozen?' · Clock frozen':'')+'</p><div id="worldFields">'+stepper('hour','Hours',23,w.hour)+stepper('minute','Minutes',59,w.minute)+'<label>'+esc(tr('Weather'))+'<select name="weather" aria-label="Weather"><option value="">Keep '+esc(w.cycle?'current cycle':weatherNames[w.weather]||'current weather')+'</option>'+options+'</select></label></div><small>24-hour time. Choosing a weather preset overrides the current cycle.'+(w.provider==='VI:MP'?' Changes last until restart.':'')+'</small>',tr('Apply'),f=>{
+ const options=Object.entries(list).map(([id,label])=>'<option value="'+esc(id)+'">'+esc(tr(label))+'</option>').join('')
+ modal('Time & weather','<p>'+esc(w.provider)+' · '+esc(tr("All players"))+(w.frozen?' · '+esc(tr('Clock frozen')):'')+'</p><div id="worldFields">'+stepper('hour','Hours',23,w.hour)+stepper('minute','Minutes',59,w.minute)+'<label>'+esc(tr('Weather'))+'<select name="weather" aria-label="'+esc(tr('Weather'))+'"><option value="">'+esc(tr(w.cycle?'Keep current cycle':'Keep current weather')+(!w.cycle&&weatherNames[w.weather]?' · '+tr(weatherNames[w.weather]):''))+'</option>'+options+'</select></label></div><small>'+esc(tr('24-hour time. Choosing a weather preset overrides the current cycle.'))+(w.provider==='VI:MP'?' '+esc(tr('Changes last until restart.')):'')+'</small>',tr('Apply'),f=>{
   const h=Number(f.hour),m=Number(f.minute)
   if(!/^\d{1,2}$/.test(f.hour)||h>23||!/^\d{1,2}$/.test(f.minute)||m>59)throw Error('Enter a time from 00:00 to 23:59.')
   const setTime=h!==w.hour||m!==w.minute||!!w.noClock
@@ -332,7 +347,7 @@ function quick(){
  $('#quickAnnounce').hidden=!can('announce')
  $('#quickPlayers').hidden=!can('players')
  $('#quickReports').hidden=!can('reports')
- renderGarage(tools)
+ renderTools(tools)
  $('#expand kbd').textContent=switchKey||'→'
  targetChanged()
 }
@@ -388,7 +403,7 @@ document.addEventListener('keydown',e=>{
   e.preventDefault()
   if(e.repeat)return
   if(dialog)dialog.close()
-  else if(compact&&carPage!==null)openCars(carPage==='all'?null:'all')
+  else if(compact&&toolPage)toolsBack()
   else if(!compact&&!state?.personal)$('#collapse').click()
   else $('#exit').click()
   return
@@ -429,7 +444,7 @@ function toast(s){
  toastTimer=setTimeout(()=>$('#toast').hidden=true,4500)
 }
 function reset(){
- carPage=null
+ toolPage=toolCategory=menuStamp=''
  $('#languages').close()
  cfgDraft=null
  picker.close()
@@ -1430,7 +1445,10 @@ document.addEventListener('click',async e=>{
  }
  if(op==='worldEdit')return worldEdit()
  if(op==='effect')return effect(b,key)
- if(op==='cars')return openCars(key==='home'?null:key)
+ if(op==='toolsMenu')return openTools(key)
+ if(op==='toolCategory')return openTools(toolPage,key)
+ if(op==='toolsBack')return toolsBack()
+ if(op==='giveWeapon')return tool({op,item:key})
  if(op==='spawnCar')return tool({op,model:key})
  if(op==='utility')return tool({op:key})
  if(['teleport','bring','passenger','revivePlayer'].includes(op)){
@@ -1452,7 +1470,7 @@ document.addEventListener('click',async e=>{
  if(op==='webRemove')return modal(tr("Revoke access for ")+key,'<p>'+esc(tr("Remove the login and linked membership? ACE access will apply."))+'</p>',tr("Revoke access"),()=>({op,name:key}))
  if(op==='groupEdit'){
   const g=state.staff.groups.find(g=>g.id===key)
-  const groups={'Players & moderation':'players licenses moderate ban offlineBan reports staffChat','Access & whitelist':'staff whitelist manualAccess joinHistory messages','Logs & server':'monitor audit logs console resourceView resources updates cfg power restart scheduleView schedule announce world','In-game tools':'noclip reviveSelf revivePlayer teleport bring passenger heal repair flip god stamina ammo wash spawnCar'}
+  const groups={'Players & moderation':'players licenses moderate ban offlineBan reports staffChat','Access & whitelist':'staff whitelist manualAccess joinHistory messages','Logs & server':'monitor audit logs console resourceView resources updates cfg power restart scheduleView schedule announce world','In-game tools':'noclip reviveSelf revivePlayer teleport bring passenger heal repair flip god stamina ammo noReload steadyCam refill giveWeapon wash spawnCar'}
   const remaining=new Set(Object.keys(state.staff.capabilities))
   const section=(name,keys)=>{
    const controls=keys.filter(k=>remaining.delete(k)).map(k=>'<label><input type="checkbox" name="'+k+'" '+(g?.rights.includes(k)?'checked':'')+'>'+esc(tr(state.staff.capabilities[k]))+'</label>').join('')
@@ -1756,7 +1774,7 @@ async function easyOpen(){
    for(const [key,v] of answers){
     const q=scan.known.get(key)
     if(disabled(q))continue
-    if(!q.choices.includes(v)&&!(q.range&&/^\d+$/.test(v)&&+v>=q.range[0]&&+v<=q.range[1]))throw Error(q.title+' · '+q.range.join(' – '))
+    if(!q.choices.includes(v)&&!(q.range&&/^\d+$/.test(v)&&+v>=q.range[0]&&+v<=q.range[1]))throw Error(tr(q.title)+' · '+q.range.join(' – '))
     valid.set(key,v)
    }
    return valid
@@ -1776,14 +1794,14 @@ async function easyOpen(){
   back.onclick=()=>{if(step){step--;draw()}}
   function row(q){
    const v=value(q),picked=answers.has(q.key),locked=disabled(q)
-   const reason=q.locked?'Custom syntax or an included file. Edit manually.':locked?'Enable '+q.requires+' first.':q.hint
-   const info=q.current?'Line '+(q.current.index+1)+' · '+q.current.value:'Not set'
+   const reason=q.locked?'Custom syntax or an included file. Edit manually.':locked?tr('Enable this setting first')+' · '+q.requires:q.hint
+   const info=q.current?tr('Line')+' '+(q.current.index+1)+' · '+q.current.value:tr('Not set')
    const buttons=q.choices.map(x=>'<button type="button" data-value="'+esc(x)+'" aria-pressed="'+(x===v)+'">'+t(pretty(q,x))+'</button>').join('')
-   const input=q.range?'<input aria-label="'+esc(q.title)+'" type="number" step="1" min="'+q.range[0]+'" max="'+q.range[1]+'" placeholder="'+q.range.join('–')+'" value="'+(/^\d+$/.test(v)?esc(v):'')+'">':''
+   const input=q.range?'<input aria-label="'+t(q.title)+'" type="number" step="1" min="'+q.range[0]+'" max="'+q.range[1]+'" placeholder="'+q.range.join('–')+'" value="'+(/^\d+$/.test(v)?esc(v):'')+'">':''
    return '<fieldset data-ez="'+q.key+'" '+(locked?'disabled':'')+'><div><strong>'+t(q.title)+'</strong><small>'+t(reason)+'</small><code>'+q.key+' · '+esc(info)+'</code></div><div class="ezChoices">'+buttons+input+'<button type="button" class="ezUndo" '+(picked?'':'hidden')+'>'+t('Undo')+'</button></div></fieldset>'
   }
   function meta(){
-   $('#ez .ezMeta').textContent='VI:MP '+(version||'· unknown version')+'   /   '+count+' settings found   /   '+[...answers.keys()].filter(k=>!disabled(scan.known.get(k))).length+' selected'
+   $('#ez .ezMeta').textContent='VI:MP '+(version||'· '+tr('unknown version'))+'   /   '+count+' '+tr('settings found')+'   /   '+[...answers.keys()].filter(k=>!disabled(scan.known.get(k))).length+' '+tr('selected')
   }
   function draw(){
    meta()
@@ -1805,10 +1823,10 @@ async function easyOpen(){
     let summary=plan.changes.length?'Apply groups the settings below at the end of server.cfg. Other commands, comments and protected lines stay in their original order.':'Already organised. No changes to save.'
     if(plan.changes.length>500)summary='Over the 500-line edit limit. No changes will be saved.'
     body.innerHTML='<p>'+t(summary)+'</p>'+
-     (scan.lastExec>=0?'<p>Included files were not scanned. New choices can override included settings.</p>':'')+
-     (locked.length?'<p>Left in place · '+esc(locked.join(', '))+'</p>':'')+
-     (duplicates.length?'<p>Duplicates combined using the last active value · '+esc(duplicates.join(', '))+'</p>':'')+
-     plan.edits.map(e=>'<div class="ezChange"><code>'+esc(e.key)+'</code><span>'+esc(e.from??'Not set')+' → <b>'+esc(e.to)+'</b></span></div>').join('')+
+     (scan.lastExec>=0?'<p>'+t('Included files were not scanned. New choices can override included settings.')+'</p>':'')+
+     (locked.length?'<p>'+t('Left in place')+' · '+esc(locked.join(', '))+'</p>':'')+
+     (duplicates.length?'<p>'+t('Duplicates combined using the last active value')+' · '+esc(duplicates.join(', '))+'</p>':'')+
+     plan.edits.map(e=>'<div class="ezChange"><code>'+esc(e.key)+'</code><span>'+esc(e.from??tr('Not set'))+' → <b>'+esc(e.to)+'</b></span></div>').join('')+
      '<pre>'+esc(plan.out.join('\n'))+'</pre><p>'+t('A backup will be saved in private/cfg-backups before the file is replaced. Restart VI:MP separately to apply changes.')+'</p>'
    }
    body.scrollTop=0
@@ -2083,6 +2101,7 @@ async function playAlert(volume,file,finished){
 }
 
 /*
+Weapon identifiers adapted from ViceHook menu/weaponlist.h via VI:MP Trainer.
 Vehicle identifiers adapted from ViceHook menu/spawnlist.h f08ca1f via VI:MP Trainer, regrouped by model name.
 
 MIT License

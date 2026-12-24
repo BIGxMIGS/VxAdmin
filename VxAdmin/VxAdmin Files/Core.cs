@@ -23,7 +23,7 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.3.1", Repo="BIGxMIGS/VxAdmin";
+ const string Version="0.3.2", Repo="BIGxMIGS/VxAdmin";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();
@@ -307,11 +307,13 @@ static readonly string[] Locales={"en","es","de","ru","fr","pt","it","pl","nl"};
     Must(NetworkSnapshot==null||NetworkSnapshot==text,"server.cfg changed during setup");
     if(!first)Backup(cfg);
     var nl=text.Contains("\r\n")?"\r\n":"\n";
-    var lines=entry?new string[0]:first?File.ReadAllLines(P(Home,"permissions.cfg")).Where(l=>!text.Split('\n').Any(x=>x.Trim().Equals(l,StringComparison.OrdinalIgnoreCase))).ToArray():new[]{"ensure "+Path.GetFileName(Target)};
+    var lines=entry?new string[0]:first?File.ReadAllLines(P(Home,"permissions.cfg")).Where(l=>(!C.B("existingServer")||l.StartsWith("add_ace resource.VxAdmin ")||l=="ensure VxAdmin")&&!text.Split('\n').Any(x=>x.Trim().Equals(l,StringComparison.OrdinalIgnoreCase))).ToArray():new[]{"ensure "+Path.GetFileName(Target)};
     if(ListingOverride!=null)lines=lines.Concat(new[]{"set sv_master "+ListingOverride}).ToArray();
     var bytes=File.ReadAllBytes(cfg);
     Must(File.ReadAllText(cfg,U)==text,"server.cfg changed during setup");
-    Write(cfg,bytes.Concat(U.GetBytes(nl+nl+"# VxAdmin"+nl+String.Join(nl,lines)+nl)).ToArray());
+    var appended=bytes.Concat(U.GetBytes(nl+nl+"# VxAdmin"+nl+String.Join(nl,lines)+nl)).ToArray();
+    if(first&&C.B("existingServer"))AttachedBytes=appended;
+    Write(cfg,appended);
    }
   }catch{if(first&&hits.Length==0&&Directory.Exists(Target))foreach(var rel in ResourceFiles.Concat(new[]{"bridge.json"})){string dest=Safe(P(Target,rel));if(File.Exists(dest))File.Delete(dest);}throw;}
  }
@@ -389,12 +391,13 @@ static bool PrivateIp(string ip){
    }
   }
  }
- static void CheckPorts(){
-  foreach(int port in new[]{7788,PanelPort,40121}){
+ static void CheckPorts(int gamePort=7788){
+  foreach(int port in new[]{gamePort,PanelPort,40121}){
+   if(port==0)continue;
    var listener=new TcpListener(port==40121?IPAddress.Loopback:IPAddress.Any,port);
    try{
     listener.ExclusiveAddressUse=true;listener.Start();
-    if(port==7788)using(var udp=new UdpClient()){udp.ExclusiveAddressUse=true;udp.Client.Bind(new IPEndPoint(IPAddress.Any,port));}
+    if(port==gamePort)using(var udp=new UdpClient()){udp.ExclusiveAddressUse=true;udp.Client.Bind(new IPEndPoint(IPAddress.Any,port));}
    }catch(SocketException){throw new Notice("Port "+port+" is busy. Close the other server or panel before running setup.");}
    finally{listener.Stop();}
   }
@@ -404,7 +407,7 @@ static bool PrivateIp(string ip){
   var ps=@"$ErrorActionPreference='Stop';$made=@();try{
 Import-Module (Join-Path $PSHOME 'Modules\NetSecurity\NetSecurity.psd1') -Force
 $exe=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('"+Convert.ToBase64String(U.GetBytes(Exe))+@"'))
-foreach($kind in 'game-TCP','game-UDP','panel'){
+foreach($kind in "+(C.B("existingServer")?"'panel'":"'game-TCP','game-UDP','panel'")+@"){
  $panel=$kind -eq 'panel'
  $port=if($panel){40120}else{7788}
  $proto=if($kind -eq 'game-UDP'){'UDP'}else{'TCP'}
@@ -438,9 +441,93 @@ exit 0
   C.Set("pendingRules",false).Set("managedFirewall",true);Save(Config,C);
   Console.WriteLine(T("Windows Firewall verified. Check your router or provider separately."));
  }
+static string ExistingData(string input){
+  input=input.Trim().Trim('"').TrimEnd('\\','/');
+  if(!Regex.IsMatch(input,@"^[A-Za-z]:[\\/]")||input.Substring(2).IndexOfAny(new[]{':','%','*','?','"'})>=0)return null;
+  try{
+   var path=Safe(input);
+   if(File.Exists(path)){
+    var name=Path.GetFileName(path).ToLowerInvariant();
+    if(name!="server.cfg"&&name!="vimp-server.exe")return null;
+    path=Path.GetDirectoryName(path);
+   }
+   if(!Directory.Exists(path))return null;
+   var candidates=new[]{path,P(path,"server"),String.Equals(Path.GetFileName(path),"resources",StringComparison.OrdinalIgnoreCase)?Path.GetDirectoryName(path):null};
+   var matches=candidates.Where(x=>!String.IsNullOrEmpty(x)&&Path.GetDirectoryName(x)!=null&&
+    File.Exists(Safe(P(x,"server.cfg")))&&Directory.Exists(Safe(P(x,"resources")))&&
+    File.Exists(Safe(P(Path.GetDirectoryName(x),"vimp-server.exe")))).ToArray();
+   return matches.Length==1?matches[0]:null;
+  }catch(ArgumentException){return null;}catch(IOException){return null;}
+ }
+ static void CheckExistingStopped(){
+  foreach(var proc in Process.GetProcessesByName("vimp-server"))using(proc){
+   string file;
+   try{file=proc.MainModule.FileName;}catch(InvalidOperationException){continue;}
+   catch(System.ComponentModel.Win32Exception){throw new Notice("Stop VI:MP before setup.");}
+   Must(!String.Equals(file,Exe,StringComparison.OrdinalIgnoreCase),"Stop VI:MP before setup.");
+  }
+ }
+ static void AttachExisting(){
+  Must(!File.Exists(P(Priv,"first-login.txt")),"Existing login found. Use the original VxAdmin folder.");
+  Console.WriteLine(T("Stop VI:MP before setup."));
+  string data;
+  for(;;){
+   var path=Prompt("  "+T("Paste the folder containing vimp-server.exe, server.cfg or resources")+" >");
+   Must(path!="","Setup cancelled.");
+   data=ExistingData(path);
+   if(data!=null)break;
+   Console.WriteLine(T("Folder not recognised. Check the path and try again."));
+  }
+  string root=Path.GetDirectoryName(data),cfg=Safe(P(data,"server.cfg")),resources=P(data,"resources");
+  string password=Token().Substring(0,32),user="admin-"+Token().Substring(0,12);
+  C=O("root",root,"cwd",data,"target",P(resources,"VxAdmin"),"exe",P(root,"vimp-server.exe"),"args",new L{"--cfg",cfg},
+   "bridgePort",40121,"key",Token(),"accounts",new L{Account(user,password,"owner")},"recover",true,"networkReviewed",true,"pendingRules",true,
+   "existingServer",true,"console",O("hidePeriodicStats",true,"scriptColours",true));
+  Resolve();
+  var before=File.ReadAllBytes(cfg);
+  NetworkSnapshot=File.ReadAllText(cfg,U);
+  Must(NetworkSnapshot.IndexOf('\0')<0&&NetworkSnapshot.IndexOf('\uFFFD')<0&&!(before.Length>1&&(before[0]==255||before[0]==254)),"Use UTF-8 for server.cfg.");
+  Must(!Directory.Exists(Target)&&!File.Exists(Target)&&!FindDirs(resources).Any(f=>Regex.IsMatch(Path.GetFileName(f),@"(?i)^(VxAdmin|VxConsole|bm_console)$"))&&!Regex.IsMatch(NetworkSnapshot,@"(?im)^\s*(?:ensure|start|stop|restart)\s+[""']?(?:VxAdmin|VxConsole|bm_console)\b"),"Existing console found. Use its original launcher.");
+  CheckExistingStopped();
+  int budget=32;
+  string endpoint=ConfigEndpoint(NetworkSnapshot,data,0,ref budget);
+  int gamePort=endpoint==""?7788:Endpoint(endpoint)==""?0:Int32.Parse(endpoint.Substring(endpoint.LastIndexOf(':')+1));
+  Must(gamePort!=PanelPort&&gamePort!=40121,"The game port conflicts with the panel or bridge.");
+  CheckPorts(gamePort);
+  Console.WriteLine("  "+Exe+"\n  "+cfg+"\n  "+Target);
+  Console.WriteLine(T("Back up server.cfg and append VxAdmin. Keep game files, ports and firewall settings."));
+  var host=StaffHost();
+  Console.WriteLine("  https://"+host+":40120/  "+T("Anyone can reach sign-in. Each staff member needs an account."));
+  Console.WriteLine(T("Allow Windows Firewall access")+" · TCP 40120");
+  Must(Answer("Install and start?")=="y",T("Setup cancelled."));
+  CheckExistingStopped();
+  Must(!Directory.Exists(Target)&&before.SequenceEqual(File.ReadAllBytes(cfg)),"server.cfg changed during setup");
+  PrepareTls(host);Resolve();
+  string login=P(Priv,"first-login.txt");
+  LoginFile(user,password);
+  try{
+   Install(true);
+   try{Save(Config,C);}
+   catch{
+    var current=File.ReadAllBytes(cfg);
+    if(current.SequenceEqual(AttachedBytes)){
+     Write(cfg,before);
+     foreach(var rel in ResourceFiles.Concat(new[]{"bridge.json"})){
+      string dest=Safe(P(Target,rel));if(File.Exists(dest))File.Delete(dest);
+     }
+    }
+    throw;
+   }
+  }catch{if(!File.Exists(Config)&&File.Exists(login))File.Delete(login);throw;}
+  finally{AttachedBytes=null;NetworkSnapshot=null;}
+  SaveOwnerLogin(user,password);
+ }
+ static byte[] AttachedBytes;
+
  static void First(string mode){
   Must(mode=="desktop","Run Start VxAdmin.bat first.");
   Must(Environment.Is64BitOperatingSystem&&Environment.Is64BitProcess,"Use 64-bit Windows.");
+  if(Environment.GetEnvironmentVariable("VX_EXISTING")=="1"){AttachExisting();return;}
   var parent=Path.GetDirectoryName(Home);
   var root=Safe(P(parent,"VI-MP"));
   Must(!Directory.Exists(root)&&!File.Exists(P(parent,"vimp-server.exe"))&&!File.Exists(P(Priv,"first-login.txt")),"Existing files found. Extract VxAdmin to a fresh folder. Keep your original installation intact.");

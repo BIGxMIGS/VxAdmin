@@ -343,6 +343,9 @@ RegisterNetEvent('VxAdmin:utility',function(op)
         if op=='coords' then
             local pos=GetEntityCoords(ped,false)
             SendNUIMessage({kind='coordinates',text=('%.3f, %.3f, %.3f'):format(pos.x,pos.y,pos.z)})
+        elseif op=='refill' then
+            local ok=RefillAmmoInCurrentPedWeapon(ped)
+            feedback(ok and 'Ammo refilled.' or 'Equip a weapon first.')
         elseif op=='heal' then
             SetEntityHealth(ped,GetEntityMaxHealth(ped,false),0,false,false)
             if ViGetPedVitalMax and ViSetPedVital then
@@ -375,6 +378,7 @@ end)
 
 
 --[=[
+Weapon identifiers adapted from ViceHook menu/weaponlist.h via VI:MP Trainer.
 Vehicle identifiers adapted from ViceHook menu/spawnlist.h f08ca1f via VI:MP Trainer, regrouped by model name.
 
 MIT License
@@ -425,17 +429,26 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ]=]
 -- Permission leases lapse if the bridge or the staff session goes away.
-local flags={god=false,ammo=false,stamina=false}
-local lastPed,expires=0,0
+local flags={}
+local lastPed,expires,previousWeapon=0,0,nil
+local function clearAmmo(ped)
+    if previousWeapon and ped~=0 and DoesEntityExist(ped) then
+        SetPedInfiniteAmmo(ped,false,previousWeapon)
+    end
+    previousWeapon=nil
+end
 local function clearEffects(ped)
+    clearAmmo(ped)
     if ped~=0 and DoesEntityExist(ped) then
         if flags.god then SetEntityInvincible(ped,false) SetEntityCanBeDamaged(ped,true) end
-        if flags.ammo then SetPedInfiniteAmmoClip(ped,false) end
+        if flags.noReload then SetPedInfiniteAmmoClip(ped,false) end
     end
 end
-local function effects(god,stamina,ammo)
-    if (flags.god and not god) or (flags.ammo and not ammo) then clearEffects(lastPed) end
+local function effects(god,stamina,ammo,noReload,steadyCam)
+    if flags.god and not god or flags.noReload and not noReload then clearEffects(lastPed)
+    elseif flags.ammo and not ammo then clearAmmo(lastPed) end
     flags.god,flags.stamina,flags.ammo=god==true,stamina==true,ammo==true
+    flags.noReload,flags.steadyCam=noReload==true,steadyCam==true
     expires=GetGameTimer()+6000
 end
 RegisterNetEvent('VxAdmin:effects',effects)
@@ -444,18 +457,39 @@ AddEventHandler('onResourceStop',function(name)
 end)
 CreateThread(function()
     while true do
-        if flags.god or flags.ammo or flags.stamina then
-            if GetGameTimer()>=expires then effects(false,false,false) end
+        if flags.god or flags.ammo or flags.stamina or flags.noReload or flags.steadyCam then
+            if GetGameTimer()>=expires then effects(false,false,false,false,false) end
             local ped=PlayerPedId()
             if lastPed~=ped then clearEffects(lastPed) lastPed=ped end
             if ped~=0 and DoesEntityExist(ped) then
                 if flags.god then SetEntityInvincible(ped,true) SetEntityCanBeDamaged(ped,false) end
-                if flags.ammo then SetPedInfiniteAmmoClip(ped,true) end
                 if flags.stamina then RestorePedStamina(ped,100.0) end
+                if flags.noReload then SetPedInfiniteAmmoClip(ped,true) end
+                if flags.ammo then
+                    local armed,weapon=GetCurrentPedWeapon(ped,true)
+                    local current=armed and weapon~=0 and weapon or nil
+                    if previousWeapon~=current then
+                        clearAmmo(ped)
+                        if current then SetPedInfiniteAmmo(ped,true,current) previousWeapon=current end
+                    end
+                end
+                if flags.steadyCam and IsPedShooting(ped) then StopGameplayCamShaking(true) end
             end
             Wait(0)
         else Wait(150) end
     end
+end)
+
+-- ViceHook menu/weaponlist.h via VI:MP Trainer, MIT notice above. Only catalog IDs cross the UI boundary.
+local weaponIds={["63701876"]=0x63701876,["29EB8AE0"]=0x29EB8AE0,["362C337E"]=0x362C337E,["58A6DAA2"]=0x58A6DAA2,["5875B5DC"]=0x5875B5DC,["7F0243FE"]=0x7F0243FE,["9FCAD864"]=0x9FCAD864,["A0F6D6A7"]=0xA0F6D6A7,["63900E61"]=0x63900E61,["B0942FB7"]=0xB0942FB7,["796A1F2A"]=0x796A1F2A,["A96D4140"]=0xA96D4140,["40C2BFB8"]=0x40C2BFB8,["78F78BAD"]=0x78F78BAD,["5EA6E528"]=0x5EA6E528,["3B209582"]=0x3B209582,["42A2194A"]=0x42A2194A,["9B877501"]=0x9B877501,["EDDA1BF8"]=0xEDDA1BF8,["241C85A2"]=0x241C85A2,["817F229B"]=0x817F229B,["73C0E6BD"]=0x73C0E6BD,["F238661C"]=0xF238661C,["2E40179C"]=0x2E40179C,["A4C51AAE"]=0xA4C51AAE,["218CBD7D"]=0x218CBD7D,["8A47693C"]=0x8A47693C,["62315124"]=0x62315124,["6EE185AC"]=0x6EE185AC,["DD26FA33"]=0xDD26FA33,["E33BF980"]=0xE33BF980,["3A7F4DE1"]=0x3A7F4DE1,["F6A49C8C"]=0xF6A49C8C,["D20C3144"]=0xD20C3144,["A13BCF8E"]=0xA13BCF8E,["298D4E30"]=0x298D4E30,["1CDD313E"]=0x1CDD313E,["01B42DD9"]=0x01B42DD9,["5DD5E66D"]=0x5DD5E66D,["B371B958"]=0xB371B958,["E685E32F"]=0xE685E32F,["ACBF3E81"]=0xACBF3E81,["CF339C0D"]=0xCF339C0D,["77080F3E"]=0x77080F3E,["5694B416"]=0x5694B416,["F6F083A9"]=0xF6F083A9,["2F824957"]=0x2F824957,["13A8DC79"]=0x13A8DC79,["3DB03763"]=0x3DB03763,["C4E9D4ED"]=0xC4E9D4ED,["D1882243"]=0xD1882243,["F2FB85F4"]=0xF2FB85F4,["9C7767FE"]=0x9C7767FE,["7115D13A"]=0x7115D13A,["1FEF3CBD"]=0x1FEF3CBD,["5DDF8E20"]=0x5DDF8E20,["9A605B86"]=0x9A605B86,["82ACE2D4"]=0x82ACE2D4,["C24E18BF"]=0xC24E18BF,["517AB3F0"]=0x517AB3F0,["25EAE03C"]=0x25EAE03C,["CECD88AB"]=0xCECD88AB,["F591E1D5"]=0xF591E1D5,["A856495A"]=0xA856495A,["29E48687"]=0x29E48687,["304358ED"]=0x304358ED,["E9578D10"]=0xE9578D10,["8D6185FC"]=0x8D6185FC,["98E79C22"]=0x98E79C22,["3BB4EDF6"]=0x3BB4EDF6,["F59F9D17"]=0xF59F9D17,["573FE73A"]=0x573FE73A,["D5B28DE0"]=0xD5B28DE0,["92B24A47"]=0x92B24A47,["4969611C"]=0x4969611C,["D39BACD9"]=0xD39BACD9,["EC26DA4A"]=0xEC26DA4A,["BB98E9A9"]=0xBB98E9A9,["1F1A340C"]=0x1F1A340C,["6B992EEE"]=0x6B992EEE,["ED6E6008"]=0xED6E6008,["72E7B75C"]=0x72E7B75C,["2EDAFB4B"]=0x2EDAFB4B,["DC972F17"]=0xDC972F17,["2ADA4BA0"]=0x2ADA4BA0,["25DCBACC"]=0x25DCBACC,["FB1F3128"]=0xFB1F3128,["57DF654F"]=0x57DF654F,["CD41EFD4"]=0xCD41EFD4,["027DF103"]=0x027DF103,["44B3E022"]=0x44B3E022,["A17B7528"]=0xA17B7528,["3DEF9F33"]=0x3DEF9F33,["C64CC482"]=0xC64CC482,["8A545EC9"]=0x8A545EC9,["6531E559"]=0x6531E559,["9B1C613C"]=0x9B1C613C,["A120AF7B"]=0xA120AF7B,["A6023444"]=0xA6023444,["EBA4BBDE"]=0xEBA4BBDE,["A2FB1CAE"]=0xA2FB1CAE,["D17E2826"]=0xD17E2826,["665A20B5"]=0x665A20B5,["CCCA787D"]=0xCCCA787D,["300AEA9F"]=0x300AEA9F,["0208AC5F"]=0x0208AC5F,["2B14D923"]=0x2B14D923,["1D1EABBB"]=0x1D1EABBB,["6D3C24F6"]=0x6D3C24F6,["7B806ACE"]=0x7B806ACE,["C35C9BF1"]=0xC35C9BF1,["48281305"]=0x48281305,["B77A8708"]=0xB77A8708,["B46F4EFE"]=0xB46F4EFE,["74FBF8D2"]=0x74FBF8D2,["9BFBEA47"]=0x9BFBEA47,["535741A4"]=0x535741A4}
+RegisterNetEvent('VxAdmin:giveWeapon',function(key)
+    perform(function()
+        local item=weaponIds[key]
+        local ped=PlayerPedId()
+        if not item or not ped or ped==0 then return end
+        local ok=GiveWeaponToPed(ped,item,120)
+        feedback(ok and 'Weapon added to your wheel.' or 'The game refused this weapon.')
+    end)
 end)
 
 -- Native model IDs stay in Lua so JavaScript never rounds a 64-bit value.

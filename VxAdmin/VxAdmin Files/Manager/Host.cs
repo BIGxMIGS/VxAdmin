@@ -224,7 +224,6 @@ public static partial class BM {
  static readonly object FleetLock=new object();
  static readonly Dictionary<string,Func<string,string>> Workers=new Dictionary<string,Func<string,string>>();
  static readonly Dictionary<string,string> WorkerErrors=new Dictionary<string,string>();
- static byte[] WorkerAssembly;
  static readonly object WorkerBuildLock=new object();
  static volatile string Provision="",FleetResult="";
  static string FleetOwner="",DockerId="",ContainerId="",DockerSince="",DockerHealth="",DockerCpu="",DockerRam="";
@@ -472,22 +471,6 @@ public static partial class BM {
   }
  }
 
-// A separate copy of the compiled panel for each server keeps static game state, sessions,
- // Discord credentials and background timers independent. Only JSON crosses this boundary.
- static byte[] WorkerBytes(){
-  if(WorkerAssembly!=null)return WorkerAssembly;
-  var files=ManagerFiles.Where(f=>f.EndsWith(".cs")).Select(f=>Safe(P(Home,f))).ToArray();
-  var opts=new System.CodeDom.Compiler.CompilerParameters(new[]{"System.dll","System.Core.dll","System.Web.Extensions.dll","System.Net.Http.dll","System.IO.Compression.dll","System.Security.dll","System.Xml.dll"});
-  opts.TempFiles=new System.CodeDom.Compiler.TempFileCollection(Priv,false);
-  opts.OutputAssembly=P(Priv,"worker-"+Id()+".dll");
-  using(var provider=System.CodeDom.Compiler.CodeDomProvider.CreateProvider("CSharp")){
-   try{
-    var result=provider.CompileAssemblyFromFile(opts,files);
-    Must(!result.Errors.HasErrors,"Cannot load the server worker. Verify the VxConsole installation.");
-    WorkerAssembly=File.ReadAllBytes(opts.OutputAssembly);return WorkerAssembly;
-   }finally{if(File.Exists(opts.OutputAssembly))File.Delete(opts.OutputAssembly);}
-  }
- }
  static D CallNode(string id,D request){
   Func<string,string> handler;
   lock(FleetLock)Must(Workers.TryGetValue(id,out handler),"Server unavailable. Check Servers.");
