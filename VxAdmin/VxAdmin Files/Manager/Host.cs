@@ -563,7 +563,7 @@ public static partial class BM {
   var reply=CallNode(id,O("action","web","ip",ip,"admin",admin,"session",session,"cookie",admin?"":Header(h,"cookie"),"request",req));
   var response=reply.Obj("result");
   if(req.S("op")=="state"&&response.Obj("data").ContainsKey("versions"))SharedStatus(response.Obj("data"),admin);
-  if(admin&&req.S("op")=="versions")RefreshSharedRelease(true);
+  if(admin&&req.S("op")=="versions"&&req.S("target")=="panel")RefreshSharedRelease(true);
   extra=reply.S("extra");return response;
  }
  static string[] ExternalIds(){
@@ -588,11 +588,21 @@ public static partial class BM {
   if(NativeHost=="")foreach(var cid in ExternalIds()){
    try{list.Add(ExternalSummary(cid));}catch{list.Add(O("id",cid,"name","Imported "+cid.Substring(0,12),"external",true,"error","Container not found."));}
   }
-  return O("items",list,"job",Provision,"result",FleetResult,"standalone",!DockerOnly,"controller",Version);
+  return O("items",list,"job",Provision,"result",FleetResult,"standalone",!DockerOnly,"controller",Version,"panelPolicy",UpdatePolicy("panel"));
  }
  static object FleetAction(D a,string actor,bool local=false){
   string op=a.S("op"),id=a.S("id");
   if(op=="fleetList")return FleetIndex();
+  if(op=="fleetServerBuild"){
+   Must(!Pending&&Provision==""&&Record(id).B("native")&&!UnixHost);
+   var request=a.Obj("request");
+   return CallNode(id,O("action","build","request",request));
+  }
+  if(op=="fleetPanelPolicy"){
+   Must(!Pending&&Provision=="");
+   lock(ReleaseLock){Must(!ReleaseChecking);SavePolicy(a,"panel");PanelRestartDue=false;StableRelease=null;ReleaseChecked=0;}
+   Audit(actor,"Panel policy "+PanelChannel());RefreshSharedRelease(true);return "Settings saved";
+  }
   Must(!Pending,"Reopen VxAdmin to finish the update");
   if(op=="fleetUpdates"||op=="fleetInstall"||op=="fleetLocations"||op=="fleetBrowse"||op=="fleetSave"||op=="fleetDelete")return Control(a,actor,local);
   if(NativeHost!="")Must(op!="fleetCheck"&&op!="fleetLimits"&&!HexId(id,64),"Docker is not enabled");

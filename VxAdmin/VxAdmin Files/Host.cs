@@ -82,6 +82,14 @@ public static partial class BM {
   lock(Power){
    Must(!Closing&&!Stopping&&!Pending&&(!Busy||update)&&!Running(),"Server or updater busy");
    Retry=0;
+   if(!update&&Manager==""&&State.B("serverAuto")&&State.S("serverTiming")!="now"){
+    lock(Gate){Must(!Busy);Busy=true;}
+    try{
+     if(CheckedAt==0||Now()-CheckedAt>=60000)CheckVersions("server");
+     ApplyServerAuto(false);
+    }catch(Exception e){Log("Server update deferred: "+e.Message);}
+    finally{lock(Gate)Busy=false;}
+   }
    if(Manager!=""){MonitorManager();Must(Identity=="offline","Already running");InvokeManager("start");MonitorManager();Must(Running(),"Server did not start");return;}
    foreach(var active in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Exe))){
     try{Must(!String.Equals(active.MainModule.FileName,Exe,StringComparison.OrdinalIgnoreCase),"VI:MP is already running. Close its original window first.");}catch(System.ComponentModel.Win32Exception){}finally{active.Dispose();}
@@ -113,7 +121,14 @@ public static partial class BM {
     }
     Log("VI:MP stopped");
    }finally{Stopping=false;}
-   if(again&&!Closing)Start();
+   if(!update&&!Closing&&!WorkerMode()&&State.B("panelAuto")&&PanelRelease.S("tag")!=""&&!Busy){
+    lock(Gate)Busy=true;
+    try{ApplyPanelAuto(State.S("panelTiming")=="now");}catch(Exception e){Log("Panel update deferred: "+e.Message);}
+    finally{lock(Gate)Busy=false;}
+   }
+   if(again&&!Closing){
+    if(Pending){StartFromPanel("scheduler");if(Resuming)Closing=true;}else Start();
+   }
   }
  }
  static bool VerifyPanel(string line){

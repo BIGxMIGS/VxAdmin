@@ -73,7 +73,7 @@ if($d.ShowDialog() -eq 'OK'){[Convert]::ToBase64String([Text.Encoding]::UTF8.Get
  static long ReleaseChecked;
  static D CheckSharedRelease(){
   try{
-   var r=LatestBuild("stable");
+   var r=LatestBuild(PanelChannel());
    lock(ReleaseLock)StableRelease=r;
    return r;
   }catch{lock(ReleaseLock)StableRelease=null;throw;}
@@ -86,6 +86,22 @@ if($d.ShowDialog() -eq 'OK'){[Convert]::ToBase64String([Text.Encoding]::UTF8.Get
   }
   Background(()=>CheckSharedRelease());
  }
+ static long NextPanelAuto;
+ static void ManagerAuto(){
+  if(Pending||!State.B("panelAuto")||Closing||Now()<NextPanelAuto)return;
+  NextPanelAuto=Now()+30000;
+  RefreshSharedRelease(false);
+  D release;lock(ReleaseLock)release=StableRelease;
+  if(release==null||Number(release.S("tag"))<=Number(Version))return;
+  Background(()=>{
+   var nodes=NodeFiles().Select(Read).ToList();
+   if(nodes.Any(n=>{var status=CallNode(n.S("id"),O("action","summary"));return status.B("running")||status.B("busy");}))return;
+   if(State.S("panelTiming")!="now"&&!PanelRestartDue)return;
+   if(State.B("panelAuto")&&PanelChannel()==release.S("channel"))
+    Control(O("op","fleetInstall","confirmed",true,"channel",PanelChannel(),"digest",release.S("digest"),"tag",release.S("tag")),"scheduler",false);
+  });
+ }
+ static volatile bool PanelRestartDue=true;
  static void SharedStatus(D data,bool owner){
   RefreshSharedRelease(false);
   lock(ReleaseLock){
@@ -98,7 +114,7 @@ if($d.ShowDialog() -eq 'OK'){[Convert]::ToBase64String([Text.Encoding]::UTF8.Get
    data.Obj("versions").Set("panel",badge);
    var m=data.Obj("maintenance");
    m.Obj("summary").Set("panel",badge);
-   m.Set("current",Version).Set("consoleNote",label).Set("consoleTag",tag).Set("installed",Pending)
+   m.Set("panelPolicy",UpdatePolicy("panel")).Set("current",Version).Set("consoleNote",label).Set("consoleTag",tag).Set("installed",Pending)
     .Set("sharedChecking",ReleaseChecking).Set("sharedDigest",owner&&newer?rel.S("digest"):"");
   }
  }
@@ -110,8 +126,8 @@ if($d.ShowDialog() -eq 'OK'){[Convert]::ToBase64String([Text.Encoding]::UTF8.Get
   if(op=="fleetBrowse"){Must(local&&!manager&&n.B("native"),"Use the local Windows desktop");return PickDirectory();}
   if(op=="fleetUpdates"||op=="fleetInstall")Must(manager,"Update VxAdmin from the main panel.");
   if(op=="fleetUpdates"){
-   if(channel=="stable")lock(ReleaseLock){Must(!ReleaseChecking,"Checking releases…");ReleaseChecking=true;}
-   var rel=channel=="stable"?CheckSharedRelease():LatestBuild(channel);
+   if(channel==PanelChannel())lock(ReleaseLock){Must(!ReleaseChecking,"Checking releases…");ReleaseChecking=true;}
+   var rel=channel==PanelChannel()?CheckSharedRelease():LatestBuild(channel);
    var current="v"+Version;
    return O("tag",rel.S("tag"),"digest",rel.S("digest"),"newer",Number(rel.S("tag"))>Number(current),"current",current);
   }
@@ -130,7 +146,9 @@ if($d.ShowDialog() -eq 'OK'){[Convert]::ToBase64String([Text.Encoding]::UTF8.Get
     foreach(var k in new[]{"root","data"})Must(Regex.IsMatch(a.S(k),@"^[a-zA-Z]:\\")&&a.S(k).IndexOfAny(new[]{'\"','%','*','?'})<0,"Select local Windows folders");
     string root=Safe(a.S("root")),data=Safe(a.S("data")),exe=Safe(P(root,"vimp-server.exe"));
     Must(Directory.Exists(data)&&File.Exists(Safe(P(data,"server.cfg")))&&File.Exists(exe),"Select the server files and the folder containing server.cfg");
-    Must(Hash(File.ReadAllBytes(exe))==n.S("gameHash"),"Select the verified VI:MP build for this server");
+    var installed=P(n.S("root"),"server-updates","installed.json");
+    string expected=File.Exists(installed)?Read(Safe(installed)).S("hash"):n.S("gameHash");
+    Must(String.Equals(Hash(File.ReadAllBytes(exe)),expected,StringComparison.OrdinalIgnoreCase),"Select the verified VI:MP build for this server");
     Must(!NodeFiles().Select(Read).Any(x=>x.S("id")!=id&&(String.Equals(x.S("root"),root,StringComparison.OrdinalIgnoreCase)||String.Equals(x.S("data"),data,StringComparison.OrdinalIgnoreCase))),"Another server uses this folder");
     next.Set("root",root).Set("data",data);
     bool portRule=n.B("managedRules")&&n.S("root")!=root;

@@ -569,3 +569,12 @@ main:has(.staffConversation){display:flex;flex-direction:column;height:100dvh;mi
  #fleetGrid{grid-template-columns:minmax(0,1fr)}
  #fleetStats{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+.policyInputs{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
+.policyInputs label{margin:0}
+.policyAuto{grid-column:1/-1;display:flex;gap:8px;align-items:center}
+.policyAuto input{width:16px;accent-color:var(--mint)}
+.buildBadge,.nodeBuild{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:14px}
+.buildBadge[data-kind=current] span,.nodeBuild[data-kind=current] strong{color:var(--mint)}
+.buildBadge[data-kind=update] span,.nodeBuild[data-kind=update] strong{color:#ff777c}
+.buildUnit .row button{flex:1}
+.vsFolders{flex-wrap:wrap}.nodeBuild{padding:12px 16px}.nodeBuild strong{font-size:12px}

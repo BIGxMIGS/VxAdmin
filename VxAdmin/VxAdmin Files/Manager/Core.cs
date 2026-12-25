@@ -23,7 +23,7 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.3.6", Repo="BIGxMIGS/VxAdmin";
+ const string Version="0.3.7", Repo="BIGxMIGS/VxAdmin";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();
@@ -553,7 +553,7 @@ exit 0
     if(!DockerOnly){
      if(Manager==""){if(Desktop||mode=="start"||C.B("autoStart"))Start();}else MonitorManager();
     }
-    while(!Closing){try{if(!DockerOnly)Tick();else ExpireReceipts();}catch(Exception e){Log(e.Message);}for(int step=0;step<10&&!Closing;step++)Thread.Sleep(50);}
+    while(!Closing){try{if(!DockerOnly)Tick();else{ExpireReceipts();ManagerAuto();}}catch(Exception e){Log(e.Message);}for(int step=0;step<10&&!Closing;step++)Thread.Sleep(50);}
     if(FleetEnabled)CloseNativeWorkers();
     if(Manager==""&&Running())Stop(false,false);
    }

@@ -590,6 +590,19 @@ static IEnumerable<string> ConfigPaths(string root,int depth){
  static bool PrivateSetting(string value){
   return Sensitive(value)||Regex.IsMatch(value,@"(?i)requireace|adapter|pass|key|secret|token|auth|license|database|mysql|webhook|discord|hash|credential|admin|permission|identifier|private|salt|debug|owner|serverid|dsn|pwd|email|rcon|address|host|secure|encrypt|allowlist|whitelist|role|group|(?:^|[._])ip|[a-z0-9_-]{28,}");
  }
+ static string SettingDescription(string text,int start){
+  var lines=new List<string>();
+  while(start>0&&lines.Count<4){
+   int at=text.LastIndexOf('\n',start-1);
+   string line=text.Substring(at+1,start-at-1).Trim();
+   var comment=Regex.Match(line,@"^(?:#|--|//)\s*(.+)$");
+   if(!comment.Success)break;
+   string body=comment.Groups[1].Value.Trim();
+   if(body.Length>180||Sensitive(body)||Regex.IsMatch(body,@"(?i)password|secret|token|private|credentials?|://|[=]|(?:key|pass|pwd|auth)\s*:"))return "";
+   lines.Insert(0,body);start=at;
+  }
+  return String.Join(" ",lines);
+ }
  static object EasyResource(string who,D a){
   string name=a.S("name"),dir=ResourceDir(name);
   Must(ScriptName(name),"Protected resource");
@@ -612,7 +625,7 @@ static IEnumerable<string> ConfigPaths(string root,int depth){
     if(quoted&&Regex.IsMatch(v,@"\d{6,}"))continue;
     string kind=quoted?"text":v=="true"||v=="false"?"bool":"number";
     string id=Hash(file+"\0"+revision+"\0"+value.Index).Substring(0,24);
-    fields.Add(O("id",id,"file",file,"key",key,"kind",kind,"value",quoted?v.Substring(1,v.Length-2):v));
+    fields.Add(O("description",SettingDescription(text,m.Index-1),"id",id,"file",file,"key",key,"kind",kind,"value",quoted?v.Substring(1,v.Length-2):v));
     D edit;if(!save||!edits.TryGetValue(id,out edit))continue;
     string input=edit.S("value");
     Must(quoted?Regex.IsMatch(input,@"\A[a-zA-Z0-9_ .-]{0,60}\z"):kind=="bool"?input=="true"||input=="false":Regex.IsMatch(input,@"\A-?\d{1,10}(?:\.\d{1,8})?\z"),"Invalid value for "+key);
@@ -653,7 +666,7 @@ static IEnumerable<string> ConfigPaths(string root,int depth){
    return LibraryHelp(row);
   }
   if(op=="libUpload"||op=="libPart"){Must(owner);return Upload(who,a);}
-  if(op=="libConfig"||op=="libSave")Must(owner,"Web owner required");
+  // ActionFor enforces resourceSetup for both reading and saving.
   lock(Gate){Must(!Busy&&!Pending&&!Stopping&&!Closing,"Wait for the current operation.");Busy=true;}
   try{
    if(op=="libInstall")return InstallPackage(who,a,owner);

@@ -89,7 +89,7 @@ const serverUrl=id=>(state.origin||location.origin)+'/server/'+id+'/'
 if(!game)window.addEventListener('hashchange',()=>location.reload())
 let fleetItems=[],fleetLoading=false,fleetTime=0
 const channelPicker=(channel='stable')=>selectStaff('Release channel','channel',[['stable','Stable · recommended'],['beta','Beta · include previews']],channel)
-let vsVersion='',buildState={}
+let vsVersion='',buildState={},fleetPolicy={channel:'stable'}
 function resetBuild(){buildState={};vsVersion='';fleetTime=0}
 function paintBuild(){
  const box=$('#fleetBuild')
@@ -108,7 +108,7 @@ async function checkBuild(manual=false){
  if(b.busy||b.installed||!manual&&Date.now()<b.next)return paintBuild()
  b.busy=true;paintBuild()
  try{
-  const r=await api({op:'fleetUpdates',id:'',channel:'stable'})
+  const r=await api({op:'fleetUpdates',id:'',channel:fleetPolicy.channel})
   if(typeof r?.newer!=='boolean'||!r.tag)throw Error(tr('Check unavailable'))
   b.release=r
  }catch(err){
@@ -121,7 +121,7 @@ async function checkBuild(manual=false){
 }
 function updateDialog(){
  const id=''
- modal('VxAdmin updates','<p>Installed v'+esc(vsVersion)+' · BIGxMIGS/VxAdmin</p>'+channelPicker()+'<p>Stop all managed games before updating. This updates the launcher, panel and VxAdmin on every server. Your settings and game files stay in place.</p><div class="row">'+button('fleetCheckVersion','Check for updates')+'</div><p id="updateResult" role="status"></p>','Install update',()=>ready)
+ modal('VxAdmin updates','<p>Installed v'+esc(vsVersion)+' · BIGxMIGS/VxAdmin</p>'+channelPicker(fleetPolicy.channel)+'<p>Stop all managed games before updating. This updates the launcher, panel and VxAdmin on every server. Your settings and game files stay in place.</p><div class="row">'+button('fleetCheckVersion','Check for updates')+'</div><p id="updateResult" role="status"></p>','Install update',()=>ready)
  let ready=null
  const go=$('#modal .primary'),result=$('#updateResult'),channel=$('#modal [name=channel]'),check=$('#modal [data-op=fleetCheckVersion]')
  function preview(r){
@@ -136,7 +136,7 @@ function updateDialog(){
   result.textContent='Checking GitHub…'
   try{
    const r=await api({op:'fleetUpdates',id,channel:channel.value})
-   if(channel.value==='stable'){buildState.release=r;buildState.next=Date.now()+21600000;paintBuild()}
+   if(channel.value===fleetPolicy.channel){buildState.release=r;buildState.next=Date.now()+21600000;paintBuild()}
    preview(r)
   }catch(err){result.textContent=err.message.includes('404')?'No public release found for this channel.':err.message}
   finally{check.disabled=channel.disabled=false}
@@ -176,17 +176,55 @@ function deleteDialog(n){
 
 function serverFolderButton(id=''){return button('serverFolder','Open Resources','',id)}
 function folderButtons(id=''){return serverFolderButton(id)+button('fleetLocations','Edit locations','',id)}
+function policyControls(policy={},panel=false){
+ const option=(value,label,current)=>'<option value="'+value+'" '+(value===current?'selected':'')+'>'+esc(tr(label))+'</option>'
+ return '<div class="policyInputs"><label>'+esc(tr('Install updates'))+'<select name="timing">'+option('restart',panel?'On next panel restart':'On next server restart',policy.timing)+option('now','Update instantly',policy.timing)+'</select></label><label>'+esc(tr('Release channel'))+'<select name="channel">'+option('stable','Stable',policy.channel)+option('beta','Beta',policy.channel)+'</select></label><label class="policyAuto"><input type="checkbox" name="auto" '+(policy.auto?'checked':'')+'>'+esc(tr('Auto update'))+'</label></div>'
+}
+function policyValue(box){
+ return {channel:box.querySelector('[name=channel]').value,timing:box.querySelector('[name=timing]').value,auto:box.querySelector('[name=auto]').checked}
+}
+function nodeBuild(n){
+ modal('VI:MP Server Config','<p>'+esc(n.name)+'</p>'+policyControls(n.policy)+'<div class="nodeBuild" id="gameStatus"></div><p>'+esc(tr('Instant updates restart a running server.'))+'</p>'+button('nodeCheck','Check for updates'),tr('Update now'),()=>null)
+ const box=$('#modal'),status=$('#gameStatus'),go=box.querySelector('footer .primary'),check=box.querySelector('[data-op=nodeCheck]')
+ function draw(){
+  status.dataset.kind=n.build?.kind||'unknown'
+  status.textContent='v'+(n.version||'—')+' · '+tr(n.build?.label||'Check unavailable')+' '+(n.build?.latest||'')
+  go.disabled=!n.build?.latest||n.busy
+ }
+ async function request(data){
+  for(const el of box.querySelectorAll('button,input,select'))el.disabled=true
+  $('#problem').textContent=''
+  try{
+   const result=await api({op:'fleetServerBuild',id:n.id,request:data})
+   Object.assign(n,result);fleetRefresh(true)
+  }catch(e){$('#problem').textContent=e.message;box.querySelector('.policyInputs').outerHTML=policyControls(n.policy)}
+  finally{for(const el of box.querySelectorAll('button,input,select'))el.disabled=false;draw()}
+ }
+ draw()
+ box.onchange=()=>{
+  if(!status.isConnected)return
+  const input=policyValue(box)
+  if(input.auto&&!confirm(tr(input.timing==='now'?'Automatic updates can disconnect players. Continue?':'Enable automatic updates?'))){box.querySelector('.policyInputs').outerHTML=policyControls(n.policy);return}
+  request({op:'serverPolicy',...input})
+ }
+ check.onclick=e=>{e.stopPropagation();request({op:'versions',target:'server'})}
+ go.onclick=e=>{
+  e.preventDefault();e.stopPropagation()
+  if(confirm(n.name+' · '+n.build.latest+' · '+tr(n.running?'All players will disconnect.':'Update now')))request({op:'serverUpdate',tag:n.build.latest,cycle:!!n.running})
+ }
+}
+
 function serverCard(n){
  const action=(verb,title,cls='')=>button('fleetPower',title,cls,n.id+':'+verb)
  const active=n.running,colour=n.online?'running':n.error?'bad':'muted'
- const info=n.external?'Imported · Power controls only':(n.public?'All interfaces':'This PC only')+' · TCP/UDP '+n.port+' · VI:MP '+n.version
- const limits=n.native?item('Runs on',state.nativeHost):n.external?'':item('CPU',n.usage||'—')+item('Memory',n.memory||'—')+item('Limits',n.cpu+' CPU · '+n.ram+' MiB',button('fleetLimits','Edit','',n.id))
+ const info=n.external?'Imported · Power controls only':(n.public?'All interfaces':'This PC only')+' · TCP/UDP '+n.port+' '+''
+ const limits=n.native?'<div class="pad nodeBuild" data-kind="'+esc(n.build?.kind||'unknown')+'">'+esc(tr('Server version'))+' · v'+esc(n.version||'—')+' · '+esc(tr(n.version?.includes('-beta.')?'Beta':'Stable'))+'<strong>'+esc(tr(n.build?.label||'Check unavailable'))+'</strong></div>':n.external?'':item('CPU',n.usage||'—')+item('Memory',n.memory||'—')+item('Limits',n.cpu+' CPU · '+n.ram+' MiB',button('fleetLimits','Edit','',n.id))
  const power=n.error?'':active?action('restart','Restart')+action('stop','Stop','danger'):action('start','Start','primary')
  const tools=n.external||n.error?'':button('fleetOpen','Manage','primary',n.id)+button('fleetLink','Staff URL','',n.id)
  return card(n.name,'<div class="pad fleetMeta">'+esc(info)+'</div>'+
   (n.error?empty(esc(n.error)):item(n.external?'Docker':'Players',n.external?n.health||'Imported':(n.online?n.players+' online':'—')+(n.health?' · '+n.health:''))+limits)+
   (n.firewallNote?'<div class="pad fleetMeta">'+esc(n.firewallNote)+'</div>':'')+
-  (n.external?'':'<div class="row vsFolders">'+folderButtons(n.id)+'</div>')+
+  (n.external?'':'<div class="row vsFolders">'+folderButtons(n.id)+(n.native&&state.nativeHost==='Windows'?button('fleetGameBuild','VI:MP Server Config','',n.id):'')+'</div>')+
   '<footer class="row">'+tools+power+(n.external||n.error?'':button('fleetDelete','Delete server','danger',n.id))+'</footer>','<small class="'+colour+'">'+esc(n.phase||'Unavailable')+'</small>')
 }
 function serversPage(){
@@ -201,7 +239,7 @@ async function fleetRefresh(force=false){
  try{
   const r=await api({op:'fleetList'})
   if(!grid.isConnected)return
-  fleetItems=asRows(r.items);vsVersion=r.controller
+  fleetItems=asRows(r.items);vsVersion=r.controller;fleetPolicy=r.panelPolicy||fleetPolicy
   fleetTime=Date.now()+(r.job?900:4000)
   status.textContent=r.job||r.result||tr('Choose New server to install VI:MP.')
   $('#content [data-op=fleetCreate]').disabled=!!r.job
@@ -242,6 +280,7 @@ async function fleetClick(op,key){
  const [id,verb]=key.split(':'),n=fleetItems.find(x=>x.id===id)
  if(!n)return
  if(op==='fleetOpen'){location.href='/manage/'+id+'/';return}
+ if(op==='fleetGameBuild')return nodeBuild(n)
  if(op==='fleetLocations')return locationDialog(n)
  if(op==='fleetDelete')return deleteDialog(n)
  if(op==='fleetLink'&&state.origin?.startsWith('http://127.0.0.1'))return toast('Local access only. Open Manage to assign staff roles.')

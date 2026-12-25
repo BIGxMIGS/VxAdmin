@@ -43,7 +43,7 @@
   {
    "file": "Panel.cs",
    "match": "if(op==\"state\")return Status",
-   "replacement": "Must(!new[]{\"selfUpdate\",\"paths\",\"serverUpdate\"}.Contains(op),\"Use VxAdmin to manage this install\");if(op==\"state\")return Status"
+   "replacement": "Must(!new[]{\"selfUpdate\",\"paths\"}.Contains(op),\"Use VxAdmin to manage this install\");if(op==\"state\")return Status"
   },
   {
    "file": "Editor.cs",
@@ -67,8 +67,8 @@
   },
   {
    "file": "Maintenance.cs",
-   "match": "var r=(D)Api(Repo,\"releases/latest\");var tag=r.S(\"tag_name\");",
-   "replacement": "var r=O(\"tag_name\",\"v\"+Version);var tag=r.S(\"tag_name\");"
+   "match": "static bool WorkerMode(){return false;}",
+   "replacement": "static bool WorkerMode(){return true;}"
   }
  ]
 }

@@ -50,6 +50,19 @@ public static partial class BM {
   string label=issue!=""?issue:pending?(Manager==""?"Start server":"Restart panel"):CheckingVersions?"Checking…":latest!=""?"Update available":kind=="current"?"Up to date":version==""?"Version unknown":"Check unavailable";
   return O("kind",kind,"label",label,"version",version,"latest",latest);
  }
+ static bool WorkerMode(){return false;}
+ static string PanelChannel(){return State.S("panelChannel")=="beta"?"beta":"stable";}
+ static D UpdatePolicy(string target){
+  return O("channel",target=="server"?Channel():PanelChannel(),"auto",State.B(target+"Auto"),"timing",State.S(target+"Timing")=="now"?"now":"restart");
+ }
+ static void SavePolicy(D a,string target){
+  Must(a.S("channel")=="stable"||a.S("channel")=="beta","Invalid channel");
+  Must(a.S("timing")=="now"||a.S("timing")=="restart","Invalid timing");
+  lock(Gate){
+   State.Set(target+"Channel",a.S("channel")).Set(target+"Timing",a.S("timing")).Set(target+"Auto",a.B("auto"));
+   Save(StateFile,State);
+  }
+ }
  static D Maintenance(){
   var errors=new D();string version=InstalledVersion(),resources=P(Data,"resources");
   if(!Directory.Exists(Root))errors["root"]="Not found";
@@ -63,7 +76,7 @@ public static partial class BM {
   string panel=errors.ContainsKey("bridge.json")?"Check bridge.json":ResourceFiles.Any(k=>errors.ContainsKey(k))?"Resource files missing":"";
   var st=server==""?ServerRelease.S("tag"):"";var pt=panel==""?PanelRelease.S("tag"):"";
   var summary=O("server",Badge(version,server,ServerNote,st,false),"panel",Badge(Version,panel,PanelNote,pt,Pending),"updatedAt",CheckedAt);
-  return O("root",Root,"data",Data,"resources",resources,"target",Target,"version",version,"channel",Channel(),"current",Version,"locked",Manager!="","checking",CheckingVersions,"installed",Pending,"summary",summary,"errors",errors,"serverTag",st,"consoleTag",pt,"serverNote",server==""?ServerNote:server,"consoleNote",panel==""?PanelNote:panel,"commit",PanelRelease.S("commit"),"repo",Repo,"updatedAt",CheckedAt);
+  return O("serverPolicy",UpdatePolicy("server"),"panelPolicy",UpdatePolicy("panel"),"running",Running(),"nativeWindows",Manager==""&&Environment.OSVersion.Platform==PlatformID.Win32NT,"root",Root,"data",Data,"resources",resources,"target",Target,"version",version,"channel",Channel(),"current",Version,"locked",Manager!="","checking",CheckingVersions,"installed",Pending,"summary",summary,"errors",errors,"serverTag",st,"consoleTag",pt,"serverNote",server==""?ServerNote:server,"consoleNote",panel==""?PanelNote:panel,"commit",PanelRelease.S("commit"),"repo",Repo,"updatedAt",CheckedAt);
  }
  static byte[] Bounded(Stream stream,int max){
   using(var ms=new MemoryStream()){
@@ -91,11 +104,10 @@ public static partial class BM {
   Must(asset!=null&&Regex.IsMatch(asset.S("digest"),"^sha256:[a-f0-9]{64}$"),"Verified Windows ZIP unavailable");
   return O("tag",r.S("tag_name"),"digest",asset.S("digest").Substring(7),"name",name);
  }
- static void CheckVersions(){
+ static void CheckVersions(string target=""){
   CheckingVersions=true;
   try{
-   ServerRelease=new D();PanelRelease=new D();
-   try{
+   if(target!="panel")try{ServerRelease=new D();
     var list=((L)Api("VI-MP/VI-MP","releases?per_page=30")).Cast<D>();
     var r=list.Where(x=>!x.B("draft")&&Regex.IsMatch(x.S("tag_name"),TagPattern)&&x.S("tag_name").StartsWith("v")&&(Channel()=="beta"||!x.B("prerelease")&&!x.S("tag_name").Contains("-"))).OrderByDescending(x=>Number(x.S("tag_name"))).FirstOrDefault();
     Must(r!=null,"No eligible VI:MP version");string v=InstalledVersion(),tag=r.S("tag_name");
@@ -107,9 +119,13 @@ public static partial class BM {
      ServerRelease=Release(r,name);ServerNote="Update available · "+tag;
     }
    }catch(Exception e){ServerNote=e.Message;}
-   try{
-    var r=(D)Api(Repo,"releases/latest");var tag=r.S("tag_name");
-    Must(!r.B("draft")&&!r.B("prerelease")&&Regex.IsMatch(tag,@"^v\d+\.\d+\.\d+$"),"Invalid console release");
+   if(target!="server"&&!WorkerMode())try{
+    PanelRelease=new D();
+    var r=PanelChannel()=="beta"?((L)Api(Repo,"releases?per_page=60")).OfType<D>()
+     .Where(x=>!x.B("draft")&&Regex.IsMatch(x.S("tag_name"),TagPattern)&&x.Rows("assets").Any(y=>y.S("name")=="VxAdmin.zip"))
+     .OrderByDescending(x=>Number(x.S("tag_name"))).FirstOrDefault():(D)Api(Repo,"releases/latest");
+    Must(r!=null&&!r.B("draft"),"Invalid console release");
+    var tag=r.S("tag_name");Must(Regex.IsMatch(tag,TagPattern)&&(PanelChannel()=="beta"||!r.B("prerelease")&&!tag.Contains("-")),"Invalid console release");
     if(Number(tag)<=Number(Version))PanelNote="Up to date · "+tag;
     else{
      var asset=Release(r,"VxAdmin.zip");
@@ -150,18 +166,33 @@ public static partial class BM {
   Must(Regex.IsMatch(recorded,@"\A[0-9a-fA-F]{64}\z")&&String.Equals(recorded,digest,StringComparison.OrdinalIgnoreCase),
    "The server executable does not match server-updates/installed.json. Verify the installed build before updating.");
  }
- static void ReplaceServer(byte[] bytes,string tag,string before){
+ static void ReplaceServer(byte[] bytes,string tag,string before,Dictionary<string,byte[]> runtime){
   Must(!Running()&&Retry==0&&Hash(File.ReadAllBytes(Safe(Exe)))==before,"Server changed during download");
   string dir=Folder(P(Root,"server-updates")),backup=P(dir,"server-before-"+Id()+".bak"),metadata=Safe(P(dir,"installed.json"));
   CheckBuildMetadata(metadata,before);
-  File.Copy(Exe,backup);Write(Exe,bytes);
+  var saved=new Dictionary<string,string>();
+  File.Copy(Exe,backup);
   try{
+   foreach(var pair in runtime){
+    var dest=Safe(P(Root,"cs",pair.Key));
+    Folder(Path.GetDirectoryName(dest));
+    var copy=File.Exists(dest)?backup+"."+pair.Key:null;
+    if(copy!=null)File.Copy(dest,copy);
+    saved[dest]=copy;Write(dest,pair.Value);
+    Must(Hash(File.ReadAllBytes(dest))==Hash(pair.Value),"Runtime verification failed");
+   }
+   Write(Exe,bytes);
    string digest=Hash(bytes);Must(Hash(File.ReadAllBytes(Exe))==digest,"Executable verification failed");
    if(File.Exists(metadata))File.Copy(metadata,backup+".json");
    Save(metadata,O("version",tag.Substring(1),"hash",digest));C["detectedVersion"]=tag.Substring(1);
-  }catch{Write(Exe,File.ReadAllBytes(backup));throw;}
+  }catch{
+   Write(Exe,File.ReadAllBytes(backup));
+   foreach(var pair in saved)if(pair.Value==null)File.Delete(pair.Key);else Write(pair.Key,File.ReadAllBytes(pair.Value));
+   throw;
+  }
  }
  static void UpdateServer(D a){
+  Must(Maintenance().B("nativeWindows"),"Windows native server required");
   string tag=a.S("tag");Must(tag!=""&&Maintenance().S("serverTag")==tag,"Review server version first");
   var running=Running();var start=Started;Must(running==a.B("cycle")&&Retry==0,"Server status changed");
   string before=Hash(File.ReadAllBytes(Safe(Exe)));
@@ -173,8 +204,16 @@ public static partial class BM {
    Must(exe.Length>=1048576&&exe[0]==77&&exe[1]==90,"Unexpected VI:MP executable");
    Must(Running()==running&&Started==start&&Retry==0&&Hash(File.ReadAllBytes(Safe(Exe)))==before,"Server changed before update");
    CheckBuildMetadata(metadata,before);
+   var runtime=new Dictionary<string,byte[]>();
+   string prefix=name.Substring(0,name.Length-4)+"/cs/";
+   foreach(string suffix in new[]{".dll",".deps.json",".runtimeconfig.json",".pdb"}){
+    var file="CitizenFX.Core.Server"+suffix;
+    if(zip.GetEntry(prefix+file)!=null)runtime.Add(file,Entry(zip,prefix+file,32000000));
+   }
+   Must(runtime.Count==0||runtime.ContainsKey("CitizenFX.Core.Server.dll")&&runtime.ContainsKey("CitizenFX.Core.Server.runtimeconfig.json")&&runtime.ContainsKey("CitizenFX.Core.Server.deps.json"),"Incomplete runtime");
    if(running)Stop(false,true);
-   ReplaceServer(exe,tag,before);ServerRelease=new D();ServerNote="Installed "+tag;
+   try{ReplaceServer(exe,tag,before,runtime);}catch{if(running)Start(true);throw;}
+   ServerRelease=new D();ServerNote="Up to date · "+tag;
    if(running)Start(true);
   }
  }
@@ -274,9 +313,18 @@ public static partial class BM {
   UpdateBuild(Path.GetDirectoryName(Home),Archive(Repo,PanelRelease,24000000),tag,
     new Dictionary<string,bool>{{Target,true}},()=>!Running()&&Retry==0);
  }
+ static void ApplyServerAuto(bool immediate){
+  if(!State.B("serverAuto")||Manager!=""||Closing||Pending||ServerRelease.S("tag")==""||(State.S("serverTiming")=="now")!=immediate)return;
+  var tag=ServerRelease.S("tag");
+  UpdateServer(O("tag",tag,"cycle",Running()));Audit("scheduler","Installed VI:MP "+tag);
+ }
+ static void ApplyPanelAuto(bool immediate){
+  if(WorkerMode()||!State.B("panelAuto")||Pending||Closing||Running()||Retry!=0||Manager!=""||PanelRelease.S("tag")==""||(State.S("panelTiming")=="now")!=immediate)return;
+  Self(PanelRelease);Audit("scheduler","Installed VxAdmin "+PanelRelease.S("tag"));
+ }
  static void AutoCheck(){
   lock(Gate){if(Busy||Stopping||Pending)return;Busy=true;}
-  try{CheckVersions();PollLinks();}finally{lock(Gate){Busy=false;}}
+  try{CheckVersions();ApplyServerAuto(true);ApplyPanelAuto(true);if(!Pending)PollLinks();}finally{lock(Gate){Busy=false;}}
  }
  static readonly object OptionsLock=new object();
  static object UpdateAction(string who,D a){
@@ -288,13 +336,24 @@ public static partial class BM {
    if(op=="cfgRead"||op=="cfgSave"){var r=Editor(a);if(op=="cfgSave")Audit(who,"Saved server.cfg · backup "+r.S("backup"));return r;}
 
    if(Manager!="")MonitorManager();
-   if(op=="versions"){CheckVersions();return "Version check complete";}
+   if(op=="versions"){CheckVersions(a.S("target"));return "Version check complete";}
+   if(op=="serverPolicy"||op=="panelPolicy"){
+    bool panel=op=="panelPolicy";
+    Must(panel?!WorkerMode():Maintenance().B("nativeWindows"),"Use the server manager");
+    SavePolicy(a,panel?"panel":"server");CheckVersions(panel?"panel":"server");
+    Audit(who,op+" "+a.S("channel")+" "+a.S("timing")+" "+a.B("auto"));
+    if(panel)ApplyPanelAuto(true);else ApplyServerAuto(true);
+    return "Settings saved";
+   }
    if(op=="serverChannel"){
     Must(a.S("channel")=="stable"||a.S("channel")=="beta","Invalid channel");lock(Gate){State["serverChannel"]=a.S("channel");Save(StateFile,State);}CheckVersions();result="Channel saved";
    }else if(op=="paths"){Paths(a);result="Paths saved";}
-   else if(op=="selfUpdate"){Self(a);result="Installed "+a.S("tag")+" · "+T(Manager==""?"Start server":"Restart panel");}
+   else if(op=="selfUpdate"){Must(!WorkerMode());Self(a);result="Installed "+a.S("tag")+" · "+T(Manager==""?"Start server":"Restart panel");}
    else if(op=="serverUpdate"){UpdateServer(a);result="Installed VI:MP "+a.S("tag");}
-   else if(op=="check"){PollLinks();result="Checked releases";}
+   else if(op=="check"){
+    lock(Gate){CatalogUntil=0;if(Live())Job("refresh",new D(),who);}
+    PollLinks();result="Checked releases";
+   }
    else result=ResourceAction(a);
    if(!(new[]{"preview","compare","discover"}.Contains(op)))Audit(who,op+" "+a.S("name")+" "+result);
    return result;

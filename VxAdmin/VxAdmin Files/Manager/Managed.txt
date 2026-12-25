@@ -128,13 +128,13 @@ public static partial class BM {
   foreach(var k in new[]{"times","broadcasts","links","audit"})if(!State.ContainsKey(k))State[k]=new L();
   if(fresh)Save(Config,C);
   InitRoles();LoadSessions();
-  NextCheck=Now()+60000;
+  NextCheck=Now()+5000;
   if(fresh||ResourceEnabled(Data))Install(fresh);
   BridgeListener=new TcpListener(IPAddress.Loopback,(int)node.N("bridgePort"));Serve(BridgeListener,true,false);
   Background(()=>{while(!Closing){try{Tick();}catch(Exception e){Log(e.Message);}Thread.Sleep(500);}});
  }
  static D NodeSummary(){
-  lock(Gate)return O("console",Version,"busy",Busy,"running",Running(),"online",Live(),"phase",!NativeNode&&Identity==""?"Unavailable":!Running()?"Stopped":Live()?"Online":"Waiting for bridge",
+  lock(Gate)return O("version",InstalledVersion(),"channel",Channel(),"build",Maintenance().Obj("summary").Obj("server"),"policy",UpdatePolicy("server"),"console",Version,"busy",Busy,"running",Running(),"online",Live(),"phase",!NativeNode&&Identity==""?"Unavailable":!Running()?"Stopped":Live()?"Online":"Waiting for bridge",
     "players",Live()?Snap.A("players").Count:0,"health",Identity==""?"":DockerHealth,"usage",Running()?DockerCpu:"","memory",Running()?DockerRam:"");
  }
  static readonly string[] StaffOps={"discordMap","groupSave","groupDelete","memberAssign","memberRemove","webCreate","webRole","webRemove"};
@@ -156,6 +156,10 @@ public static partial class BM {
    }
    if(action=="shutdown"){Closing=true;ReleasePorts();if(NativeNode){lock(Power){if(Running())Stop(false);}}return Json(O("ok",true));}
    if(action=="summary")return Json(NodeSummary());
+   if(action=="build"){
+    var request=req.Obj("request");Must(NativeNode&&!UnixHost&&(request.S("op")=="serverPolicy"||request.S("op")=="versions"||request.S("op")=="serverUpdate"));
+    ManagedAction("",request);return Json(NodeSummary());
+   }
    if(action=="power"){
     string op=req.S("op");Must(new[]{"start","stop","restart"}.Contains(op));
     return Json(O("data",ManagedAction("",O("op",op))));

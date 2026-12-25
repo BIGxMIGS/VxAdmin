@@ -550,9 +550,9 @@ const int PanelPort=40120;
    if(new[]{"discordMap","groupSave","groupDelete","memberAssign","memberRemove","webCreate","webRole","webRemove"}.Contains(op))
     return O("data",StaffWrite(id,user,a));
   }
-  bool ownerLocal=(op=="state"||op=="openResources")&&user.S("role")=="owner"&&(ip=="127.0.0.1"||LocalAddresses().Contains(ip));
+  bool ownerLocal=(op=="state"||op=="openResources")&&granted.Contains("resourceFolder")&&(ip=="127.0.0.1"||LocalAddresses().Contains(ip));
   if(op=="openResources"){
-   Must(user.S("role")=="owner"&&String.Equals(Priv,P(Home,"private"),StringComparison.OrdinalIgnoreCase),"Owner access required");
+   Must(ownerLocal,"Use VxAdmin on the server PC");
    var folder=ResourcesRoot();
    if(!a.B("open"))return O("data",O("path",folder,"local",ownerLocal));
    Must(ownerLocal&&Directory.Exists(folder)&&Regex.IsMatch(folder,@"^[A-Za-z]:\\"),"Use VxAdmin on the server PC");
@@ -562,7 +562,7 @@ const int PanelPort=40120;
   var result=ActionFor(user.S("name"),granted,a,false);
   if(op=="state"){
    ((D)result)["localOwner"]=ownerLocal;
-   ((D)result)["folderAccess"]=user.S("role")=="owner"&&String.Equals(Priv,P(Home,"private"),StringComparison.OrdinalIgnoreCase);
+   ((D)result)["folderAccess"]=ownerLocal;
    if(CanEnableManager(user))((D)result)["managerChoice"]=C.S("enableOwner")==""?"available":"scheduled";
   }
   if(op=="state")((D)result).Set("sessionExpires",expires).Set("myLanguage",user.S("language"));

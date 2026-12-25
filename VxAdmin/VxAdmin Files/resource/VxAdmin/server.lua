@@ -98,7 +98,7 @@ AddEventHandler('playerConnecting', function(name,deny,reply)
         finished=true
         if result and result.allow==true then return reply.done() end
         result=result or {}
-        declined(result.manualOnly and 'missing' or result.kind or 'unavailable')
+        if not result.recorded then declined(result.manualOnly and 'missing' or result.kind or 'unavailable') end
         reply.done(formatNotice(result.kind or 'unavailable',name,result.staff,result.reason,result.expires,result.messages and result or policy))
     end
     reply.defer()
@@ -106,7 +106,7 @@ AddEventHandler('playerConnecting', function(name,deny,reply)
     SetTimeout(0,function()
         if finished then return end
         reply.update(formatNotice('checking',name))
-        post('/admit',{license=key,discord=discord},function(result,code)complete(code==200 and result or nil)end)
+        post('/admit',{name=name,license=key,discord=discord},function(result,code)complete(code==200 and result or nil)end)
     end)
 end)
 
