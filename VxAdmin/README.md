@@ -4,11 +4,18 @@
 
 ## English
 
+### Server access in v0.3.5
+
+- **1** opens VxAdmin directly. **2** opens the server manager. **3** lets you choose either layout for an existing server.
+- On a standalone install, the owner can select **Settings → Enable Server Manager**. Back up first. You can cancel before restarting. Type **/exit** and reopen **Start VxAdmin.bat** to switch.
+- The manager owner can manage every server. Use **Manage → Staff** for each server and give staff that server’s **Staff URL**. After switching, share the new link. Logins, permissions and sessions are separate per server.
+- To update from v0.3.4, stop the games, use **Settings → VxAdmin** or the VxAdmin card on **Servers**, then reopen the BAT.
+
 ### Updating from v0.3.3
 
 Back up your installation and stop all managed games. In **Settings**, select **Check now** under Software updates, then **Update VxAdmin**. For multiple servers, use **Servers → VxAdmin updates → Check for updates → Install update**. Type **/exit** and reopen **Start VxAdmin.bat** after installation.
 
-From v0.3.4 onward, use **Settings → VxAdmin** or the **VxAdmin** card on **Servers**. The updater checks direct startup commands in each managed server’s **server.cfg**. Use **ensure VxAdmin** to enable the resource. The last matching start, ensure, restart or stop command takes precedence. Settings loaded through other CFG files are not scanned.
+From v0.3.5 onward, use **Settings → Software updates** or the **VxAdmin** card on **Servers**. The updater checks direct startup commands in each managed server’s **server.cfg**. Use **ensure VxAdmin** to enable the resource. The last matching start, ensure, restart or stop command takes precedence. Settings loaded through other CFG files are not scanned.
 
 ### Upgrading from v0.3.2
 
@@ -16,12 +23,12 @@ From v0.3.4 onward, use **Settings → VxAdmin** or the **VxAdmin** card on **Se
 
 1. Stop every managed game. Type **/exit** in the launcher and wait for it to close.
 2. Back up your entire installation, including any game folders stored elsewhere.
-3. Download [VxAdmin.zip](https://github.com/BIGxMIGS/VxAdmin/releases/download/v0.3.4/VxAdmin.zip) under **Assets** and extract it to a temporary folder.
+3. Download [VxAdmin.zip](https://github.com/BIGxMIGS/VxAdmin/releases/download/v0.3.5/VxAdmin.zip) under **Assets** and extract it to a temporary folder.
 4. Open the extracted **VxAdmin** folder. Copy its **contents** into your current installation beside **Start VxAdmin.bat**. Merge folders and replace matching files. Do not create a second VxAdmin folder inside the first.
 5. Keep **VxAdmin Files/private**, including its **versions** cache. Also keep the **servers** and **VI-MP** folders. Leave the old game resources in place for migration.
 6. Run **Start VxAdmin.bat** from the original location. If it asks for first-time setup, close it and check the folder and private files. In multi-server mode, start each game from **Servers** after migration.
 
-Check the panel and the VxAdmin resource both show **0.3.4**. If migration reports local edits, save a copy of those edits before restoring the original v0.3.2 files. Keep your backup until you have verified each server.
+Check the panel and the VxAdmin resource both show **0.3.5**. If migration reports local edits, save a copy of those edits before restoring the original v0.3.2 files. Keep your backup until you have verified each server.
 
 ### New installation
 
@@ -52,7 +59,7 @@ VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
 
 ## Español
 
-**v0.3.2 → v0.3.4** · Detén todos los servidores, escribe **/exit** y haz una copia de seguridad completa. Extrae **VxAdmin.zip** en otra carpeta. Copia el contenido de VxAdmin junto a tu BAT original, combina carpetas y reemplaza los archivos coincidentes. Conserva **VxAdmin Files/private/versions**, **private**, **servers**, **VI-MP** y los recursos. Abre el BAT original. Si aparece la instalación inicial, ciérralo y comprueba la ruta. Inicia cada servidor y verifica la versión 0.3.4.
+**v0.3.2 → v0.3.5** · Detén todos los servidores, escribe **/exit** y haz una copia de seguridad completa. Extrae **VxAdmin.zip** en otra carpeta. Copia el contenido de VxAdmin junto a tu BAT original, combina carpetas y reemplaza los archivos coincidentes. Conserva **VxAdmin Files/private/versions**, **private**, **servers**, **VI-MP** y los recursos. Abre el BAT original. Si aparece la instalación inicial, ciérralo y comprueba la ruta. Inicia cada servidor y verifica la versión 0.3.5.
 
 1. Extrae el ZIP directamente en Documentos, fuera de la nube. Abre `Documents\VxAdmin\Start VxAdmin.bat`
 2. Elige primero el idioma y después el modo de servidor.
@@ -81,7 +88,7 @@ VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
 
 ## Deutsch
 
-**v0.3.2 → v0.3.4** · Alle Server stoppen, **/exit** eingeben und alles sichern. **VxAdmin.zip** separat entpacken. Den Inhalt des Ordners VxAdmin neben die bestehende BAT kopieren, Ordner zusammenführen und gleichnamige Dateien ersetzen. **VxAdmin Files/private** samt **versions**, **servers**, **VI-MP** und Ressourcen behalten. Die ursprüngliche BAT öffnen. Bei Ersteinrichtung schließen und Pfad prüfen. Server starten und Version 0.3.4 prüfen.
+**v0.3.2 → v0.3.5** · Alle Server stoppen, **/exit** eingeben und alles sichern. **VxAdmin.zip** separat entpacken. Den Inhalt des Ordners VxAdmin neben die bestehende BAT kopieren, Ordner zusammenführen und gleichnamige Dateien ersetzen. **VxAdmin Files/private** samt **versions**, **servers**, **VI-MP** und Ressourcen behalten. Die ursprüngliche BAT öffnen. Bei Ersteinrichtung schließen und Pfad prüfen. Server starten und Version 0.3.5 prüfen.
 
 1. Entpacke die ZIP direkt in Dokumente außerhalb der Cloud. Öffne `Documents\VxAdmin\Start VxAdmin.bat`
 2. Wähle zuerst die Sprache und dann den Servermodus.
@@ -110,7 +117,7 @@ VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
 
 ## Русский
 
-**v0.3.2 → v0.3.4** · Остановите серверы, введите **/exit** и сделайте полную резервную копию. Распакуйте **VxAdmin.zip** отдельно. Скопируйте содержимое папки VxAdmin рядом с исходным BAT, объедините папки и замените совпадающие файлы. Сохраните **VxAdmin Files/private** вместе с **versions**, **servers**, **VI-MP** и ресурсами. Запустите исходный BAT. Если появилась первая настройка, закройте окно и проверьте путь. Запустите серверы и проверьте версию 0.3.4.
+**v0.3.2 → v0.3.5** · Остановите серверы, введите **/exit** и сделайте полную резервную копию. Распакуйте **VxAdmin.zip** отдельно. Скопируйте содержимое папки VxAdmin рядом с исходным BAT, объедините папки и замените совпадающие файлы. Сохраните **VxAdmin Files/private** вместе с **versions**, **servers**, **VI-MP** и ресурсами. Запустите исходный BAT. Если появилась первая настройка, закройте окно и проверьте путь. Запустите серверы и проверьте версию 0.3.5.
 
 1. Распакуйте ZIP прямо в «Документы» без облачной синхронизации. Откройте `Documents\VxAdmin\Start VxAdmin.bat`
 2. Сначала выберите язык, затем режим сервера.
@@ -139,7 +146,7 @@ VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
 
 ## Français
 
-**v0.3.2 → v0.3.4** · Arrêtez tous les serveurs, tapez **/exit** et sauvegardez toute l’installation. Décompressez **VxAdmin.zip** à part. Copiez le contenu de VxAdmin à côté du BAT d’origine, fusionnez les dossiers et remplacez les fichiers correspondants. Gardez **VxAdmin Files/private** avec **versions**, **servers**, **VI-MP** et les ressources. Relancez le BAT d’origine. Si la configuration initiale apparaît, fermez et vérifiez le chemin. Démarrez les serveurs et vérifiez la version 0.3.4.
+**v0.3.2 → v0.3.5** · Arrêtez tous les serveurs, tapez **/exit** et sauvegardez toute l’installation. Décompressez **VxAdmin.zip** à part. Copiez le contenu de VxAdmin à côté du BAT d’origine, fusionnez les dossiers et remplacez les fichiers correspondants. Gardez **VxAdmin Files/private** avec **versions**, **servers**, **VI-MP** et les ressources. Relancez le BAT d’origine. Si la configuration initiale apparaît, fermez et vérifiez le chemin. Démarrez les serveurs et vérifiez la version 0.3.5.
 
 1. Extrayez le ZIP directement dans Documents, hors synchronisation cloud. Ouvrez `Documents\VxAdmin\Start VxAdmin.bat`
 2. Choisissez la langue puis le mode serveur.
@@ -168,7 +175,7 @@ VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
 
 ## Português
 
-**v0.3.2 → v0.3.4** · Pare os servidores, escreva **/exit** e faça uma cópia de segurança completa. Extraia **VxAdmin.zip** à parte. Copie o conteúdo de VxAdmin para junto do BAT original, una as pastas e substitua os ficheiros correspondentes. Mantenha **VxAdmin Files/private** com **versions**, **servers**, **VI-MP** e os recursos. Abra o BAT original. Se aparecer a configuração inicial, feche e verifique o caminho. Inicie os servidores e confirme a versão 0.3.4.
+**v0.3.2 → v0.3.5** · Pare os servidores, escreva **/exit** e faça uma cópia de segurança completa. Extraia **VxAdmin.zip** à parte. Copie o conteúdo de VxAdmin para junto do BAT original, una as pastas e substitua os ficheiros correspondentes. Mantenha **VxAdmin Files/private** com **versions**, **servers**, **VI-MP** e os recursos. Abra o BAT original. Se aparecer a configuração inicial, feche e verifique o caminho. Inicie os servidores e confirme a versão 0.3.5.
 
 1. Extraia o ZIP diretamente para Documentos, sem sincronização na nuvem. Abra `Documents\VxAdmin\Start VxAdmin.bat`
 2. Escolha primeiro o idioma e depois o modo do servidor.
@@ -197,7 +204,7 @@ VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
 
 ## Italiano
 
-**v0.3.2 → v0.3.4** · Arresta tutti i server, digita **/exit** e fai un backup completo. Estrai **VxAdmin.zip** a parte. Copia il contenuto di VxAdmin accanto al BAT originale, unisci le cartelle e sostituisci i file corrispondenti. Conserva **VxAdmin Files/private** con **versions**, **servers**, **VI-MP** e le risorse. Avvia il BAT originale. Se appare la configurazione iniziale, chiudi e verifica il percorso. Avvia i server e verifica la versione 0.3.4.
+**v0.3.2 → v0.3.5** · Arresta tutti i server, digita **/exit** e fai un backup completo. Estrai **VxAdmin.zip** a parte. Copia il contenuto di VxAdmin accanto al BAT originale, unisci le cartelle e sostituisci i file corrispondenti. Conserva **VxAdmin Files/private** con **versions**, **servers**, **VI-MP** e le risorse. Avvia il BAT originale. Se appare la configurazione iniziale, chiudi e verifica il percorso. Avvia i server e verifica la versione 0.3.5.
 
 1. Estrai lo ZIP direttamente in Documenti, senza sincronizzazione cloud. Apri `Documents\VxAdmin\Start VxAdmin.bat`
 2. Scegli prima la lingua, poi la modalità server.
@@ -226,7 +233,7 @@ VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
 
 ## Polski
 
-**v0.3.2 → v0.3.4** · Zatrzymaj serwery, wpisz **/exit** i wykonaj pełną kopię zapasową. Rozpakuj **VxAdmin.zip** osobno. Skopiuj zawartość folderu VxAdmin obok oryginalnego BAT, scal foldery i zastąp pasujące pliki. Zachowaj **VxAdmin Files/private** wraz z **versions**, **servers**, **VI-MP** i zasobami. Uruchom oryginalny BAT. Jeśli pojawi się pierwsza konfiguracja, zamknij ją i sprawdź ścieżkę. Uruchom serwery i sprawdź wersję 0.3.4.
+**v0.3.2 → v0.3.5** · Zatrzymaj serwery, wpisz **/exit** i wykonaj pełną kopię zapasową. Rozpakuj **VxAdmin.zip** osobno. Skopiuj zawartość folderu VxAdmin obok oryginalnego BAT, scal foldery i zastąp pasujące pliki. Zachowaj **VxAdmin Files/private** wraz z **versions**, **servers**, **VI-MP** i zasobami. Uruchom oryginalny BAT. Jeśli pojawi się pierwsza konfiguracja, zamknij ją i sprawdź ścieżkę. Uruchom serwery i sprawdź wersję 0.3.5.
 
 1. Rozpakuj ZIP bezpośrednio w Dokumentach poza synchronizacją w chmurze. Otwórz `Documents\VxAdmin\Start VxAdmin.bat`
 2. Najpierw wybierz język, potem tryb serwera.
@@ -255,7 +262,7 @@ VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
 
 ## Nederlands
 
-**v0.3.2 → v0.3.4** · Stop alle servers, typ **/exit** en maak een volledige back-up. Pak **VxAdmin.zip** apart uit. Kopieer de inhoud van VxAdmin naast het oorspronkelijke BAT-bestand, voeg mappen samen en vervang overeenkomende bestanden. Bewaar **VxAdmin Files/private** inclusief **versions**, **servers**, **VI-MP** en de resources. Start het oorspronkelijke BAT-bestand. Verschijnt de eerste installatie, sluit dan af en controleer het pad. Start de servers en controleer versie 0.3.4.
+**v0.3.2 → v0.3.5** · Stop alle servers, typ **/exit** en maak een volledige back-up. Pak **VxAdmin.zip** apart uit. Kopieer de inhoud van VxAdmin naast het oorspronkelijke BAT-bestand, voeg mappen samen en vervang overeenkomende bestanden. Bewaar **VxAdmin Files/private** inclusief **versions**, **servers**, **VI-MP** en de resources. Start het oorspronkelijke BAT-bestand. Verschijnt de eerste installatie, sluit dan af en controleer het pad. Start de servers en controleer versie 0.3.5.
 
 1. Pak het ZIP-bestand direct uit in Documenten, buiten cloudsynchronisatie. Open `Documents\VxAdmin\Start VxAdmin.bat`
 2. Kies eerst je taal en daarna de servermodus.

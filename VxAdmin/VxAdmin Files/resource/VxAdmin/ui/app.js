@@ -522,7 +522,7 @@ async function saveStaff(request){
  throw Error(tr("Could not confirm this save. Reconnect using the address in VxAdmin, then check Staff before trying again. If a login exists without a password, revoke it and grant access again."))
 }
 async function api(request){
- if(managed)request={...request,node:route[2],nodeAdmin:fleetOwner}
+ if(managed&&!(fleetOwner&&request.op==='fleetInstall'))request={...request,node:route[2],nodeAdmin:fleetOwner}
  let result
  if(game){
   result=await new Promise((resolve,reject)=>{
@@ -594,6 +594,7 @@ function render(s,first){
   if($('#feed')){delete $('#feed').dataset.last;$('#feed').replaceChildren()}
   if(switched){cfgDraft=null;$('dialog').close()}
  }
+ const modeChanged=state?.managerChoice!==s.managerChoice
  const changed=first||switched||JSON.stringify(state?.rights)!==JSON.stringify(s.rights)
  if(changed&&!first){cfgDraft=null;lines=[];cursor=0;frozen=null;$('#modal').replaceChildren();$('dialog').close()}
  if(s.staff){
@@ -652,13 +653,13 @@ const worldVisible=!s.personal&&page==='Overview'
 
  if(s.logs.length){lines=lines.concat(s.logs).slice(-800);cursor=lines.at(-1).id}
  if(game){quick();if(compact){if(changed)$('#content').replaceChildren();return}}
- if(changed)show()
+ if(changed||modeChanged&&page==='Settings')show()
  else update()
 }
 let frozen=null
 function versionRows(s,detail=false){
  if(!s.versions)return empty(tr("Waiting for version information"))
- return (managed?['server']:['server','panel']).map(k=>{
+ return ['server','panel'].map(k=>{
   const v=s.versions[k],name=k==='server'?tr("VI:MP server"):'VxAdmin'
   if(!v)return ''
   if(v.kind==='pending'&&!game&&can('power')&&!s.maintenance?.locked&&s.phase==='Offline'&&v.label==='Start server'){
@@ -1167,7 +1168,8 @@ function show(){
   const channels=("<div class=\"pad\"><label>"+esc(tr("VI:MP release channel"))+"<select id=\"serverChannel\"><option value=\"stable\">"+esc(tr("Stable"))+"</option><option value=\"beta\">"+esc(tr("Beta"))+"</option></select></label><p>"+esc(tr("Beta includes preview builds. Switching checks for newer versions without installing or downgrading."))+"")+(m.locked?tr(" The separate JDM startup updater follows server.cfg."):'')+'</p></div>'
   const remote=state.origin?.startsWith('https:')
   const access=remote?item(staffAddress(),'TCP '+(new URL(state.origin).port||443)+tr(" · Use separate staff accounts. Check provider and router rules if access fails."),button('staffUrl',tr("Copy staff URL"))):item(staffAddress(),tr("Local only. To enable staff HTTPS, stop the game and panel, then run \"Start VxAdmin.bat\" setup. Opening a firewall port alone will not work."))
-  html='<div class="stack settings">'+(!managed?card('VxAdmin','<div id="panelBuild" role="status"></div>'):'')+languageSettings()+card(tr("Web access"),access)+card(tr("Software updates"),channels+'<div id="versions"></div>',button('versions',tr("Check now")))+
+  html='<div class="stack settings">'+languageSettings()+card(tr("Web access"),access)+card(tr("Software updates"),channels+'<div id="versions"></div><div id="panelBuild" role="status"></div>',button('versions',tr("Check now")))+
+   (state.managerChoice?card('VxServer Manager',item(tr(state.managerChoice==='scheduled'?'Restart panel':'Multiple servers'),tr(state.managerChoice==='scheduled'?'Type /exit, then reopen Start VxAdmin.bat.':'Keep this server and add more later.'),button('serverManager',state.managerChoice==='scheduled'?'Cancel':'Enable Server Manager'))):'')+
    card(tr("Server folders"),'<form class="pad" id="paths"><div id="diagnostics"></div><p>'+hints+'</p>'+field(tr("Server folder · vimp-server.exe"),'root','',m.root)+field(tr("Data folder · server.cfg"),'data','',m.data)+field(tr("Resources folder"),'resources','',m.resources)+(m.locked?'':("<button class=\"primary\">"+esc(tr("Save paths"))+"</button>"))+'</form>')+
    card(tr("Update protection"),("<p class=\"pad\">"+esc(tr("VI:MP updates replace only vimp-server.exe and record the previous build in server-updates. Your server.cfg, resources, database and keys stay in place. VxAdmin backups are stored in private/self-backups."))+"</p>"))+'</div>'
  }else{
@@ -1326,14 +1328,16 @@ function update(){
   const build=$('#panelBuild')
   if(build){
    const badge=s.versions?.panel||m.summary?.panel
-   build.dataset.kind=m.checking?'checking':m.installed?'pending':m.consoleTag?'update':badge?.kind||'unknown'
-   const label=m.checking?'Checking releases…':m.installed?'Restart panel':m.consoleTag?'Update available':badge?.label
-   setMarkup(build,item('v'+m.current+(label?' · '+tr(label):''),m.repo+' · '+systemMessage(m.consoleNote),
-    button('panelCheck','Check for updates')+button('selfUpdate','Update VxAdmin','primary')))
-   $('[data-op=panelCheck]').disabled=checkingBuild||m.checking||s.busy||m.installed
-   $('[data-op=selfUpdate]').disabled=checkingBuild||!m.consoleTag||m.checking||s.busy||m.installed
+   const checking=m.checking||m.sharedChecking
+   const controls=!managed||fleetOwner
+   build.dataset.kind=checking?'checking':m.installed?'pending':m.consoleTag?'update':badge?.kind||'unknown'
+   const label=checking?'Checking releases…':m.installed?'Restart panel':m.consoleTag?'Update available':badge?.label
+   setMarkup(build,item('VxAdmin · v'+m.current+(label?' · '+tr(label):''),m.repo+' · '+systemMessage(m.consoleNote),
+    controls?button('panelCheck','Check for updates')+button('selfUpdate','Update VxAdmin','primary'):''))
+   if(controls)$('[data-op=panelCheck]').disabled=checkingBuild||checking||s.busy||m.installed
+   if(controls)$('[data-op=selfUpdate]').disabled=checkingBuild||!m.consoleTag||checking||!!(managed&&!m.sharedDigest)||s.busy||m.installed
   }
-  $('[data-op=versions]').disabled=checkingBuild||m.checking||s.busy||m.installed
+  $('[data-op=versions]').disabled=checkingBuild||m.sharedChecking||m.checking||s.busy||m.installed
  }
  const match=(...fields)=>fields.join(' ').toLowerCase().includes(query)
  if(feed&&!frozen&&feed.dataset.last!==String(cursor))refreshFeed(feed)
@@ -1380,6 +1384,10 @@ $('#modal').onsubmit=async e=>{
   if(request.op==='apply')e.target.inert=true
   const result=await api(request)
   if(b.isConnected)$('dialog').close()
+  if(request.op==='fleetInstall'){
+   $('#panelBuild').textContent=result
+   return toast(result)
+  }
   if(request.op==='desk'||request.op==='removeMessage'){typingUntil=0;nextPoll=0;setTimeout(()=>poll(),350);return}
   if(request.op==='inbox'&&b.isConnected){
    ticket=Number(result);deskFilter='Active';typingUntil=0;toast('Report #'+ticket+' submitted');nextPoll=0;setTimeout(()=>poll(),350);return
@@ -1548,8 +1556,17 @@ document.addEventListener('click',async e=>{
   const tag=state.maintenance.serverTag,cycle=Boolean(state.uptime)
   return modal(tr("Update VI:MP to ")+tag+'?',("<p>"+esc(tr("Download and verify the official Windows release, back up the current executable and replace it."))+"")+(cycle?tr(" All players will disconnect when the server restarts."):tr(" The server will stay offline."))+(""+esc(tr(" If installation fails after stopping, check the backup before starting."))+"</p>"),tr("Update now"),()=>({op,tag,cycle}))
  }
+ if(op==='serverManager'&&state.managerChoice){
+  const cancel=state.managerChoice==='scheduled'
+  return modal('VxServer Manager','<p>'+esc(tr(cancel?'Cancel the switch to Server Manager?':'After restarting, sign in with this owner account. The game stays in place. Share the new Staff URL with staff.'))+'</p>',tr(cancel?'Confirm':'Enable Server Manager'),()=>({op:'serverManager',confirmed:true,cancel}))
+ }
  if(op==='selfUpdate'){
   const {consoleTag:tag,commit,repo}=state.maintenance
+  if(managed){
+   const digest=state.maintenance.sharedDigest
+   if(!fleetOwner||!digest||!tag)return
+   return modal(tr('Install VxAdmin ')+tag+'?', '<p>'+esc(tr('Stop all managed games before updating. This updates the launcher, panel and VxAdmin on every enabled server.'))+'</p><p>BIGxMIGS/VxAdmin · '+esc(tag)+'</p>',tr('Install update'),()=>({op:'fleetInstall',id:'',channel:'stable',tag,digest,confirmed:true}))
+  }
   if(state.phase!=='Offline')return toast(tr("Stop VI:MP before updating VxAdmin."))
   return modal(tr("Install VxAdmin ")+tag+'?',("<p>"+esc(tr("Review the release on "))+"")+esc(repo)+'. This installs new code on your host.</p><p>'+esc(state.maintenance.locked?tr("Restart panel"):tr("Overview")+" → "+tr("Start server"))+' </p><pre>'+esc(commit)+'</pre>',tr("Install update"),()=>({op,tag,commit}))
  }

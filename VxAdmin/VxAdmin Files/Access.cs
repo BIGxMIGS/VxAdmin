@@ -545,6 +545,7 @@ const int PanelPort=40120;
    if(op=="logout"){Sessions.Remove(session);Save(SessionFile,Sessions);extra="Set-Cookie: "+cookie+"="+flags+"; Max-Age=0\r\n";return O("data",true);}
    user=User(session.S("name"));expires=session.N("issued")+86400000;
    granted=WebRights(user);
+   if(op=="serverManager")return O("data",PlanManager(user,a));
    if(op=="myLanguage")return PersonalLanguage(user,a);
    if(new[]{"discordMap","groupSave","groupDelete","memberAssign","memberRemove","webCreate","webRole","webRemove"}.Contains(op))
     return O("data",StaffWrite(id,user,a));
@@ -556,7 +557,10 @@ const int PanelPort=40120;
    return O("data","Opening the server folder");
   }
   var result=ActionFor(user.S("name"),granted,a,false);
-  if(op=="state")((D)result)["localOwner"]=ownerLocal;
+  if(op=="state"){
+   ((D)result)["localOwner"]=ownerLocal;
+   if(CanEnableManager(user))((D)result)["managerChoice"]=C.S("enableOwner")==""?"available":"scheduled";
+  }
   if(op=="state")((D)result).Set("sessionExpires",expires).Set("myLanguage",user.S("language"));
   return O("data",result);
  }

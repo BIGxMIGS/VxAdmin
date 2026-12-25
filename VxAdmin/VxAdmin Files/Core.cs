@@ -23,7 +23,7 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.3.4", Repo="BIGxMIGS/VxAdmin";
+ const string Version="0.3.5", Repo="BIGxMIGS/VxAdmin";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();
@@ -493,6 +493,10 @@ static string ExistingData(string input){
   string endpoint=ConfigEndpoint(NetworkSnapshot,data,0,ref budget);
   int gamePort=endpoint==""?7788:Endpoint(endpoint)==""?0:Int32.Parse(endpoint.Substring(endpoint.LastIndexOf(':')+1));
   Must(gamePort!=PanelPort&&gamePort!=40121,"The game port conflicts with the panel or bridge.");
+  if(Environment.GetEnvironmentVariable("VX_CONTROL")=="1"){
+   Must(gamePort>0,"Check the game port in server.cfg.");
+   C.Set("attachNode",Id()).Set("attachPort",gamePort).Set("attachPublic",!LocalGame(endpoint));
+  }
   CheckPorts(gamePort);
   Console.WriteLine("  "+Exe+"\n  "+cfg+"\n  "+Target);
   Console.WriteLine(T("Back up server.cfg and append VxAdmin. Keep game files, ports and firewall settings."));
@@ -521,6 +525,71 @@ static string ExistingData(string input){
   }catch{if(!File.Exists(Config)&&File.Exists(login))File.Delete(login);throw;}
   finally{AttachedBytes=null;NetworkSnapshot=null;}
   SaveOwnerLogin(user,password);
+ }
+ static bool CanEnableManager(D user){
+  return user!=null&&user.S("role")=="owner"&&Environment.OSVersion.Platform==PlatformID.Win32NT&&!LegacyLayout&&Manager==""&&
+   String.Equals(Priv,P(Home,"private"),StringComparison.OrdinalIgnoreCase)&&
+   String.Equals(Target,P(Data,"resources","VxAdmin"),StringComparison.OrdinalIgnoreCase)&&
+   File.Exists(P(Home,"Manager","Distribution.cs"))&&!C.B("dockerOnly");
+ }
+ static string PlanManager(D user,D request){
+  Must(CanEnableManager(user)&&request.B("confirmed"),"Owner confirmation required");
+  bool cancel=request.B("cancel");
+  Must(cancel==(C.S("enableOwner")!=""),"Refresh Settings first");
+  var next=(D)Parse(Json(C));
+  if(cancel){next.Remove("enableOwner");next.Remove("enableStamp");}
+  else{
+   Must(!Busy&&!Pending&&!Closing,"Wait for maintenance.");
+   Must(User("Fleet owner")==null,"Rename the reserved Fleet owner account first.");
+   next.Set("enableOwner",user.S("name")).Set("enableStamp",Stamp(user));
+  }
+  Backup(Config);Save(Config,next);C=next;Staff=C.Obj("staff");
+  Audit(user.S("name"),cancel?"Cancelled Server Manager":"Scheduled Server Manager");
+  return cancel?"Cancelled":"Restart panel";
+ }
+ static bool PrepareManager(){
+  var owner=User(C.S("enableOwner"));
+  if(!CanEnableManager(owner)||C.S("enableStamp")!=Stamp(owner)){
+   C.Remove("enableOwner");C.Remove("enableStamp");Save(Config,C);
+   Console.WriteLine("Owner account changed. Choose Server Manager again in Settings.");return false;
+  }
+  int budget=32;
+  string ep=ConfigEndpoint(File.ReadAllText(Safe(P(Data,"server.cfg")),U),Data,0,ref budget);
+  int port=ep==""?7788:Endpoint(ep)==""?0:Int32.Parse(ep.Substring(ep.LastIndexOf(':')+1));
+  Must(port>0,"Check server.cfg game port.");
+  C.Set("attachNode",Id()).Set("attachPort",port).Set("attachPublic",!LocalGame(ep));
+  return true;
+ }
+ // First-run handoff. The existing game stays in place and retains its own bridge key.
+ static void RegisterExisting(){
+  string id=C.S("attachNode");
+  CheckExistingStopped();
+  Must(Regex.IsMatch(id,"^[a-f0-9]{32}$")&&Read(Safe(P(Target,"bridge.json"))).S("key")==Key,"Check the existing game pairing.");
+  string dir=Folder(P(Priv,"servers",id)),worker=Folder(P(dir,"private"));
+  var node=O("id",id,"native",true,"platform","Windows","name",Path.GetFileName(Root),
+   "root",Root,"data",Data,"port",C.N("attachPort"),"public",C.B("attachPublic"),"bridgePort",C.N("bridgePort"),
+   "version",InstalledVersion(),"gameHash",Hash(File.ReadAllBytes(Exe)),"managedRules",false);
+  bool converted=C.S("enableOwner")!="";
+  var account=converted?User(C.S("enableOwner")):C.Rows("accounts").First(u=>u.S("role")=="owner");
+  var game=O("key",Key,"accounts",new L{Account("Fleet owner",Token(),"owner")},"allowedIPs",new L(),"existingServer",C.B("existingServer"));
+  if(converted){
+   Must(User("Fleet owner")==null,"Reserved account name");
+   foreach(var u in C.Rows("accounts"))game.A("accounts").Add(u);
+   foreach(var k in new[]{"staff","console","channel","recover","args","detectedVersion"})if(C.ContainsKey(k))game[k]=C[k];
+   foreach(var name in new[]{"state.json","support.json","community.json"}){
+    string path=Safe(P(Priv,name));
+    if(File.Exists(path))Write(P(worker,name),File.ReadAllBytes(path));
+   }
+  }
+  Save(P(worker,"config.json"),game);
+  Backup(Config);
+  C.Set("accounts",new L{account});
+  C.Remove("enableOwner");C.Remove("enableStamp");
+  Write(P(Priv,"docker.enabled"),U.GetBytes(Hash(account.S("name")+"\0"+account.S("salt"))));
+  Save(P(dir,"node.json"),node);
+  C.Set("dockerOnly",true).Set("nativeServers",true).Set("key",Token()).Set("startAttached",id).Set("attachedRule",true);
+  foreach(var k in new[]{"attachNode","attachPort","attachPublic","args","root","target","cwd","exe","bridgePort"})C.Remove(k);
+  Save(Config,C);
  }
  static byte[] AttachedBytes;
 
@@ -580,7 +649,7 @@ static string ExistingData(string input){
  }
  // One-time overlay from the published 0.3.2 ZIP. Only replace known, unedited files.
  static void Upgrade032(){
-  if(LegacyLayout||Version!="0.3.4")return;
+  if(LegacyLayout||Version!="0.3.5")return;
   var manifest=Safe(P(Target,"fxmanifest.lua"));
   if(!File.Exists(manifest)||!File.ReadAllText(manifest,U).Contains("version '0.3.2'"))return;
   CheckExistingStopped();
@@ -708,6 +777,7 @@ static string ExistingData(string input){
     ChooseLanguage(mode=="desktop"?"start":mode);if(mode=="language"){Console.WriteLine(T("Language saved"));return 0;}
     Boot(mode);if(mode=="network"||mode=="account"||mode=="remove"||mode=="deploy"||mode=="setup")return 0;
     FinishRules();
+    if(C.S("attachNode")!=""||mode=="desktop"&&C.S("enableOwner")!=""&&PrepareManager()){RegisterExisting();return 35;}
     if(C.B("localCertificate")){
      using(var renewed=LocalCertificate(new Uri(Origin).Host)){
       if(C.S("thumbprint")!=renewed.Thumbprint){

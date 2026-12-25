@@ -1193,7 +1193,7 @@ function show(){
  document.getElementById('app').classList.toggle('showFleet',page==='Servers')
  query='';frozen=null
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page))
- $('#title').textContent=tr(page==='Activity'?'Logs':page)
+ $('#title').textContent=page==='Servers'?'VxServer Manager':tr(page==='Activity'?'Logs':page)
  if(page==='Server.cfg'){
   if(game)$('#content').innerHTML='<section class="card cfgCover">'+icon('Server.cfg')+'<h2>'+esc(tr('Editor only available in web panel'))+'</h2></section>'
   else showConfig()
@@ -1216,7 +1216,7 @@ function show(){
  }else if(page==='Monitor'){
   html='<div class="column">'+card(tr("Server history"),'<div id="charts"></div><p class="pad" id="sampleNote"></p>')+card(tr("Event history"),'<div id="events"></div>',("<div class=\"row\"><input id=\"search\" type=\"search\" placeholder=\""+esc(tr("Search events"))+"\"><select id=\"kind\"><option value=\"\">"+esc(tr("All events"))+"</option><option value=\"player\">"+esc(tr("Players"))+"</option>")+(can('resourceView')?("<option value=\"resource\">"+esc(tr("Resources"))+"</option>"):'')+("<option value=\"bridge\">"+esc(tr("Bridge"))+"</option></select></div>"))+'</div>'
  }else if(page==='Settings'&&!state.maintenance){
-  html=state.fleet&&can('owner')?'<div class="stack settings">'+card('VxAdmin','<div class="pad" id="fleetBuild"></div>',button('fleetManager','Release channel'))+languageSettings()+'</div>':languageSettings()
+  html=state.fleet&&can('owner')?'<div class="stack settings">'+card(tr('Software updates'),'<div class="pad" id="fleetBuild"></div>',button('fleetManager','Release channel'))+languageSettings()+'</div>':languageSettings()
  }else if(page==='Settings'){
   const m=state.maintenance
   const hints=m.locked?tr("Your JDM launcher pins these folders. Changing them also requires moving the JDM installation."):tr("Stop VI:MP before saving. Select an existing paired installation of this build. The resources folder must belong to the data directory.")

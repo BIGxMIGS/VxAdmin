@@ -66,6 +66,42 @@ if($d.ShowDialog() -eq 'OK'){[Convert]::ToBase64String([Text.Encoding]::UTF8.Get
   lock(FleetLock)WorkerErrors.Remove(id);
   return "Server removed. "+(owned?"Backup saved in VxAdmin Files/private/deleted.":"Custom folders kept in place.");
  }
+ // One stable release check for every managed server, including staff views.
+ static readonly object ReleaseLock=new object();
+ static D StableRelease;
+ static bool ReleaseChecking;
+ static long ReleaseChecked;
+ static D CheckSharedRelease(){
+  try{
+   var r=LatestBuild("stable");
+   lock(ReleaseLock)StableRelease=r;
+   return r;
+  }catch{lock(ReleaseLock)StableRelease=null;throw;}
+  finally{lock(ReleaseLock){ReleaseChecked=Now();ReleaseChecking=false;}}
+ }
+ static void RefreshSharedRelease(bool force){
+  lock(ReleaseLock){
+   if(ReleaseChecking||Pending||(!force&&Now()-ReleaseChecked<(StableRelease==null?300000:21600000)))return;
+   ReleaseChecking=true;
+  }
+  Background(()=>CheckSharedRelease());
+ }
+ static void SharedStatus(D data,bool owner){
+  RefreshSharedRelease(false);
+  lock(ReleaseLock){
+   var rel=StableRelease;
+   bool newer=rel!=null&&Number(rel.S("tag"))>Number(Version);
+   string tag=newer?rel.S("tag"):"";
+   string kind=Pending?"pending":ReleaseChecking?"checking":rel==null?"unknown":newer?"update":"current";
+   string label=Pending?"Restart panel":ReleaseChecking?"Checking releases…":rel==null?"Check unavailable":newer?"Update available":"Up to date";
+   var badge=O("version",Version,"kind",kind,"label",label,"latest",tag);
+   data.Obj("versions").Set("panel",badge);
+   var m=data.Obj("maintenance");
+   m.Obj("summary").Set("panel",badge);
+   m.Set("current",Version).Set("consoleNote",label).Set("consoleTag",tag).Set("installed",Pending)
+    .Set("sharedChecking",ReleaseChecking).Set("sharedDigest",owner&&newer?rel.S("digest"):"");
+  }
+ }
  static object Control(D a,string actor,bool local){
   string op=a.S("op"),id=a.S("id"),channel=a.S("channel")=="beta"?"beta":"stable";
   bool manager=id=="";
@@ -74,7 +110,8 @@ if($d.ShowDialog() -eq 'OK'){[Convert]::ToBase64String([Text.Encoding]::UTF8.Get
   if(op=="fleetBrowse"){Must(local&&!manager&&n.B("native"),"Use the local Windows desktop");return PickDirectory();}
   if(op=="fleetUpdates"||op=="fleetInstall")Must(manager,"Update VxAdmin from the main panel.");
   if(op=="fleetUpdates"){
-   var rel=LatestBuild(channel);
+   if(channel=="stable")lock(ReleaseLock){Must(!ReleaseChecking,"Checking releases…");ReleaseChecking=true;}
+   var rel=channel=="stable"?CheckSharedRelease():LatestBuild(channel);
    var current="v"+Version;
    return O("tag",rel.S("tag"),"digest",rel.S("digest"),"newer",Number(rel.S("tag"))>Number(current),"current",current);
   }

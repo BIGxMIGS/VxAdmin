@@ -23,7 +23,7 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.3.4", Repo="BIGxMIGS/VxAdmin";
+ const string Version="0.3.5", Repo="BIGxMIGS/VxAdmin";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();
@@ -529,6 +529,12 @@ exit 0
      }
     }
     SelectController(mode=="docker"||NewNative||NativeHost!=""&&!File.Exists(P(Priv,"docker.enabled")));Listen(resume);
+    if(C.S("startAttached")!=""&&mode=="desktop"){
+     string id=C.S("startAttached");
+     C.Remove("startAttached");Save(Config,C);
+     try{CallNode(id,O("action","power","op","start"));}
+     catch(Exception e){Console.WriteLine("  "+e.Message);}
+    }
     Console.ForegroundColor=ConsoleColor.Magenta;Console.WriteLine("\n  VxAdmin     "+Origin+"/\n");Console.ResetColor();
     if(Tls==null)Console.WriteLine(T("  Local only. Do not send this address to remote staff."));
     else{

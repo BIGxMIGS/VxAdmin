@@ -133,7 +133,7 @@ const int PanelPort=40120;
    .SelectMany(n=>n.GetIPProperties().UnicastAddresses).Select(x=>x.Address.ToString())
    .Where(Address).Distinct().ToArray();
  }
- static string RuleId(){return (LegacyLayout?"BMConsole-":C!=null&&C.B("legacyPanelRule")?"VxConsole-":"VxAdmin-")+Hash(Path.GetFullPath(Home).ToLowerInvariant()).Substring(0,20);}
+ static string RuleId(){return (LegacyLayout?"BMConsole-":C!=null&&C.B("legacyPanelRule")?"VxConsole-":"VxAdmin-")+Hash(Path.GetFullPath(C!=null&&C.B("attachedRule")?Path.GetDirectoryName(Home):Home).ToLowerInvariant()).Substring(0,20);}
  static string RuleScript(string[] ips){
   bool remove=ips.Length==0;
   bool network=ips.Length==1&&ips[0]=="Any";

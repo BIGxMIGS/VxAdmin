@@ -561,7 +561,10 @@ public static partial class BM {
   if(a.S("op")!="state")Must(Provision==""||Provision.StartsWith("Downloading")||Provision.StartsWith("Preparing"),"Wait for the manager operation");
   var req=(D)Parse(Json(a));req.Remove("node");req.Remove("nodeAdmin");
   var reply=CallNode(id,O("action","web","ip",ip,"admin",admin,"session",session,"cookie",admin?"":Header(h,"cookie"),"request",req));
-  extra=reply.S("extra");return reply.Obj("result");
+  var response=reply.Obj("result");
+  if(req.S("op")=="state"&&response.Obj("data").ContainsKey("versions"))SharedStatus(response.Obj("data"),admin);
+  if(admin&&req.S("op")=="versions")RefreshSharedRelease(true);
+  extra=reply.S("extra");return response;
  }
  static string[] ExternalIds(){
   string path=Safe(P(Priv,"docker-imports.txt"));
