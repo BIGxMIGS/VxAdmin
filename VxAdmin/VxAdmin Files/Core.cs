@@ -23,7 +23,7 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.3.5", Repo="BIGxMIGS/VxAdmin";
+ const string Version="0.3.6", Repo="BIGxMIGS/VxAdmin";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();
@@ -649,7 +649,7 @@ static string ExistingData(string input){
  }
  // One-time overlay from the published 0.3.2 ZIP. Only replace known, unedited files.
  static void Upgrade032(){
-  if(LegacyLayout||Version!="0.3.5")return;
+  if(LegacyLayout||Version!="0.3.6")return;
   var manifest=Safe(P(Target,"fxmanifest.lua"));
   if(!File.Exists(manifest)||!File.ReadAllText(manifest,U).Contains("version '0.3.2'"))return;
   CheckExistingStopped();

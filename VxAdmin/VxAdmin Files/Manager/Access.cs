@@ -472,7 +472,7 @@ const int PanelPort=40120;
      output=U.GetBytes(Json(O("error",e is Notice||e is HttpFailure?e.Message:"Request failed. Check the manager window.")));
      if(!(e is Notice||e is HttpFailure)&&e is IOException)Log(e.Message);
     }
-    string headers="HTTP/1.1 "+code+(code==200?" OK":" Error")+"\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'\r\n"+extra+"Content-Type: "+type+"\r\nContent-Length: "+output.Length+"\r\n\r\n";
+    string headers="HTTP/1.1 "+code+(code==200?" OK":" Error")+"\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; img-src 'self' data: https://resources.vimp.app/media/ https://raw.githubusercontent.com; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'\r\n"+extra+"Content-Type: "+type+"\r\nContent-Length: "+output.Length+"\r\n\r\n";
     var data=Encoding.ASCII.GetBytes(headers);stream.Write(data,0,data.Length);stream.Write(output,0,output.Length);stream.Flush();
     // Give clients with a complete Content-Length response the first chance to close.
     client.Client.Poll(250000,SelectMode.SelectRead);

@@ -100,6 +100,9 @@ public static partial class BM {
   Must(ValidTag(tag)&&Regex.IsMatch(link.S("repo"),@"^[\w-][\w.-]*/[\w-][\w.-]*$"),"Invalid release");
   string repo=link.S("repo");
   var raw=Download("https://codeload.github.com/"+repo+"/zip/refs/tags/"+Uri.EscapeDataString(tag),64000000);
+  return ReadTree(link,dir,detect,raw);
+ }
+ static Tree ReadTree(D link,string dir,bool detect,byte[] raw){
   var tree=new Tree();Must(raw.Length>62,"Empty archive");
   tree.Commit=Encoding.ASCII.GetString(raw,raw.Length-40,40);
   Must(Regex.IsMatch(tree.Commit,@"^[a-f0-9]{40}$"),"GitHub archive missing commit information");
@@ -126,10 +129,144 @@ public static partial class BM {
   }
   return tree;
  }
+const string BundledRepo="VI-MP/server-data";
+ static D OfficialCatalog(bool includeCommunity=false){
+  var list=(D)Parse(U.GetString(Download("https://resources.vimp.app/api/catalog",4000000)));
+  Must(list.N("format")==1,"Unknown VI:MP catalog format");
+  var found=new D();
+  foreach(var row in list.Rows("resources")){
+   string name=row.S("name"),version=row.S("version");
+   if((!includeCommunity&&!row.B("official"))||!ScriptName(name)||row.S("kind")!="server"||!Regex.IsMatch(name,@"\A[a-z0-9][a-z0-9_-]{1,47}\z"))continue;
+   if(!ValidTag(version)||row.S("url")!="/dl/"+name+"/"+version+".zip"||!Regex.IsMatch(row.S("sha256"),@"\A[a-fA-F0-9]{64}\z"))continue;
+   found.Add(name,row);
+  }
+  return found;
+ }
+ static Tree OfficialFiles(D row){
+  string name=row.S("name"),prefix=name+"/",digest=row.S("sha256").ToLowerInvariant();
+  string min=row.S("minVimp"),installed=InstalledVersion();
+  if(Regex.IsMatch(min,TagPattern)&&installed!="")Must(Number(installed)>=Number(min),"Requires VI:MP "+min);
+  byte[] raw=Download("https://resources.vimp.app"+row.S("url"),25000000);
+  Must(raw.Length==row.N("size")&&Hash(raw)==digest,"VI:MP package checksum mismatch");
+  var tree=new Tree{Commit=digest};
+  using(var zip=new ZipArchive(new MemoryStream(raw),ZipArchiveMode.Read)){
+   var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);long total=0;
+   Must(zip.Entries.Count<=2000,"VI:MP package too large");
+   foreach(var e in zip.Entries){
+    Must(e.FullName.StartsWith(prefix,StringComparison.Ordinal)&&((e.ExternalAttributes>>16)&0xf000)!=0xa000,"Unexpected package folder or link");
+    string f=e.FullName.Substring(prefix.Length);
+    if(f==""||f.EndsWith("/"))continue;
+    CheckInstallFile(f);total+=e.Length;
+    Must(Relative(f)&&names.Add(f)&&f.Length<=200&&f.Split('/').Length<=12&&total<=100000000&&e.Length<=50000000&&
+     !Regex.IsMatch(f,@"(?i)\.(exe|dll|asi|sys|bat|cmd|ps1|vbs|scr|msi|com|jar|so|dylib)$"),"Unsupported VI:MP file");
+    byte[] bytes;using(var stream=e.Open())bytes=Bounded(stream,50000000);
+    tree.Bytes.Add(f,bytes);tree.Files.Add(f,Blob(bytes));
+   }
+  }
+  Must(tree.Bytes.ContainsKey("vimp-resource.json")&&tree.Bytes.ContainsKey("fxmanifest.lua"),"Missing VI:MP manifest");
+  var info=(D)Parse(U.GetString(tree.Bytes["vimp-resource.json"]));
+  Must(info.S("name")==name&&info.S("version")==row.S("version")&&info.S("kind")=="server","VI:MP manifest mismatch");
+  return tree;
+ }
+ static D Publishers(){
+  var repos=new D();
+  for(int page=1;page<=10;page++){
+   var list=(L)Parse(U.GetString(Download("https://api.github.com/users/BIGxMIGS/repos?per_page=100&page="+page,4000000)));
+   foreach(var r in list.OfType<D>()){
+    string name=r.S("name");
+    if(!r.B("fork")&&!r.B("archived")&&r.S("full_name")=="BIGxMIGS/"+name&&!OwnResource(name))
+     repos[name.ToLowerInvariant()]=r.S("full_name");
+   }
+   if(list.Count<100)break;
+  }
+  return repos;
+ }
+ static bool SameText(string file,byte[] incoming){
+  if(!File.Exists(Safe(file)))return false;
+  if(new FileInfo(file).Length>10000000)return false;
+  var bytes=File.ReadAllBytes(file);
+  if(bytes.SequenceEqual(incoming))return true;
+  try{return U.GetString(bytes).Replace("\r\n","\n")==U.GetString(incoming).Replace("\r\n","\n");}
+  catch(DecoderFallbackException){return false;}
+ }
+ static string BundleStatus(D link,Tree tree,string dir){
+  var baseline=Baseline(link);
+  if(baseline.Count>0&&Same(baseline,tree.Files))return link.S("tag");
+  if(link.S("tag")==tree.Commit)return tree.Commit;
+  bool match=tree.Bytes.Where(x=>!Locked(x.Key,link)).All(x=>SameText(P(dir,x.Key),x.Value));
+  if(match){
+   link["tag"]=tree.Commit;
+   link["files"]=tree.Files.Select(k=>(object)new L{k.Key,k.Value}).ToList();
+  }
+  return tree.Commit;
+ }
  static void PollLinks(){
-  foreach(var link in State.Rows("links").ToArray()){
-   try{string tag=Latest(link.S("repo"));lock(Gate)link.Set("latest",tag).Set("checked",Now()).Set("error","");}
-   catch(Exception e){lock(Gate)link.Set("error",e.Message).Set("checked",Now());}
+  var dirs=FindDirs(ResourcesRoot()).Where(x=>!OwnResource(Path.GetFileName(x))&&Path.GetFileName(x)!="jdm_admin"&&
+   Regex.IsMatch(Path.GetFileName(x),@"\A[a-zA-Z0-9_-][\w.-]{0,99}\z")&&
+   new[]{"fxmanifest.lua","__resource.lua","vimp-resource.json"}.Any(f=>File.Exists(P(x,f))))
+   .GroupBy(x=>Path.GetFileName(x),StringComparer.OrdinalIgnoreCase).Where(g=>g.Count()==1).ToDictionary(g=>g.Key,g=>g.First());
+  var links=State.Rows("links").ToDictionary(l=>l.S("name"));
+  var skipped=new HashSet<string>(State.A("unlinked").OfType<string>(),StringComparer.OrdinalIgnoreCase);
+  if(dirs.Count==0)return;
+  var hub=new D();var publishers=new D();byte[] bundle=null;
+  bool discover=dirs.Keys.Any(n=>!links.ContainsKey(n)&&!skipped.Contains(n));
+  if(discover||links.Values.Any(l=>l.S("source")=="catalog"))
+  try{hub=OfficialCatalog(true);}catch{Log("VI:MP resource catalog unavailable");}
+  if(discover)try{publishers=Publishers();}catch{Log("BIGxMIGS repository list unavailable");}
+  if(discover||links.Values.Any(l=>l.S("source")=="bundle"))try{bundle=Download("https://codeload.github.com/VI-MP/server-data/zip/refs/heads/main",64000000);}catch{Log("VI:MP server-data unavailable");}
+  var stock=new HashSet<string>();
+  if(bundle!=null)using(var zip=new ZipArchive(new MemoryStream(bundle),ZipArchiveMode.Read)){
+   foreach(var e in zip.Entries){
+    var m=Regex.Match(e.FullName,@"^[^/]+/resources/([^/]+)/fxmanifest\.lua$");
+    if(m.Success)stock.Add(m.Groups[1].Value);
+   }
+  }
+  var tags=new Map();
+  foreach(var pair in dirs){
+   string name=pair.Key,dir=pair.Value;
+   D link;bool fresh=!links.TryGetValue(name,out link);
+   if(fresh&&skipped.Contains(name))continue;
+   try{
+    if(fresh){
+     var info=Metadata(dir);
+     string repo=publishers.S(name.ToLowerInvariant()),source="github",folder="",version=info.S("version");
+     var declared=Regex.Match(info.S("url"),@"(?i)^https://github.com/BIGxMIGS/([\w.-]+)");
+     if(declared.Success){
+      string project=declared.Groups[1].Value;
+      if(OwnResource(project)||project=="VI-MP")continue;
+      repo="BIGxMIGS/"+project;
+     }
+     if(repo==""&&name=="bm_appearance")repo="BIGxMIGS/bm_appearance";
+     if(repo==""){
+      if(hub.ContainsKey(name)&&hub.Obj(name).B("official")){source="catalog";repo="resources.vimp.app";}
+      else if(stock.Contains(name)){source="bundle";repo=BundledRepo;folder="resources/"+name+"/";}
+      else continue;
+     }
+     if(info.S("url")!=""&&!declared.Success&&!info.S("url").StartsWith("https://github.com/VI-MP/",StringComparison.OrdinalIgnoreCase))continue;
+     link=O("name",name,"repo",repo,"source",source,"folder",folder,"extra",new L(),"tag",ValidTag(version)?version:"");
+    }
+    string tag;
+    if(link.S("source")=="catalog"){
+     Must(hub.ContainsKey(name)&&(link.B("community")||hub.Obj(name).B("official")),"VI:MP package unavailable");
+     tag=hub.Obj(name).S("version");
+    }else if(link.S("source")=="bundle"){
+     Must(bundle!=null&&stock.Contains(name),"VI:MP server-data unavailable");
+     var tree=ReadTree(link,dir,false,bundle);
+     var snapshot=(D)Parse(Json(link));
+     tag=BundleStatus(snapshot,tree,dir);
+     lock(Gate){link["tag"]=snapshot.S("tag");if(snapshot.ContainsKey("files"))link["files"]=snapshot.Get("files");}
+    }else{
+     if(!tags.TryGetValue(link.S("repo"),out tag))tags[link.S("repo")]=tag=Latest(link.S("repo"));
+     if(fresh){
+      FetchTree(link,tag,dir,true);
+      if(tag.StartsWith("v")&&link.S("tag")!=""&&!link.S("tag").StartsWith("v"))link["tag"]="v"+link.S("tag");
+     }
+    }
+    lock(Gate){
+     link.Set("latest",tag).Set("checked",Now()).Set("error","");
+     if(fresh)State.A("links").Add(link);
+    }
+   }catch(Exception e){if(!fresh)lock(Gate)link.Set("error",e.Message).Set("checked",Now());}
   }
   lock(Gate)if(State.A("links").Count>0)Save(StateFile,State);
  }
@@ -145,9 +282,20 @@ public static partial class BM {
   var map=new Map();foreach(var item in link.A("files").OfType<L>())if(item.Count==2)map.Add((string)item[0],(string)item[1]);return map;
  }
  static D Review(D link,string dir){
-  string name=link.S("name"),tag=Latest(link.S("repo"));var next=FetchTree(link,tag,dir,false);
+  string name=link.S("name"),tag;Tree next;
+  bool official=link.S("source")=="catalog",bundle=link.S("source")=="bundle";
+  if(official){
+   var item=OfficialCatalog(link.B("community")).Obj(name);Must(item.S("name")==name,"Official package unavailable");
+   tag=item.S("version");next=OfficialFiles(item);
+  }else if(bundle){
+   next=ReadTree(link,dir,false,Download("https://codeload.github.com/VI-MP/server-data/zip/refs/heads/main",64000000));
+   tag=next.Commit;
+  }else{tag=Latest(link.S("repo"));next=FetchTree(link,tag,dir,false);}
   var old=Baseline(link);
-  if(old.Count==0&&link.S("tag")!="")old=tag==link.S("tag")?next.Files:FetchTree(link,link.S("tag"),dir,false).Files;
+  if(old.Count==0&&!official&&!bundle&&link.S("tag")!=""){
+   if(tag==link.S("tag"))old=next.Files;
+   else try{old=FetchTree(link,link.S("tag"),dir,false).Files;}catch(Notice){/* Unknown baseline: keep changed files unchecked. */}
+  }
   var local=Scan(dir);var plan=new Plan{Id=Id(),Dir=dir,Tag=tag,Expires=Now()+1800000,Before=local,Next=next};
   var names=local.Keys.Union(next.Files.Keys).ToList();
   Must(names.Distinct(StringComparer.OrdinalIgnoreCase).Count()==names.Count,"Filename case conflict");
@@ -234,15 +382,296 @@ public static partial class BM {
    return "Installed · backup "+id;
   }finally{if(Directory.Exists(stage)){Scan(stage);Directory.Delete(stage,true);}}
  }
+// The catalogue and pending uploads live in the selected server's worker.
+ static readonly object LibraryLock=new object(),UploadLock=new object();
+ static D Choices;
+ static long ChoicesUntil;
+ static string LibraryWarning="";
+ static bool ScriptName(string name){
+  return Regex.IsMatch(name,@"\A[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,79}\z")&&Relative(name)&&!OwnResource(name)&&
+   !Regex.IsMatch(name,@"(?i)^(vxconsole|jdm_admin)$");
+ }
+ static string GitRepo(string url){
+  var match=Regex.Match(url.Trim(),@"(?i)\A(?:https://github\.com/)?([a-z0-9_-]+/[\w-][\w.-]*?)(?:\.git|/releases(?:/latest|/tag/[\w.+-]+)?)?/?\z");
+  Must(match.Success,"Enter a public GitHub repository or release URL.");
+  return match.Groups[1].Value;
+ }
+ static D Library(bool refresh){
+  lock(LibraryLock){
+   if(Choices!=null&&Now()<ChoicesUntil&&(!refresh||Now()<ChoicesUntil-270000))return Choices;
+   var items=new D();var warnings=new List<string>();
+   try{
+    foreach(var it in OfficialCatalog(true)){
+     var row=(D)it.Value;
+     row.Set("source","hub").Set("id","hub:"+it.Key);
+     items[row.S("id")]=row;
+    }
+   }catch{warnings.Add("VI:MP catalogue unavailable");}
+   L picks;
+   try{
+    picks=(L)Parse(U.GetString(Download("https://raw.githubusercontent.com/BIGxMIGS/VxAdmin/main/library.json",300000)));
+    Must(picks!=null&&picks.Count<=300);
+   }catch{
+    warnings.Add("Using bundled GitHub picks");
+    picks=new L{O("name","bm_appearance","title","BM Appearance","cover","https://raw.githubusercontent.com/BIGxMIGS/bm_appearance/v0.3.8/ui/media/leonida.webp","repo","BIGxMIGS/bm_appearance","summary","Character creation, clothing, shops and saved outfits.")};
+   }
+   foreach(var r in picks.OfType<D>())try{
+    string repo=GitRepo(r.S("repo")),name=r.S("name")==""?repo.Split('/')[1]:r.S("name");
+    if(!ScriptName(name)||r.S("folder")!=""&&!Relative(r.S("folder")))continue;
+    var row=O("id","git:"+name,"source","github","name",name,"repo",repo,"folder",r.S("folder"),
+     "title",Cut(r.S("title")==""?name:r.S("title"),90),"summary",Cut(r.S("summary"),400),"cover",r.S("cover"),"dependencies",r.A("dependencies"));
+    items[row.S("id")]=row;
+   }catch{warnings.Add("Invalid GitHub pick skipped");}
+   LibraryWarning=String.Join(" · ",warnings);
+   Choices=items;ChoicesUntil=Now()+300000;
+   return items;
+  }
+ }
+ static HashSet<string> InstalledNames(){
+  return new HashSet<string>(FindDirs(ResourcesRoot()).Select(d=>Path.GetFileName(d)),StringComparer.OrdinalIgnoreCase);
+ }
+ static string LibraryHelp(D row){
+  if(row.S("source")=="hub")return Cut(((D)Parse(U.GetString(Download("https://resources.vimp.app/api/resources/"+row.S("name"),3000000)))).Obj("resource").S("readme"),50000);
+  var readme=(D)Api(row.S("repo"),"readme");
+  return Cut(U.GetString(Convert.FromBase64String(readme.S("content"))),50000);
+ }
+ static string UploadId,UploadWho;
+ static byte[] UploadBytes;
+ static bool[] UploadParts;
+ static long UploadUntil;
+ const int BlockSize=12000;
+ static object Upload(string who,D a){
+  lock(UploadLock){
+   if(a.S("op")=="libUpload"){
+    int size=(int)a.N("size");
+    Must(size>0&&size<=25000000,"Choose a ZIP up to 25 MB.");
+    Must(UploadBytes==null||UploadUntil<Now()||UploadWho==who,"Another upload is in progress.");
+    UploadWho=who;UploadId=Token();UploadBytes=new byte[size];UploadParts=new bool[(size+BlockSize-1)/BlockSize];UploadUntil=Now()+600000;
+    return UploadId;
+   }
+   Must(UploadBytes!=null&&UploadWho==who&&UploadId==a.S("token")&&UploadUntil>=Now(),"Upload expired. Choose the ZIP again.");
+   if(a.S("op")=="libPart"){
+    int i=(int)a.N("index",-1);Must(i>=0&&i<UploadParts.Length);
+    var data=Convert.FromBase64String(a.S("data"));int offset=i*BlockSize;
+    Must(data.Length==Math.Min(BlockSize,UploadBytes.Length-offset),"Incomplete ZIP block.");
+    Buffer.BlockCopy(data,0,UploadBytes,offset,data.Length);UploadParts[i]=true;return true;
+   }
+   Must(UploadParts.All(x=>x),"Incomplete ZIP.");
+   var bytes=UploadBytes;UploadBytes=null;UploadParts=null;UploadId=null;return bytes;
+  }
+ }
+ static void CheckInstallFile(string f){
+  Must(Relative(f)&&f.Length<=200&&f.Split('/').Length<=12&&
+   !Regex.IsMatch(f,@"(?i)(^|/)(\.env(?:\.|$)|bridge\.json$)|\.(exe|dll|asi|sys|bat|cmd|ps1|vbs|scr|msi|com|jar|so|dylib|lnk|url|hta|reg)$"),"Unsupported package file: "+Cut(f,100));
+ }
+ static Tree UploadedTree(byte[] bytes){
+  var tree=new Tree{Commit=Hash(bytes)};
+  using(var zip=new ZipArchive(new MemoryStream(bytes),ZipArchiveMode.Read)){
+   Must(zip.Entries.Count>0&&zip.Entries.Count<=2000,"Invalid ZIP size.");
+   var roots=zip.Entries.Where(e=>Regex.IsMatch(e.FullName,@"(^|/)(fxmanifest|__resource)\.lua$"))
+    .Select(e=>e.FullName.Substring(0,e.FullName.LastIndexOf('/')+1)).Distinct().ToArray();
+   Must(roots.Length==1,"Choose a ZIP containing exactly one resource manifest.");
+   var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);long total=0;
+   foreach(var e in zip.Entries){
+    Must(((e.ExternalAttributes>>16)&0xf000)!=0xa000&&Relative(e.FullName.TrimEnd('/')),"Unsafe ZIP path or link.");
+    if(e.FullName.EndsWith("/")||!e.FullName.StartsWith(roots[0],StringComparison.Ordinal))continue;
+    var f=e.FullName.Substring(roots[0].Length);CheckInstallFile(f);total+=e.Length;
+    Must(names.Add(f)&&total<=100000000&&e.Length<=50000000,"Duplicate or oversized ZIP entry.");
+    byte[] data;using(var stream=e.Open())data=Bounded(stream,50000000);
+    tree.Bytes.Add(f,data);tree.Files.Add(f,Blob(data));
+   }
+  }
+  return tree;
+ }
+ static D InstallInfo(Tree tree,string name){
+  Must(tree.Bytes.ContainsKey("fxmanifest.lua")||tree.Bytes.ContainsKey("__resource.lua"),"No server resource manifest.");
+  foreach(string file in tree.Bytes.Keys)CheckInstallFile(file);
+  var info=tree.Bytes.ContainsKey("vimp-resource.json")?(D)Parse(U.GetString(tree.Bytes["vimp-resource.json"]).TrimStart('\uFEFF')):new D();
+  Must(info!=null&&(info.S("kind")==""||info.S("kind")=="server"),"Only server resources are supported.");
+  Must(info.S("name")==""||info.S("name")==name,"Use the resource name from its manifest: "+info.S("name"));
+  var installed=InstalledNames();
+  Must(!installed.Contains(name),"Already installed. Use the resource updater.");
+  string manifest=U.GetString(tree.Bytes[tree.Bytes.ContainsKey("fxmanifest.lua")?"fxmanifest.lua":"__resource.lua"]);
+  var deps=new HashSet<string>(info.A("dependencies").OfType<string>(),StringComparer.OrdinalIgnoreCase);
+  foreach(Match dep in Regex.Matches(manifest,@"(?im)^\s*dependency\s*\(?\s*['""]([\w.-]+)['""]"))deps.Add(dep.Groups[1].Value);
+  foreach(Match group in Regex.Matches(manifest,@"(?im)^\s*dependencies\s*\(?\s*\{([^}]+)\}"))
+   foreach(Match dep in Regex.Matches(group.Groups[1].Value,@"['""]([\w.-]+)['""]"))deps.Add(dep.Groups[1].Value);
+  var missing=deps.Where(d=>!installed.Contains(d)).ToArray();
+  Must(missing.Length==0,"Install dependencies first: "+String.Join(", ",missing));
+  var min=info.S("minVimp");string version=InstalledVersion();
+  if(Regex.IsMatch(min,TagPattern)&&version!="")Must(Number(version)>=Number(min),"Requires VI:MP "+min);
+  return info;
+ }
+ static D InstallPackage(string who,D a,bool owner){
+  string id=a.S("id"),name=a.S("name"),source=a.S("source"),version="",folder=a.S("folder").Trim().TrimEnd('/');
+  D row=null,link=null;Tree tree;
+  if(id!=""){
+   row=Library(false).Obj(id);Must(row.S("id")==id,"Refresh the library.");
+   name=row.S("name");source=row.S("source");folder=row.S("folder");
+  }else Must(owner&&(source=="zip"||source=="github"),"Web owner required.");
+  Must(ScriptName(name)&&a.B("confirmed"),"Confirm a valid resource name.");
+  string dest=Safe(P(ResourcesRoot(),name));
+  Must(!Directory.Exists(dest)&&!File.Exists(dest)&&!InstalledNames().Contains(name),"Already installed. Use the resource updater.");
+  Must(!State.Rows("links").Any(x=>String.Equals(x.S("name"),name,StringComparison.OrdinalIgnoreCase)),"A link already exists for this name.");
+  if(source=="hub"){
+   Must(row.B("official")||owner,"Community packages require an owner.");
+   version=row.S("version");Must(version==a.S("version"),"Version changed. Refresh the library.");
+   tree=OfficialFiles(row);
+   link=O("source","catalog","repo","resources.vimp.app","community",!row.B("official"));
+  }else if(source=="github"){
+   var repo=GitRepo(row==null?a.S("url"):row.S("repo"));
+   version=Latest(repo);
+   Must(folder==""||Relative(folder),"Invalid subfolder.");
+   link=O("source","github","name",name,"repo",repo,"folder",folder==""?"":folder+"/");
+   tree=FetchTree(link,version,dest,true);
+  }else{
+   Must(owner&&source=="zip");tree=UploadedTree((byte[])Upload(who,a));
+  }
+  var info=InstallInfo(tree,name);
+  if(row!=null){
+   var installed=InstalledNames();Must(row.A("dependencies").OfType<string>().All(installed.Contains),"Missing dependencies. Refresh the library.");
+  }
+  if(source=="zip"&&a.S("url").Trim()!=""){
+   var repo=GitRepo(a.S("url"));
+   link=O("source","github","name",name,"repo",repo,"folder","","tag","","latest",Latest(repo),"extra",new L(),"checked",Now(),"files",new L());
+  }
+  if(link!=null&&source!="zip")link.Set("name",name).Set("tag",version).Set("latest",version).Set("checked",Now()).Set("extra",new L())
+    .Set("files",tree.Files.Select(k=>(object)new L{k.Key,k.Value}).ToList());
+  string cfg=Safe(P(Data,"server.cfg"));var before=File.ReadAllBytes(cfg);string text=U.GetString(before);
+  Must(before.Length<=512000&&!text.Contains("\0"),"Check the server.cfg encoding or size.");
+  bool append=a.B("ensure")&&!Regex.IsMatch(text.TrimStart('\uFEFF'),@"(?im)^[ \t]*(?:ensure|start)[ \t]+['""]?"+Regex.Escape(name)+@"['""]?(?=\s|$)");
+  string nl=text.Contains("\r\n")?"\r\n":"\n";
+  var after=append?U.GetBytes(text+(text.EndsWith("\n")?"":nl)+"ensure "+name+nl):before;
+  string stage=Folder(P(Data,".vimp-backups","install-"+Id()));
+  bool moved=false,changed=false;
+  try{
+   foreach(var kv in tree.Bytes){
+    string path=Safe(P(stage,kv.Key));Folder(Path.GetDirectoryName(path));Write(path,kv.Value);
+   }
+   lock(Gate){
+    Must(!Closing&&!Pending&&dest==Safe(P(ResourcesRoot(),name))&&before.SequenceEqual(File.ReadAllBytes(cfg))&&!InstalledNames().Contains(name),"Server files changed. Try again.");
+    if(append)Backup(cfg);
+    Directory.Move(stage,dest);moved=true;
+    try{
+     if(append){Write(cfg,after);changed=true;}
+     if(link!=null)State.A("links").Add(link);
+     Save(StateFile,State);
+    }catch{
+     if(link!=null)State.A("links").Remove(link);
+     if(changed&&File.ReadAllBytes(cfg).SequenceEqual(after))Write(cfg,before);
+     Directory.Move(dest,stage);moved=false;throw;
+    }
+    CatalogUntil=0;
+   }
+  }finally{if(!moved&&Directory.Exists(stage)){Scan(stage);Directory.Delete(stage,true);}}
+  bool queued=false;
+  lock(Gate){
+   if(Live()&&Jobs.Count<48){
+    Job("refresh",new D(),who);
+    if(a.B("start")){Job("resource",O("name",name,"verb","ensure"),who);queued=true;}
+   }
+  }
+  Audit(who,"Installed "+name+" from "+(link==null?"uploaded ZIP":link.S("repo"))+" "+tree.Commit);
+  return O("name",name,"version",version!=""?version:info.S("version"),"queued",queued,"linked",link!=null,"added",append);
+ }
+
+static IEnumerable<string> ConfigPaths(string root,int depth){
+  foreach(string f in Directory.GetFiles(root)){
+   if(Regex.IsMatch(Path.GetFileName(f),@"(?i)^(config|settings|shared_config|config\.shared)\.(lua|json|js|cfg|ini)$")&&
+    (File.GetAttributes(f)&FileAttributes.ReparsePoint)==0&&new FileInfo(f).Length<=1000000)yield return Safe(f);
+  }
+  if(depth>=2)yield break;
+  foreach(string d in Directory.GetDirectories(root)){
+   if(!Regex.IsMatch(Path.GetFileName(d),@"(?i)^(config|shared|settings|client|server)$")||(File.GetAttributes(d)&FileAttributes.ReparsePoint)!=0)continue;
+   foreach(var path in ConfigPaths(Safe(d),depth+1))yield return path;
+  }
+ }
+ static readonly Regex EasyLine=new Regex(@"^[ \t]*[""']?(?<key>[a-zA-Z_]\w*(?:\.\w+)*)[""']?[ \t]*[:=][ \t]*(?<val>true|false|-?\d{1,10}(?:\.\d{1,8})?|['""][a-zA-Z0-9_ .-]{0,60}['""])[ \t]*[,;]?[ \t]*(?:(?:--|//|#)[^\r\n]*)?\r?$",RegexOptions.Multiline);
+ static bool PrivateSetting(string value){
+  return Sensitive(value)||Regex.IsMatch(value,@"(?i)requireace|adapter|pass|key|secret|token|auth|license|database|mysql|webhook|discord|hash|credential|admin|permission|identifier|private|salt|debug|owner|serverid|dsn|pwd|email|rcon|address|host|secure|encrypt|allowlist|whitelist|role|group|(?:^|[._])ip|[a-z0-9_-]{28,}");
+ }
+ static object EasyResource(string who,D a){
+  string name=a.S("name"),dir=ResourceDir(name);
+  Must(ScriptName(name),"Protected resource");
+  var fields=new L();var edits=a.A("changes").OfType<D>().ToDictionary(x=>x.S("id"));
+  bool save=a.S("op")=="libSave";
+  var before=new Dictionary<string,byte[]>();var after=new Dictionary<string,byte[]>();
+  foreach(string path in ConfigPaths(dir,0).Take(20)){
+   if(fields.Count>=250)break;
+   string file=path.Substring(dir.Length+1).Replace('\\','/');
+   byte[] raw=File.ReadAllBytes(path);string text;
+   try{text=U.GetString(raw);}catch(DecoderFallbackException){continue;}
+   string revision=Hash(raw);
+   var output=new StringBuilder(text);bool dirty=false;
+   var matches=EasyLine.Matches(text).Cast<Match>().Where(m=>!PrivateSetting(m.Value)).Take(250-fields.Count).ToArray();
+   foreach(var m in matches.Reverse()){
+    string key=m.Groups["key"].Value;var value=m.Groups["val"];string v=value.Value;
+    if(PrivateSetting(key))continue;
+    bool quoted=v[0]=='"'||v[0]=='\'';
+    if(quoted&&(!v.EndsWith(v[0].ToString())||!Regex.IsMatch(key,@"(?i)(weather|language|locale|theme|label|title|name|colour|color|style|format|mode|unit|currency|command|position|font|model)$")))continue;
+    if(quoted&&Regex.IsMatch(v,@"\d{6,}"))continue;
+    string kind=quoted?"text":v=="true"||v=="false"?"bool":"number";
+    string id=Hash(file+"\0"+revision+"\0"+value.Index).Substring(0,24);
+    fields.Add(O("id",id,"file",file,"key",key,"kind",kind,"value",quoted?v.Substring(1,v.Length-2):v));
+    D edit;if(!save||!edits.TryGetValue(id,out edit))continue;
+    string input=edit.S("value");
+    Must(quoted?Regex.IsMatch(input,@"\A[a-zA-Z0-9_ .-]{0,60}\z"):kind=="bool"?input=="true"||input=="false":Regex.IsMatch(input,@"\A-?\d{1,10}(?:\.\d{1,8})?\z"),"Invalid value for "+key);
+    if(quoted)input=v[0]+input+v[0];
+    output.Remove(value.Index,value.Length).Insert(value.Index,input);dirty=true;edits.Remove(id);
+   }
+   if(dirty){
+    string changed=output.ToString();
+    if(file.EndsWith(".json",StringComparison.OrdinalIgnoreCase))Parse(changed.TrimStart('\uFEFF'));
+    before[path]=raw;after[path]=U.GetBytes(changed);
+   }
+  }
+  if(!save)return O("fields",fields.Cast<D>().Reverse().ToArray());
+  Must(edits.Count==0&&after.Count>0,"Settings changed. Reopen Easy Setup.");
+  var written=new List<string>();
+  try{
+   foreach(var f in after.Keys){
+    Must(File.ReadAllBytes(Safe(f)).SequenceEqual(before[f]),"Config changed. Reopen Easy Setup.");
+    Backup(f);Write(f,after[f]);written.Add(f);
+   }
+  }catch{
+   foreach(string f in written)if(File.ReadAllBytes(Safe(f)).SequenceEqual(after[f]))Write(f,before[f]);
+   throw;
+  }
+  Audit(who,"Saved resource settings for "+name);
+  return "Saved and backed up. Restart the resource to apply changes.";
+ }
+ static object LibraryAction(string who,D a,bool owner){
+  var op=a.S("op");
+  if(op=="libList"){
+   var items=Library(a.B("refresh"));
+   return O("rows",items.Values.Where(x=>owner||((D)x).B("official")||((D)x).S("source")=="github").ToArray(),
+    "installed",InstalledNames().ToArray(),"warning",LibraryWarning);
+  }
+  if(op=="libInfo"){
+   var row=Library(false).Obj(a.S("id"));
+   Must(row.S("name")!=""&&(owner||row.B("official")||row.S("source")=="github"));
+   return LibraryHelp(row);
+  }
+  if(op=="libUpload"||op=="libPart"){Must(owner);return Upload(who,a);}
+  if(op=="libConfig"||op=="libSave")Must(owner,"Web owner required");
+  lock(Gate){Must(!Busy&&!Pending&&!Stopping&&!Closing,"Wait for the current operation.");Busy=true;}
+  try{
+   if(op=="libInstall")return InstallPackage(who,a,owner);
+   Must(op=="libConfig"||op=="libSave");return EasyResource(who,a);
+  }finally{lock(Gate)Busy=false;}
+ }
+
  static object ResourceAction(D a){
   var name=a.S("name");string dir=ResourceDir(name),op=a.S("op");
   var link=State.Rows("links").FirstOrDefault(x=>x.S("name")==name);
   if(op=="discover")return Metadata(dir);
   if(op=="link"){
-   Must(link==null,"Already linked");
+   Must(link==null||a.B("edit")&&link.S("repo")==a.S("original"),"Link changed. Reopen the updater.");
    var m=Regex.Match(a.S("url").Trim(),@"(?i)^https://github\.com/([\w-][\w.-]*/[\w-][\w.-]*?)(?:\.git|/releases(?:/latest|/tag/[\w.+-]+)?)?/?$");
    Must(m.Success,"Use a public GitHub repository URL");string repo=m.Groups[1].Value,folder=a.S("folder").Trim().TrimEnd('/'),tag=a.S("tag").Trim();
    Must((folder==""||Relative(folder))&&(tag==""||ValidTag(tag)),"Invalid subfolder or tag");
+   if(link!=null&&link.S("repo")==repo&&link.S("tag")==tag&&link.S("folder").TrimEnd('/')==folder)
+    return ResourceAction(O("op","protect","name",name,"extra",a.S("extra")));
    string latest=Latest(repo);
    var item=O("name",name,"repo",repo,"folder",folder==""?"":folder+"/","extra",Extra(a.S("extra")),"latest",latest,"checked",Now());
    FetchTree(item,latest,dir,true);var v=Metadata(dir).S("version").TrimStart('v');
@@ -251,11 +680,20 @@ public static partial class BM {
     if(tag==latest&&latest.TrimStart('v')!=v)tag="";
    }
    item["tag"]=tag;
-   lock(Gate){State.A("links").Add(item);Save(StateFile,State);}return "Linked "+name;
+   lock(Gate){
+    if(link!=null){
+     if(link.ContainsKey("previous"))item["previous"]=link.Get("previous");
+     State.A("links").Remove(link);
+    }
+    State.A("links").Add(item);State.A("unlinked").Remove(name);Plans.Remove(name);Save(StateFile,State);
+   }return "Linked "+name;
   }
   Must(link!=null,"Link missing");
   if(op=="protect"||op=="unlink"){
-   lock(Gate){if(op=="unlink")State.A("links").Remove(link);else link["extra"]=Extra(a.S("extra"));Plans.Remove(name);Save(StateFile,State);}
+   lock(Gate){if(op=="unlink"){
+    if(!State.ContainsKey("unlinked"))State["unlinked"]=new L();
+    State.A("unlinked").Add(name);State.A("links").Remove(link);
+   }else link["extra"]=Extra(a.S("extra"));Plans.Remove(name);Save(StateFile,State);}
    return op=="unlink"?"Link removed. Backups retained.":"Protected paths saved";
   }
   if(op=="preview")return Review(link,dir);

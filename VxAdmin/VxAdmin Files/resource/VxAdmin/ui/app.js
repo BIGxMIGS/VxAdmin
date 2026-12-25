@@ -4,9 +4,8 @@ const route=!game&&/^\/(manage|server)\/([a-f0-9]{32})\/(?:index\.html)?$/.exec(
 const managed=!!route, fleetOwner=managed&&route[1]==='manage'
 const staffAddress=()=>state.origin+(managed?'/server/'+route[2]+'/':'/')
 function resourceControls(){
- if(!managed)return state.localOwner&&!game?button('openResources','Open Resources'):''
- if(!fleetOwner)return ''
- return button('vxEdit','Edit locations')+(state.localExplorer?button('vxOpen','Open Resources'):'')
+ if(game||!(fleetOwner||!managed&&state.folderAccess))return ''
+ return (fleetOwner?button('vxEdit','Edit locations'):'')+button('openResources',(fleetOwner?state.localExplorer:state.localOwner)?'Open Resources':'Resources path')
 }
 document.body.className=game?'game':'web'
 // Only translate interface strings. Player names, command input and raw server logs stay intact.
@@ -28,6 +27,9 @@ function systemMessage(s){
  const restart=s.match(/^Server restarting in (\d+) (min|seconds)\.$/)
  if(restart)return tr('Server restarting in')+' '+restart[1]+' '+(restart[2]==='min'?'min':tr('seconds'))+'.'
  if(tr(s)!==s)return tr(s)
+ for(const key of ['Unsupported package file','Use the resource name from its manifest','Install dependencies first','Invalid value for','Requires']){
+  if(s.startsWith(key+': ')||s.startsWith(key+' '))return tr(key)+s.slice(key.length)
+ }
  for(const prefix of ['Spawned','Could not spawn','Update available','Up to date','Saved group','Deleted','Requested •','Assigned','Maintenance:','Checked','GitHub HTTP','Revive sent to #','Local edit','Check failed','Installed','Restart in','Saved','Linked','Removed','Invalid','Disconnected','Signed in until','Player left','Server restart']){
   if(s.startsWith(prefix+' '))return tr(prefix)+s.slice(prefix.length)
  }
@@ -1174,7 +1176,7 @@ function show(){
    card(tr("Update protection"),("<p class=\"pad\">"+esc(tr("VI:MP updates replace only vimp-server.exe and record the previous build in server-updates. Your server.cfg, resources, database and keys stay in place. VxAdmin backups are stored in private/self-backups."))+"</p>"))+'</div>'
  }else{
   const offline=['Players','Bans'].includes(page)&&can('offlineBan')&&can('ban')
-  const controls=page==='Resources'?resourceControls()+(can('updates')?button('check','Check updates'):'')+(can('resources')?button('refresh','Refresh'):''):''
+  const controls=page==='Resources'?(!game&&can('installResources')?button('libBrowse','Install resources','primary'):'')+resourceControls()+(can('updates')?button('check','Check updates'):'')+(can('resources')?button('refresh','Refresh'):''):''
   const filter=tr('Filter '+page.toLowerCase())
   html=card(page,'<div id="list"></div>','<div class="row listTools">'+(page==='Bans'?button('refreshBans','Refresh'):'')+
    '<input id="search" type="search" placeholder="'+esc(filter)+'" aria-label="'+esc(filter)+'">'+(offline?button('offlineSearch','Offline players'):'')+controls+'</div>')
@@ -1352,7 +1354,14 @@ function update(){
  if(!list)return
  let rows=[]
  if(['Players','Overview'].includes(page))rows=s.players.filter(p=>match(p.name,p.id)).map(p=>playerRow(p,s))
- if(page==='Resources')rows=resourceRows(s,match)
+ if(page==='Resources'){
+  const check=$('[data-op=check]')
+  if(check){
+   check.disabled=checkingResources||s.busy
+   check.textContent=tr(checkingResources?'Checking…':'Check updates')
+  }
+  rows=resourceRows(s,match)
+ }
  if(page==='Bans')rows=s.bans.filter(b=>match(b.name,b.text)).map(b=>item(b.name,b.text+' · '+(b.expires?new Date(b.expires).toLocaleString(lang):tr("Permanent")),button('unban',tr("Revoke"),'',b.ref)))
  if(page==='Bans'&&can('offlineBan'))rows=asRows(s.offlineBans).filter(b=>match(b.name,b.text,b.staff)).map(b=>item(b.name+' · Offline ban',b.text+' · '+b.staff+' · '+(b.expires?when(b.expires):tr('Permanent')),button('offlineRevoke','Revoke','',b.ref))).concat(rows)
  const html=rows.join('')||empty(!s.live&&page!=='Activity'?tr("Waiting for the game bridge."):tr("No matching entries."))
@@ -1416,7 +1425,7 @@ $('#modal').onsubmit=async e=>{
  }catch(err){if(b.isConnected)$('#problem').textContent=systemMessage(err.message);else toast(err.message)}
  finally{e.target.inert=false;if(!$('#ez')||!b.isConnected){b.disabled=false;b.textContent=caption}}
 }
-let checkingBuild=false
+let checkingBuild=false,checkingResources=false
 async function run(a){
  try{const r=await api(a);toast(r);poll();return true}catch(e){toast(e.message);return false}
 }
@@ -1427,11 +1436,23 @@ document.addEventListener('click',async e=>{
  if(b.dataset.page){page=b.dataset.page;show();poll();return}
  const {op,key}=b.dataset
  if(!op)return
+ if(op.startsWith('lib')){libraryClick(op,key,b).catch(err=>{if($('dialog').open&&$('#problem'))$('#problem').textContent=err.message;else toast(err.message)});return}
  if(fleetOwner&&op==='vxBack'){location.href='/';return}
  if(fleetOwner&&op==='vxEdit'){location.href='/#locations-'+route[2];return}
- if(fleetOwner&&op==='vxOpen')return run({op:'resourceFolder',folder:'server',open:true})
+
  if(op==='myLanguage')return document.querySelector('.languageButton').click()
- if(op==='openResources'&&!game)return run({op})
+ if(op==='openResources'&&!game){
+  const request=fleetOwner?{op:'resourceFolder',folder:'resources'}:{op}
+  if(fleetOwner?state.localExplorer:state.localOwner)return run({...request,open:true})
+  try{
+   const info=await api(request)
+   modal(tr('Resources path'),'<p>'+esc(tr('On the server PC'))+'</p><input readonly value="'+esc(info.path)+'">',tr('Copy'),()=>{
+    const input=$('#modal input');input.select();if(!navigator.clipboard)return
+    navigator.clipboard.writeText(info.path).then(()=>$('dialog').close()).catch(()=>input.select())
+   })
+  }catch(err){toast(err.message)}
+  return
+ }
  if(op==='removeMessage'&&can('owner')){
   const number=page==='Staff chat'?0:ticket,seq=Number(b.dataset.seq)
   if(!seq&&!number)return
@@ -1574,7 +1595,12 @@ document.addEventListener('click',async e=>{
   try{await navigator.clipboard.writeText(visibleLogs().map(l=>l.text).join('\n'));toast(tr("Log copied"))}catch{toast(tr("Clipboard unavailable"))}
   return
  }
- if(['check','refresh','start'].includes(op))return run({op})
+ if(op==='check'){
+  if(checkingResources||state.busy)return
+  checkingResources=true;update()
+  try{return await run({op})}finally{checkingResources=false;if(state&&page==='Resources')update()}
+ }
+ if(['refresh','start'].includes(op))return run({op})
  if(['message','warn','kick','ban'].includes(op)){
   const p=state.players.find(p=>p.ref===key)
   if(!p)return
@@ -1599,12 +1625,125 @@ document.addEventListener('click',async e=>{
 
 function setMarkup(el,value){if(el.lastMarkup!==value){el.innerHTML=value;el.lastMarkup=value}}
 function hasUpdate(link){
- if(!link?.latest||link.error||!link.tag)return false
+ if(!link?.latest||link.error)return false
+ if(link.source==='bundle')return link.latest!==link.tag
+ if(!link.tag)return false
  const parse=tag=>/^v?(\d+)\.(\d+)\.(\d+)(?:\+[^ ]+)?$/i.exec(tag)?.slice(1).map(Number)
  const next=parse(link.latest),current=parse(link.tag)
  if(!next||!current)return link.latest!==link.tag
  for(let i=0;i<3;i++)if(next[i]!==current[i])return next[i]>current[i]
  return false
+}
+let libraryData,libPending=false
+const libSource=r=>r.source==='github'?'Approved':r.official?'Official':'Community'
+const libLabel=r=>(r.source==='github'?'GitHub':'VI:MP')+' · '+tr(libSource(r))
+const libWarning=()=>tr('Only install resources you trust. Scripts can run code on your server.')
+function libDialog(title,body,actions=''){
+ submit=()=>null
+ $('#modal').innerHTML='<h2>'+esc(title)+'</h2>'+body+'<p class="bad" id="problem"></p><footer>'+button('cancel','Close')+actions+'</footer>'
+ if(!$('dialog').open)$('dialog').showModal()
+ $('dialog').scrollTop=0
+}
+function libOptions(){
+ return '<div class="libOptions"><label><input type="checkbox" id="libEnsure" checked> '+esc(tr('Add to server.cfg'))+'</label>'+(can('resources')?'<label><input type="checkbox" id="libStart"> '+esc(tr('Start now if online'))+'</label>':'')+'</div>'
+}
+async function libOpen(refresh){
+ $('#title').textContent=tr('Resource library')
+ $('#content').innerHTML=card('Resource library',`<div class="libTop"><div class="libBar"><input type="search" id="libSearch" placeholder="${esc(tr('Search resources'))}" aria-label="${esc(tr('Search resources'))}"><select id="libFilter" aria-label="${esc(tr('Source'))}"><option value="">${esc(tr('All sources'))}</option><option value="Approved">${esc(tr('Approved'))}</option><option value="Official">${esc(tr('Official'))}</option><option value="Community">${esc(tr('Community'))}</option><option value="Installed">${esc(tr('Installed'))}</option></select>${can('owner')?button('libGit','From GitHub')+button('libZip','Upload ZIP'):''}</div>${libOptions()}<small id="libNotice">${esc(tr('Checking installed resources…'))}</small></div>`,'<div class="row">'+button('libBack','← '+tr('Resources'))+button('libRefresh','Refresh')+'</div>')+'<div id="libCards"></div>'
+ const grid=$('#libCards')
+ try{
+  const data=await api({op:'libList',refresh})
+  if(!grid.isConnected)return
+  libraryData=data
+  $('#libFilter').onchange=$('#libSearch').oninput=libRender
+  libRender()
+ }catch(e){if(grid.isConnected)$('#libNotice').textContent=e.message}
+}
+function libRender(){
+ if(!$('#libCards')||!libraryData)return
+ const installed=new Map(libraryData.installed.map(n=>[n.toLowerCase(),n]))
+ const query=$('#libSearch').value.toLowerCase().trim(),filter=$('#libFilter').value
+ const rank=r=>r.source==='github'?0:r.official?1:2
+ const rows=libraryData.rows.filter(r=>(filter&&filter!=='Installed'||r.source==='github'||!libraryData.rows.some(x=>x.source==='github'&&x.name===r.name))&&(filter==='Installed'?installed.has(r.name.toLowerCase()):(!filter||libSource(r)===filter))&&[r.name,r.title,r.summary,r.repo].join(' ').toLowerCase().includes(query)).sort((a,b)=>rank(a)-rank(b)||a.name.localeCompare(b.name))
+ $('#libNotice').textContent=[rows.length+' '+tr('results'),libraryData.warning.split(' · ').map(tr).join(' · '),libWarning()].filter(Boolean).join('  ·  ')
+ $('#libCards').innerHTML=rows.map(r=>{
+  const name=installed.get(r.name.toLowerCase()),missing=(r.dependencies||[]).filter(d=>typeof d==='string'&&!installed.has(d.toLowerCase()))
+  const cover=/^\/media\/[\w./-]+$/.test(r.cover)?'https://resources.vimp.app'+r.cover:/^https:\/\/raw\.githubusercontent\.com\/[\w./-]+$/.test(r.cover)?r.cover:''
+  const action=name?'<b class="libInstalled">✓ '+esc(tr('Installed'))+'</b>'+(can('owner')?button('libConfig','Easy Setup','',name):''):missing.length?'':button('libInstall','Install','primary',r.id)
+  return `<article class="card libItem"><div class="libArt"><b>${esc(r.name.slice(0,2).toUpperCase())}</b>${cover?'<img loading="lazy" alt="" referrerpolicy="no-referrer" src="'+esc(cover)+'">':''}</div>
+  <div class="libText"><small>${esc(libLabel(r))} · ${esc(r.version||tr('Latest release'))}</small><h3>${esc(r.title||r.name)}</h3><code>${esc(r.repo||r.name)}</code><p>${esc(r.summary)}</p>${!name&&missing.length?'<span class="bad">'+esc(tr('Requires'))+' '+esc(missing.join(', '))+'</span>':''}</div><footer>${button('libInfo','More','',r.id)}${action}</footer></article>`
+ }).join('')||'<p>'+esc(tr('No matching resources.'))+'</p>'
+ for(const img of document.querySelectorAll('.libArt img')){img.onerror=()=>img.remove();if(img.complete&&!img.naturalWidth)img.remove()}
+}
+async function libUpload(file,b){
+ if(!file?.size||file.size>25000000)throw Error(tr('Choose a ZIP up to 25 MB.'))
+ const bytes=new Uint8Array(await file.arrayBuffer()),token=await api({op:'libUpload',size:file.size})
+ let next=0,done=0
+ const parts=Math.ceil(bytes.length/12000)
+ await Promise.all(Array.from({length:4},async()=>{
+  while(next<parts){
+   const index=next++,data=btoa(String.fromCharCode(...bytes.subarray(index*12000,(index+1)*12000)))
+   await api({op:'libPart',token,index,data})
+   b.textContent=Math.floor(++done*100/parts)+'%'
+  }
+ }))
+ return token
+}
+async function libraryClick(op,key,b){
+ if(game||!can('installResources')||libPending)return
+ if(op==='libBack'){show();poll();return}
+ if(op==='libBrowse'||op==='libRefresh')return libOpen(op==='libRefresh')
+ const r=libraryData?.rows.find(x=>x.id===key)
+ if(op==='libInfo'){
+  libDialog(r.title||r.name,`<small>${esc(libLabel(r))} · ${esc(r.repo||r.name)} · ${esc(r.version||tr('Latest release'))}</small><p>${esc(r.summary)}</p><p>${esc(tr('Dependencies'))} · ${esc((r.dependencies||[]).join(', ')||tr('None listed'))}</p><pre id="libDoc">${esc(tr('Loading README…'))}</pre>`)
+  const doc=$('#libDoc')
+  try{doc.textContent=await api({op,id:key})||tr('No README available.')}catch(e){doc.textContent=e.message}
+  return
+ }
+ if(op==='libZip'||op==='libGit'){
+  const zip=op==='libZip'
+  libDialog(zip?tr('Upload ZIP'):tr('Install from GitHub'),`<p>${zip?tr('Choose a ZIP containing one resource, up to 25 MB.'):tr('Uses the latest public release. The repository must contain a runnable resource.')} ${esc(libWarning())}</p>
+   ${zip?'<label>'+esc(tr('ZIP file'))+'<input type="file" accept=".zip" id="libFile"></label>':''}
+   <label>${esc(tr(zip?'GitHub URL for updates (optional)':'GitHub URL'))}<input id="libUrl" placeholder="https://github.com/owner/resource"></label>
+   <label>${esc(tr('Resource name'))}<input id="libName" maxlength="80"></label>
+   ${zip?'':'<label>'+esc(tr('Repository subfolder (optional)'))+'<input id="libFolder"></label>'}`,button('libImport','Install','primary',zip?'zip':'github'))
+  const input=zip?$('#libFile'):$('#libUrl')
+  input.oninput=()=>{$('#libName').value=zip?(input.files[0]?.name||'').replace(/\.zip$/i,'').replace(/-(main|master|v?\d+\.\d+\.\d+)$/i,''):(input.value.trim().match(/^(?:https:\/\/github\.com\/)?[^/]+\/([^/]+)/i)?.[1]||'').replace(/\.git$/,'')}
+  return
+ }
+ const caption=b.textContent
+ b.disabled=libPending=true;b.textContent=tr('Working…')
+ try{
+  if(op==='libConfig'){
+   const {fields}=await api({op,name:key})
+   const groups=new Map()
+   for(const f of fields){
+    const label=f.key.replace(/^(config|settings)\./i,'').replace(/_/g,' ').replace(/([a-z])([A-Z])/g,'$1 $2')
+    const input=`<input data-setting="${esc(f.id)}" data-last="${esc(f.value)}" type="${f.kind==='bool'?'checkbox':f.kind}" step="any" value="${esc(f.value)}" ${f.value==='true'?'checked':''}>`
+    groups.set(f.file,(groups.get(f.file)||'')+`<label title="${esc(f.key)}">${esc(label)}${input}</label>`)
+   }
+   libDialog(tr('Easy Setup')+' · '+key,fields.length?'<p>'+esc(tr('Only recognised simple settings are shown. Save creates a backup.'))+'</p>'+[...groups].map(([file,html])=>'<code>'+esc(file)+'</code><div class="libFields">'+html+'</div>').join(''):esc(tr('No supported settings found. Edit this resource’s configuration manually.')),fields.length?button('libSave','Save changes','primary',key):'')
+   return
+  }
+  if(op==='libSave'){
+   const changes=[...document.querySelectorAll('#modal [data-setting]')].map(el=>({id:el.dataset.setting,value:el.type==='checkbox'?String(el.checked):el.value,last:el.dataset.last})).filter(x=>x.value!==x.last).map(({id,value})=>({id,value}))
+   if(JSON.stringify(changes).length>19000)throw Error(tr('Save fewer settings at once.'))
+   if(!changes.length)throw Error(tr('No settings changed.'))
+   toast(await api({op,name:key,changes}));$('dialog').close();return
+  }
+  const req={op:'libInstall',confirmed:true,ensure:$('#libEnsure').checked,start:!!$('#libStart')?.checked}
+  if(op==='libImport'){
+   Object.assign(req,{source:key,name:$('#libName').value.trim(),url:$('#libUrl').value.trim(),folder:$('#libFolder')?.value.trim()||''})
+   if(!req.name)throw Error(tr('Enter the resource name.'))
+   if(key==='zip')req.token=await libUpload($('#libFile').files[0],b)
+  }else if(op==='libInstall'){
+   if(r.source==='hub'&&!r.official&&!confirm(tr('Install this community resource?')+' '+r.name+'\n'+libWarning()))return
+   Object.assign(req,{id:key,version:r.version||''})
+  }else return
+  const result=await api(req)
+  libraryData?.installed.push(result.name);libRender();poll();if(!$('#libCards'))return toast(tr('Installed')+' '+result.name)
+  libDialog(tr('Installed')+' · '+result.name,'<p>'+[result.linked?'Updater linked.':'Use +Updater to link a source.',result.added?'Added to server.cfg.':'Server.cfg unchanged.',result.queued?'Start requested.':'Resource was not started.'].map(x=>esc(tr(x))).join(' ')+'</p>',can('owner')?button('libConfig','Easy Setup','primary',result.name):'')
+ }finally{libPending=b.disabled=false;b.textContent=caption}
 }
 function resourceRows(s,match){
  const links=new Map(s.links.map(u=>[u.name,u]))
@@ -1612,17 +1751,18 @@ function resourceRows(s,match){
  for(const u of s.links)if(!all.has(u.name))all.set(u.name,{name:u.name,state:'Unavailable'})
  return [...all.values()].filter(r=>match(r.name,r.state,r.version,links.get(r.name)?.repo)).sort((a,b)=>a.name.localeCompare(b.name)).map(r=>{
   const key=r.name,u=links.get(key),running=r.state==='started'
-  const system=['vxadmin','bm_console'].includes(key.toLowerCase()),version=r.version||u?.tag||'—'
+  const system=['vxadmin','bm_console'].includes(key.toLowerCase()),version=r.version||(u?.source==='bundle'?u.tag?.slice(0,8):u?.tag)||'—'
   let updateButton=''
   let actions=!can('resources')||system||!s.live||r.state==='Unavailable'?'':(running?['Restart','Stop']:['Start']).map(k=>button('res'+k,tr(k),k==='Stop'?'danger':'',key)).join('')
   if(can('updates')){
    if(system)actions=button('versionDetail','Settings','','panel')
    else if(key!=='jdm_admin'){
     updateButton=hasUpdate(u)?button('preview',tr("Update"),'primary',key):''
-    const updates=button('link',tr("+Updater"),'',key)
+    const updates=button('link',u?'Linked':'+Updater',u?'linkedSource':'',key).replace('<button ',checkingResources||s.busy?'<button disabled ':'<button ')
     actions='<span class="resourceActions">'+updates+'</span>'+(actions?'<span class="resourceActions">'+actions+'</span>':'')
    }
   }
+  if(!game&&can("owner")&&!system&&key!=="jdm_admin")actions=button("libConfig","Easy Setup","",key)+actions
   return '<div class="resourceRow"><strong title="'+esc(u?.repo||key)+'">'+esc(key)+'</strong><div class="rMeta"><span class="'+(running?'running':'')+'">'+esc(tr(r.state))+'</span></div><div class="resourceVersion"><code title="'+esc(version)+'">'+esc(version)+'</code>'+updateButton+'</div><div class="row">'+(u?.error?'<span class="bad" title="'+esc(systemMessage(u.error))+("\">"+esc(tr("Check failed"))+"</span>"):'')+actions+'</div></div>'
  })
 }
@@ -1630,10 +1770,18 @@ async function releaseSettings(key){
  const u=state.links.find(x=>x.name===key)
  if(u){
   const controls=button('preview',tr("Review files"),'',key)+(u.backup?button('rollback',tr("Rollback"),'',key):'')+button('unlink',tr("Unlink"),'danger',key)
-  modal(tr("Updater · ")+key,'<p>GitHub · '+esc(u.repo+(u.folder?' / '+u.folder:''))+'</p><p>'+esc((u.tag||tr("Unknown"))+' → '+u.latest)+(u.partial?' · '+u.partial+tr(" skipped"):'')+'</p>'+
+  const catalog=u.source==='catalog',bundle=u.source==='bundle'
+  const url=catalog?'https://resources.vimp.app/'+key:'https://github.com/'+u.repo
+  const short=v=>bundle?v?.slice(0,10):v
+  const advanced=catalog||bundle?'':'<details><summary>'+esc(tr('Advanced options'))+'</summary>'+field('Installed tag','tag','',u.tag||'',false)+field('GitHub subfolder','folder','',u.folder||'',false)+'</details>'
+  modal(tr("Updater · ")+key,field('Source URL','url','',url)+
+   '<p>'+esc((short(u.tag)||tr("Unknown"))+' → '+short(u.latest))+(u.partial?' · '+u.partial+esc(tr(" skipped")):'')+'</p>'+
    (u.error?'<p class="bad">'+esc(systemMessage(u.error))+'</p>':'')+'<div class="row">'+controls+'</div>'+
-   field(tr("Additional protected paths · comma-separated"),'extra','shared/custom.lua, translations',u.extra.join(', '),false)+
-   ("<p>"+esc(tr("Configuration files stay locked. Save changes before reviewing files."))+"</p>"),tr("Save protection"),f=>({op:'protect',name:key,extra:f.extra}))
+   field('Additional protected paths · comma-separated','extra','shared/custom.lua, translations',(u.extra||[]).join(', '),false)+advanced+
+   '<p>'+esc(tr('Configuration files stay locked. Save changes before reviewing files.'))+'</p>',tr('Save changes'),f=>{
+    if(f.url.trim()===url&&((catalog||bundle)||(f.tag===(u.tag||'')&&f.folder===(u.folder||''))))return {op:'protect',name:key,extra:f.extra}
+    return {op:'link',name:key,edit:true,original:u.repo,...f}
+   })
   return
  }
  const html=field(tr("GitHub repository or release URL"),'url','https://github.com/owner/repo/releases')+

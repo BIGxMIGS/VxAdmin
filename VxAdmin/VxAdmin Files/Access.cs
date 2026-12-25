@@ -477,7 +477,7 @@ const int PanelPort=40120;
      output=U.GetBytes(Json(O("error",e is Notice||e is HttpFailure?e.Message:"Request failed. Check the manager window.")));
      if(!(e is Notice||e is HttpFailure)&&e is IOException)Log(e.Message);
     }
-    string headers="HTTP/1.1 "+code+(code==200?" OK":" Error")+"\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'\r\n"+extra+"Content-Type: "+type+"\r\nContent-Length: "+output.Length+"\r\n\r\n";
+    string headers="HTTP/1.1 "+code+(code==200?" OK":" Error")+"\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; img-src 'self' data: https://resources.vimp.app/media/ https://raw.githubusercontent.com; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'\r\n"+extra+"Content-Type: "+type+"\r\nContent-Length: "+output.Length+"\r\n\r\n";
     var data=Encoding.ASCII.GetBytes(headers);stream.Write(data,0,data.Length);stream.Write(output,0,output.Length);stream.Flush();
     // Give clients with a complete Content-Length response the first chance to close.
     client.Client.Poll(250000,SelectMode.SelectRead);
@@ -552,13 +552,17 @@ const int PanelPort=40120;
   }
   bool ownerLocal=(op=="state"||op=="openResources")&&user.S("role")=="owner"&&(ip=="127.0.0.1"||LocalAddresses().Contains(ip));
   if(op=="openResources"){
-   Must(ownerLocal&&Directory.Exists(Safe(Data))&&Regex.IsMatch(Data,@"^[A-Za-z]:\\"),"Use VxAdmin on the server PC");
-   using(var explorer=Process.Start(new ProcessStartInfo(P(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"\""+Data+"\""){UseShellExecute=false})){}
-   return O("data","Opening the server folder");
+   Must(user.S("role")=="owner"&&String.Equals(Priv,P(Home,"private"),StringComparison.OrdinalIgnoreCase),"Owner access required");
+   var folder=ResourcesRoot();
+   if(!a.B("open"))return O("data",O("path",folder,"local",ownerLocal));
+   Must(ownerLocal&&Directory.Exists(folder)&&Regex.IsMatch(folder,@"^[A-Za-z]:\\"),"Use VxAdmin on the server PC");
+   using(var explorer=Process.Start(new ProcessStartInfo(P(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"\""+folder+"\""){UseShellExecute=false})){}
+   return O("data","Opening the resources folder");
   }
   var result=ActionFor(user.S("name"),granted,a,false);
   if(op=="state"){
    ((D)result)["localOwner"]=ownerLocal;
+   ((D)result)["folderAccess"]=user.S("role")=="owner"&&String.Equals(Priv,P(Home,"private"),StringComparison.OrdinalIgnoreCase);
    if(CanEnableManager(user))((D)result)["managerChoice"]=C.S("enableOwner")==""?"available":"scheduled";
   }
   if(op=="state")((D)result).Set("sessionExpires",expires).Set("myLanguage",user.S("language"));

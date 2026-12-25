@@ -362,7 +362,7 @@ public static partial class BM {
   }
  }
 
- static D Capabilities=O("noReload","No reload","steadyCam","Reduce camera shake","giveWeapon","Give weapons to self","refill","Refill current weapon","world","Change server time and weather","god","God mode","stamina","Unlimited stamina","ammo","Unlimited ammo","wash","Wash vehicle","spawnCar","Spawn vehicles","joinHistory","View join attempts","manualAccess","Grant or block manual access","offlineBan","Search and ban offline players","reports","Manage reports","staffChat","Staff chat","whitelist","Manage whitelist rules","messages","Customize messages","players","View players","monitor","View server history","resourceView","View resources","staff","Manage staff and web logins","power","Start and stop server","scheduleView","Show restart schedule","schedule","Show and edit restart schedule","audit","View staff logs","updates","Manage updates and server folders","cfg","Edit server.cfg on the web","open","Open staff menu","logs","Read live console","console","Type and run console commands","resources","Manage resources","restart","Restart server and manage countdowns","announce","Announcements","moderate","Message, warn and kick","ban","Ban and unban","licenses","View player licenses","noclip","Noclip","reviveSelf","Revive self","revivePlayer","Revive others","teleport","Go to player","bring","Bring player","passenger","Join vehicle","heal","Heal self","repair","Repair vehicle","flip","Flip vehicle");
+ static D Capabilities=O("installResources","Install approved resources","noReload","No reload","steadyCam","Reduce camera shake","giveWeapon","Give weapons to self","refill","Refill current weapon","world","Change server time and weather","god","God mode","stamina","Unlimited stamina","ammo","Unlimited ammo","wash","Wash vehicle","spawnCar","Spawn vehicles","joinHistory","View join attempts","manualAccess","Grant or block manual access","offlineBan","Search and ban offline players","reports","Manage reports","staffChat","Staff chat","whitelist","Manage whitelist rules","messages","Customize messages","players","View players","monitor","View server history","resourceView","View resources","staff","Manage staff and web logins","power","Start and stop server","scheduleView","Show restart schedule","schedule","Show and edit restart schedule","audit","View staff logs","updates","Manage updates and server folders","cfg","Edit server.cfg on the web","open","Open staff menu","logs","Read live console","console","Type and run console commands","resources","Manage resources","restart","Restart server and manage countdowns","announce","Announcements","moderate","Message, warn and kick","ban","Ban and unban","licenses","View player licenses","noclip","Noclip","reviveSelf","Revive self","revivePlayer","Revive others","teleport","Go to player","bring","Bring player","passenger","Join vehicle","heal","Heal self","repair","Repair vehicle","flip","Flip vehicle");
  static string License(string id){string license=Snap.Obj("licenses").S(id);return Regex.IsMatch(license,@"^license:[a-zA-Z0-9]{1,120}$")?license:"";}
  static string MemberId(string id){string license=License(id);return license==""?"":Hash(Key+"\0"+license);}
  static string[] Assigned(string id){
@@ -380,7 +380,7 @@ public static partial class BM {
  static string[] Rights(D g){
   if(g==null)return new string[0];
   var r=g.S("id")=="owner"?Capabilities.Keys.ToList():g.A("rights").OfType<string>().Where(Capabilities.ContainsKey).ToList();
-  if(r.Contains("resources")||r.Contains("updates"))r.Add("resourceView");
+  if(r.Contains("resources")||r.Contains("updates")||r.Contains("installResources"))r.Add("resourceView");
   if(r.Contains("console"))r.Add("logs");
   if(r.Contains("schedule"))r.Add("scheduleView");
   if(r.Any(x=>new[]{"whitelist","manualAccess","moderate","ban","licenses","teleport","passenger","bring","revivePlayer","staff"}.Contains(x)))r.Add("players");
@@ -852,7 +852,7 @@ public static partial class BM {
    }
    var m=Maintenance();var mem=Memory();var links=new L();
    if(can("updates"))foreach(var link in State.Rows("links")){
-    var item=new D();foreach(var k in "name repo tag latest extra error checked folder partial".Split(' '))item[k]=link.Get(k);
+    var item=new D();foreach(var k in "name repo tag latest extra error checked folder partial source".Split(' '))item[k]=link.Get(k);
     item["backup"]=link.Obj("previous").S("id");links.Add(item);
    }
    var logs=Logs.Cast<D>().Where(x=>x.N("id")>cursor).ToList();int limit=game?40:400;
@@ -940,6 +940,7 @@ static void RecordPlayer(string id,string who,string op,string text){
 
  static object ActionFor(string who,string[] rights,D a,bool game,string actorRef=""){
   var op=Valid(a.S("op"),24);Action<string> need=r=>Must(rights.Contains(r));
+  if(op.StartsWith("lib",StringComparison.Ordinal)){Must(!game,"Web panel only");need("installResources");if(a.B("start"))need("resources");return LibraryAction(who,a,rights.Contains("owner"));}
   if(op=="offlineSearch"||op=="offlineBan"||op=="offlineRevoke"){
    need("ban");need("offlineBan");return OfflineAction(who,a);
   }
