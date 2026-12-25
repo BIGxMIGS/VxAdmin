@@ -42,7 +42,7 @@ public static partial class BM {
    return O("revision",revision,"lines",visible,"masked",masked,"build",InstalledVersion());
   }
   Must(a.S("revision")==revision,"server.cfg changed. Reload and review again.");
-  var entries=a.A("changes");Must(entries.Count>=1&&entries.Count<=500,"Choose 1 to 500 changes");
+  var entries=a.A("changes");Must((entries.Count>=1||a.A("order").Count>0)&&entries.Count<=500,"Choose 1 to 500 changes");
   var seen=new HashSet<int>();string nl=text.Contains("\r\n")?"\r\n":"\n",addition="";
   foreach(var e in entries.Cast<D>()){
    var n=e.N("index",-2);Must(n>=-1&&n<lines.Length&&e.ContainsKey("value"),"Invalid line number");
@@ -57,6 +57,12 @@ public static partial class BM {
    Must(clean==""||Regex.IsMatch(clean,@"^(#|//|[\w.-]+\s+\S)"),"Check command syntax");
    if(Regex.IsMatch(clean,@"(?i)^set[rs]?\s"))Must(Regex.IsMatch(clean,@"(?i)^set[rs]?\s+[\w.-]+\s+\S"),"Enter a name and value");
    if(i<0)addition+=value+nl;else lines[i]=value+lines[i].Substring(original[i].Length);
+  }
+  if(a.A("order").Count>0){
+   var all=lines.Concat(addition.Split(new[]{nl},StringSplitOptions.RemoveEmptyEntries).Select(x=>x+nl)).ToArray();
+   var order=a.A("order").Select(x=>Convert.ToInt32(x)).ToArray();
+   Must(order.Length==all.Length&&order.OrderBy(x=>x).SequenceEqual(Enumerable.Range(0,all.Length)),"Invalid line order");
+   lines=order.Select(i=>all[i]).Where(x=>x!="").Select(x=>x.EndsWith("\n")?x:x+nl).ToArray();addition="";
   }
   string updated=String.Concat(lines);
   if(addition!="")updated+=(updated.Length>0&&!updated.EndsWith("\n")?nl:"")+addition;

@@ -1,6 +1,6 @@
 # Resource library
 
-Open **Resources → 1 Click Resources** in the selected server’s web panel. **More** shows the publisher’s README. Check its setup steps, dependencies and database requirements before installing. An installed badge means VxAdmin found the folder, even if the script is stopped.
+Open **Resources → Find New Resources** in the selected server’s web panel. **More** shows the publisher’s README. Check its setup steps, dependencies and database requirements before installing. An installed badge means VxAdmin found the folder, even if the script is stopped.
 
 **Install** creates a new folder. By default it adds an ensure line to server.cfg after backing it up. Tick **Start now if online** to request an immediate start. No automatic database migrations, external installers or server restarts are performed. Use **Easy Setup** to change recognised simple settings, then restart that resource. Check the original files for advanced settings.
 

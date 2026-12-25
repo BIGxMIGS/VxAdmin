@@ -117,6 +117,7 @@ AddEventHandler('playerDropped',function()
     limits[id]=nil
     flight[id]=nil
 end)
+local confined={}
 local function allowed(id,p)
     if GetGameTimer()>=validUntil then return false end
     local role=roles[refs[id]]
@@ -353,7 +354,7 @@ end)
 
 -- Chat commands resolve the current session on the server, then use the menu's permission checks.
 local commands={
-    tp={'teleport','<id | x,y,z>'},bring={'bring','<id>'},tpcar={'passenger','<id>'},
+    adminjail={'jail','<id> <minutes> <reason>'},tp={'teleport','<id | x,y,z>'},bring={'bring','<id>'},tpcar={'passenger','<id>'},
     coords={'open',''},noclip={'noclip',''},heal={'heal',''},fix={'repair',''},flip={'flip',''},
     revive={'reviveSelf','[id]'},warn={'moderate','<id> <reason>'},dm={'moderate','<id> <message>'},
     announce={'announce','<message>'},vxhelp={'open',''}
@@ -380,6 +381,11 @@ local function runStaffCommand(src,cmd,args)
     end
     local text=table.concat(args,' '):match('^%s*(.-)%s*$')
     if #text>256 then return usage() end
+    if cmd=='adminjail' then
+        local target,minutes,reason=text:match('^(%d+)%s+(%d+)%s+(.+)$')
+        if not target or not refs[target] then return usage() end
+        return handleRequest(id,{op='jail',ref=refs[target],minutes=minutes,text=reason},-1)
+    end
     if cmd=='coords' then
         TriggerClientEvent('VxAdmin:utility',tonumber(id),'coords')
         return
@@ -489,7 +495,7 @@ local function sync()
             licenses[ref(id)]=license
         end
         discord[ref(id)]=discordOf(id)
-        players[#players+1]={id=id,reportStaff=IsPlayerAceAllowed(tonumber(id),res..'.open') and IsPlayerAceAllowed(tonumber(id),res..'.reports'),name=GetPlayerName(id),ping=GetPlayerPing and GetPlayerPing(id) or nil,ref=ref(id)}
+        players[#players+1]={id=id,aceStaff=IsPlayerAceAllowed(tonumber(id),res..'.open'),reportStaff=IsPlayerAceAllowed(tonumber(id),res..'.open') and IsPlayerAceAllowed(tonumber(id),res..'.reports'),name=GetPlayerName(id),ping=GetPlayerPing and GetPlayerPing(id) or nil,ref=ref(id)}
     end
     for i,b in ipairs(bans) do public[i]={ref=b.ref,name=b.name,text=b.text,expires=b.expires} end
     local done=false
@@ -506,6 +512,25 @@ local function sync()
         for _,j in ipairs(jobs) do
             if j.op=='staffSync' then
                 roles=j.roles or {}
+                local current=j.jails or {}
+                for id,key in pairs(refs) do
+                    local sentence=current[key]
+                    if sentence then
+                        local a=sentence.area
+                        local ped=GetPlayerPed(tonumber(id))
+                        local pos=ped and ped~=0 and GetEntityCoords(ped)
+                        if pos and (not confined[key] or (pos.x-a.x)^2+(pos.y-a.y)^2+(pos.z-a.z)^2>a.radius^2) then
+                            TriggerClientEvent('VxAdmin:move',tonumber(id),'coordinates',0,a.x,a.y,a.z)
+                        end
+                        if not confined[key] then
+                            TriggerClientEvent('VxAdmin:notice',tonumber(id),'Admin jail',sentence.reason..' · '..math.ceil(sentence.seconds/60)..' min',nil,cfg.locale,false)
+                        end
+                    elseif confined[key] then
+                        local a=confined[key].area
+                        TriggerClientEvent('VxAdmin:move',tonumber(id),'coordinates',0,a.ex,a.ey,a.ez)
+                    end
+                end
+                confined=current
                 policy=j.policy or {}
                 cfg.locale=j.locale or 'en'
                 validUntil=GetGameTimer()+6500

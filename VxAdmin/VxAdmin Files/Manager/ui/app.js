@@ -185,6 +185,7 @@ function policyValue(box){
 }
 function nodeBuild(n){
  modal('VI:MP Server Config','<p>'+esc(n.name)+'</p>'+policyControls(n.policy)+'<div class="nodeBuild" id="gameStatus"></div><p>'+esc(tr('Instant updates restart a running server.'))+'</p>'+button('nodeCheck','Check for updates'),tr('Update now'),()=>null)
+ $('#modal [data-op=cancel]').textContent=tr('Close')
  const box=$('#modal'),status=$('#gameStatus'),go=box.querySelector('footer .primary'),check=box.querySelector('[data-op=nodeCheck]')
  function draw(){
   status.dataset.kind=n.build?.kind||'unknown'
@@ -220,7 +221,7 @@ function serverCard(n){
  const info=n.external?'Imported · Power controls only':(n.public?'All interfaces':'This PC only')+' · TCP/UDP '+n.port+' '+''
  const limits=n.native?'<div class="pad nodeBuild" data-kind="'+esc(n.build?.kind||'unknown')+'">'+esc(tr('Server version'))+' · v'+esc(n.version||'—')+' · '+esc(tr(n.version?.includes('-beta.')?'Beta':'Stable'))+'<strong>'+esc(tr(n.build?.label||'Check unavailable'))+'</strong></div>':n.external?'':item('CPU',n.usage||'—')+item('Memory',n.memory||'—')+item('Limits',n.cpu+' CPU · '+n.ram+' MiB',button('fleetLimits','Edit','',n.id))
  const power=n.error?'':active?action('restart','Restart')+action('stop','Stop','danger'):action('start','Start','primary')
- const tools=n.external||n.error?'':button('fleetOpen','Manage','primary',n.id)+button('fleetLink','Staff URL','',n.id)
+ const tools=n.external||n.error?'':button('fleetOpen','Server panel','primary',n.id)+button('fleetLink','Staff URL','',n.id)
  return card(n.name,'<div class="pad fleetMeta">'+esc(info)+'</div>'+
   (n.error?empty(esc(n.error)):item(n.external?'Docker':'Players',n.external?n.health||'Imported':(n.online?n.players+' online':'—')+(n.health?' · '+n.health:''))+limits)+
   (n.firewallNote?'<div class="pad fleetMeta">'+esc(n.firewallNote)+'</div>':'')+
