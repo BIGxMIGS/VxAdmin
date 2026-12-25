@@ -1167,7 +1167,7 @@ function show(){
   const channels=("<div class=\"pad\"><label>"+esc(tr("VI:MP release channel"))+"<select id=\"serverChannel\"><option value=\"stable\">"+esc(tr("Stable"))+"</option><option value=\"beta\">"+esc(tr("Beta"))+"</option></select></label><p>"+esc(tr("Beta includes preview builds. Switching checks for newer versions without installing or downgrading."))+"")+(m.locked?tr(" The separate JDM startup updater follows server.cfg."):'')+'</p></div>'
   const remote=state.origin?.startsWith('https:')
   const access=remote?item(staffAddress(),'TCP '+(new URL(state.origin).port||443)+tr(" · Use separate staff accounts. Check provider and router rules if access fails."),button('staffUrl',tr("Copy staff URL"))):item(staffAddress(),tr("Local only. To enable staff HTTPS, stop the game and panel, then run \"Start VxAdmin.bat\" setup. Opening a firewall port alone will not work."))
-  html='<div class="stack settings">'+languageSettings()+card(tr("Web access"),access)+card(tr("Software updates"),channels+'<div id="versions"></div>',button('versions',tr("Check now")))+
+  html='<div class="stack settings">'+(!managed?card('VxAdmin','<div id="panelBuild" role="status"></div>'):'')+languageSettings()+card(tr("Web access"),access)+card(tr("Software updates"),channels+'<div id="versions"></div>',button('versions',tr("Check now")))+
    card(tr("Server folders"),'<form class="pad" id="paths"><div id="diagnostics"></div><p>'+hints+'</p>'+field(tr("Server folder · vimp-server.exe"),'root','',m.root)+field(tr("Data folder · server.cfg"),'data','',m.data)+field(tr("Resources folder"),'resources','',m.resources)+(m.locked?'':("<button class=\"primary\">"+esc(tr("Save paths"))+"</button>"))+'</form>')+
    card(tr("Update protection"),("<p class=\"pad\">"+esc(tr("VI:MP updates replace only vimp-server.exe and record the previous build in server-updates. Your server.cfg, resources, database and keys stay in place. VxAdmin backups are stored in private/self-backups."))+"</p>"))+'</div>'
  }else{
@@ -1317,15 +1317,23 @@ function update(){
   const m=s.maintenance
   setMarkup($('#diagnostics'),diagnostics(m))
   const parts=item(tr("VI:MP server  ·  ")+(m.version||tr("Unknown"))+'  /  '+m.channel,systemMessage(m.serverNote),button('serverUpdate',tr("Update now"),'primary'))+
-   (managed?'':item('VxAdmin  ·  '+m.current,m.repo+' · '+systemMessage(m.consoleNote),button('selfUpdate',tr('Update VxAdmin'))))+
    '<p class="pad">'+esc(m.checking?tr("Checking releases…"):m.updatedAt?tr("Checked ")+new Date(m.updatedAt).toLocaleString(lang)+tr(" · every 6 hours"):tr("Waiting for check"))+'</p>'
   if($('#versions').dataset.view!==parts){$('#versions').innerHTML=parts;$('#versions').dataset.view=parts}
   const selector=$('#serverChannel')
   if(!selector.dataset.pending)selector.value=m.channel
   selector.disabled=!!selector.dataset.pending||m.checking||s.busy||m.installed
   $('[data-op=serverUpdate]').disabled=managed||!m.serverTag||selector.disabled
-  if(!managed)$('[data-op=selfUpdate]').disabled=!m.consoleTag||m.checking||s.busy||m.installed
-  $('[data-op=versions]').disabled=m.checking||s.busy||m.installed
+  const build=$('#panelBuild')
+  if(build){
+   const badge=s.versions?.panel||m.summary?.panel
+   build.dataset.kind=m.checking?'checking':m.installed?'pending':m.consoleTag?'update':badge?.kind||'unknown'
+   const label=m.checking?'Checking releases…':m.installed?'Restart panel':m.consoleTag?'Update available':badge?.label
+   setMarkup(build,item('v'+m.current+(label?' · '+tr(label):''),m.repo+' · '+systemMessage(m.consoleNote),
+    button('panelCheck','Check for updates')+button('selfUpdate','Update VxAdmin','primary')))
+   $('[data-op=panelCheck]').disabled=checkingBuild||m.checking||s.busy||m.installed
+   $('[data-op=selfUpdate]').disabled=checkingBuild||!m.consoleTag||m.checking||s.busy||m.installed
+  }
+  $('[data-op=versions]').disabled=checkingBuild||m.checking||s.busy||m.installed
  }
  const match=(...fields)=>fields.join(' ').toLowerCase().includes(query)
  if(feed&&!frozen&&feed.dataset.last!==String(cursor))refreshFeed(feed)
@@ -1400,6 +1408,7 @@ $('#modal').onsubmit=async e=>{
  }catch(err){if(b.isConnected)$('#problem').textContent=systemMessage(err.message);else toast(err.message)}
  finally{e.target.inert=false;if(!$('#ez')||!b.isConnected){b.disabled=false;b.textContent=caption}}
 }
+let checkingBuild=false
 async function run(a){
  try{const r=await api(a);toast(r);poll();return true}catch(e){toast(e.message);return false}
 }
@@ -1528,7 +1537,13 @@ document.addEventListener('click',async e=>{
  }
  if(op==='countdown')return modal(tr("Restart with warning"),("<p>"+esc(tr("Players receive an announcement now and reminders before the restart. You can cancel from the dashboard."))+"</p><label>"+esc(tr("Delay"))+"<select name=\"minutes\">")+[1,5,10,15,30,60].map(n=>'<option '+(n===5?tr("selected "):'')+'value="'+n+'">'+n+' min</option>').join('')+'</select></label>',tr("Start countdown"),f=>({op,minutes:Number(f.minutes)}))
  if(op==='cancelCountdown')return run({op})
- if(op==='versions')return run({op})
+ if(op==='versions'||op==='panelCheck'){
+  if(checkingBuild)return
+  checkingBuild=true
+  for(const el of document.querySelectorAll('[data-op=versions],[data-op=panelCheck],[data-op=selfUpdate]'))el.disabled=true
+  try{await run({op:'versions'})}finally{checkingBuild=false;poll()}
+  return
+ }
  if(op==='serverUpdate'){
   const tag=state.maintenance.serverTag,cycle=Boolean(state.uptime)
   return modal(tr("Update VI:MP to ")+tag+'?',("<p>"+esc(tr("Download and verify the official Windows release, back up the current executable and replace it."))+"")+(cycle?tr(" All players will disconnect when the server restarts."):tr(" The server will stay offline."))+(""+esc(tr(" If installation fails after stopping, check the backup before starting."))+"</p>"),tr("Update now"),()=>({op,tag,cycle}))

@@ -524,7 +524,7 @@ main:has(.staffConversation){display:flex;flex-direction:column;height:100dvh;mi
 .deskMsg.removed p{font-size:12px;font-style:italic;margin:0;color:#a3b4c8}
 #modal blockquote{overflow-wrap:anywhere;max-height:24vh;overflow:auto;margin:14px 0;padding:12px;background:#0b141e;border-left:2px solid #52687e}
 
-#fleetGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,370px),1fr));gap:15px;align-items:start}
+#fleetGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;align-items:start}
 .fleet .row button,.fleet .item button{width:auto}
 .fleet .bar .row{width:auto;max-width:100%}
 .fleet .bar h2,.fleetMeta{overflow-wrap:anywhere}
@@ -537,7 +537,7 @@ main:has(.staffConversation){display:flex;flex-direction:column;height:100dvh;mi
 #fleetGrid .running{color:var(--mint)}
 
 .showFleet :is(#stats,#announce,#phase,#countdown,#bell){display:none}
-#fleetStats{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;margin-bottom:14px}
+#fleetStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(268px,1.5fr);gap:12px;margin-bottom:14px}
 #fleetStats article{position:relative;padding:13px 16px;background:#111b28;border:1px solid var(--line);border-top:2px solid var(--mint);border-radius:3px}
 #fleetStats small{text-transform:uppercase}
 #fleetStats b{font:600 23px/1.35 var(--mono);margin-top:4px}
@@ -549,3 +549,23 @@ main:has(.staffConversation){display:flex;flex-direction:column;height:100dvh;mi
 .vsPath{display:flex;gap:6px;align-items:center;margin:6px 0 16px}.vsPath input{flex:1;min-width:0;font:12px monospace}
 .vsFolders{padding:12px 15px;border-top:1px solid #283747}.vsFolders button{flex:1}
 #fleetGrid [data-op=fleetDelete]{margin-left:auto}#fleetGrid footer{flex-wrap:wrap}#updateResult{color:#65dec4}
+
+.showFleet #content{container-type:inline-size}
+#fleetBuild .buildVersion,.buildActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#fleetBuild .buildVersion{justify-content:space-between;color:var(--dim);font-size:12px}
+#fleetBuild[data-kind=current] .buildVersion{color:var(--mint)}
+#fleetBuild[data-kind=update] .buildVersion{color:var(--bad)}
+#fleetBuild .buildVersion b{color:inherit;font:600 19px/1.45 var(--mono);margin:0}
+.buildActions{margin-top:6px}
+.buildActions button{font-size:12px;min-height:29px;padding:4px 9px}
+#fleetStats .buildActions button{flex:auto}
+#fleetGrid .card{min-width:0;overflow-wrap:anywhere}
+@container (max-width:1040px){
+ #fleetGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #fleetStats{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #fleetBuild{grid-column:1/-1}
+}
+@container (max-width:690px){
+ #fleetGrid{grid-template-columns:minmax(0,1fr)}
+ #fleetStats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

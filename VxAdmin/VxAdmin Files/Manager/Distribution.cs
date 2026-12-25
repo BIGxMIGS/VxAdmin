@@ -149,16 +149,38 @@ static string AppRoot(){return Path.GetDirectoryName(Home);}
   var bytes=Archive(ServerRepo,release,24000000);
   var targets=new Dictionary<string,bool>(StringComparer.OrdinalIgnoreCase);
   var nodes=NodeFiles().Select(Read).ToArray();
+  var deferred=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+  var enabled=nodes.ToDictionary(n=>n.S("id"),n=>ResourceEnabled(n.S("data")));
   foreach(var n in nodes){
+   string id=n.S("id"),record=Safe(P(FleetRoot(),id,"private","deferred-resource.json"));
+   if(!enabled[id]){
+    // Keep trusted template fingerprints for a later update after re-enabling.
+    // Never treat the contents of a disabled game folder as trusted originals.
+    if(!File.Exists(record)){
+     var hashes=new D();
+     foreach(var name in ResourceFiles.Where(f=>f!="config.lua"))
+      hashes[name]=Hash(BridgeBytes(name,File.ReadAllBytes(Safe(P(AppResource(),name))),n.B("native")));
+     Save(record,hashes);
+    }
+    continue;
+   }
    string target=Safe(P(n.S("data"),"resources","VxAdmin"));
+   if(File.Exists(record)){
+    var hashes=Read(record);
+    foreach(var name in ResourceFiles.Where(f=>f!="config.lua"))deferred[Safe(P(target,name))]=hashes.S(name);
+   }
    Must(Read(Safe(P(target,"bridge.json"))).S("key")==Pair(n),"Check managed server pairing");
    targets.Add(target,n.B("native"));
   }
   UpdateBuild(Path.GetDirectoryName(AppRoot()),bytes,release.S("tag"),targets,()=>nodes.All(n=>{
    var status=CallNode(n.S("id"),O("action","summary"));
-   return !status.B("running")&&!status.B("busy");
-  }));
-  return "Installed VxAdmin "+release.S("tag")+" for all servers. Type /exit and reopen Start VxAdmin.bat.";
+   return !status.B("running")&&!status.B("busy")&&ResourceEnabled(n.S("data"))==enabled[n.S("id")];
+  }),deferred);
+  foreach(var n in nodes.Where(n=>enabled[n.S("id")])){
+   var record=Safe(P(FleetRoot(),n.S("id"),"private","deferred-resource.json"));
+   if(File.Exists(record))try{File.Delete(record);}catch(IOException){Log("Deferred resource record needs cleanup");}
+  }
+  return "Installed VxAdmin "+release.S("tag")+" on "+targets.Count+" enabled server(s). Type /exit and reopen Start VxAdmin.bat.";
  }
 
 }

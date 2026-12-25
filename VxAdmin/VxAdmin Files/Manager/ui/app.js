@@ -89,21 +89,55 @@ const serverUrl=id=>(state.origin||location.origin)+'/server/'+id+'/'
 if(!game)window.addEventListener('hashchange',()=>location.reload())
 let fleetItems=[],fleetLoading=false,fleetTime=0
 const channelPicker=(channel='stable')=>selectStaff('Release channel','channel',[['stable','Stable · recommended'],['beta','Beta · include previews']],channel)
-let vsVersion=''
+let vsVersion='',buildState={}
+function resetBuild(){buildState={};vsVersion='';fleetTime=0}
+function paintBuild(){
+ const box=$('#fleetBuild')
+ if(!box)return
+ const {release,busy,installed}=buildState
+ const kind=installed?'pending':busy?'checking':!release?'unknown':release.newer?'update':'current'
+ const label={pending:'Restart panel',checking:'Checking releases…',unknown:'Check unavailable',update:'Update available',current:'Up to date'}[kind]
+ box.dataset.kind=kind
+ setMarkup(box,'<small>VxAdmin</small><div class="buildVersion" role="status"><b>'+esc(vsVersion?'v'+vsVersion:release?.current||'—')+'</b><span>'+esc(tr(label))+'</span></div>'+
+  '<div class="buildActions">'+button('fleetCheckBuild','Check for updates')+button('fleetManager','Update','primary')+'</div>')
+ box.querySelector('[data-op=fleetCheckBuild]').disabled=!!(busy||installed)
+ box.querySelector('[data-op=fleetManager]').disabled=!!(busy||installed||!release?.newer)
+}
+async function checkBuild(manual=false){
+ const b=buildState
+ if(b.busy||b.installed||!manual&&Date.now()<b.next)return paintBuild()
+ b.busy=true;paintBuild()
+ try{
+  const r=await api({op:'fleetUpdates',id:'',channel:'stable'})
+  if(typeof r?.newer!=='boolean'||!r.tag)throw Error(tr('Check unavailable'))
+  b.release=r
+ }catch(err){
+  b.release=null
+  if(manual&&b===buildState)toast(err.message)
+ }finally{
+  b.busy=false;b.next=Date.now()+(b.release?21600000:300000)
+  if(b===buildState)paintBuild()
+ }
+}
 function updateDialog(){
  const id=''
  modal('VxAdmin updates','<p>Installed v'+esc(vsVersion)+' · BIGxMIGS/VxAdmin</p>'+channelPicker()+'<p>Stop all managed games before updating. This updates the launcher, panel and VxAdmin on every server. Your settings and game files stay in place.</p><div class="row">'+button('fleetCheckVersion','Check for updates')+'</div><p id="updateResult" role="status"></p>','Install update',()=>ready)
  let ready=null
  const go=$('#modal .primary'),result=$('#updateResult'),channel=$('#modal [name=channel]'),check=$('#modal [data-op=fleetCheckVersion]')
+ function preview(r){
+   result.textContent=r.newer?'Available · '+r.tag:'Already up to date on this channel.'
+   if(r.newer){ready={op:'fleetInstall',id,tag:r.tag,digest:r.digest,channel:channel.value,confirmed:true};go.disabled=false}
+ }
  go.disabled=true
+ if(buildState.release)preview(buildState.release)
  channel.onchange=()=>{ready=null;go.disabled=true;result.textContent=''}
  check.onclick=async()=>{
   go.disabled=true;ready=null;check.disabled=channel.disabled=true
   result.textContent='Checking GitHub…'
   try{
    const r=await api({op:'fleetUpdates',id,channel:channel.value})
-   result.textContent=r.newer?'Available · '+r.tag:'Already up to date on this channel.'
-   if(r.newer){ready={op:'fleetInstall',id,tag:r.tag,digest:r.digest,channel:channel.value,confirmed:true};go.disabled=false}
+   if(channel.value==='stable'){buildState.release=r;buildState.next=Date.now()+21600000;paintBuild()}
+   preview(r)
   }catch(err){result.textContent=err.message.includes('404')?'No public release found for this channel.':err.message}
   finally{check.disabled=channel.disabled=false}
  }
@@ -157,7 +191,7 @@ function serverCard(n){
 }
 function serversPage(){
  return '<div id="fleetStats"></div><div class="stack fleet">'+card(state.nativeHost?'Your servers':'Docker Desktop','<div class="pad" role="status" id="fleetStatus">Reading server list…</div>',
-  '<div class="row">'+(state.nativeHost?'':button('fleetCheck','Check connection')+button('fleetHelp','Connect existing'))+button('fleetManager','VxAdmin updates')+button('fleetCreate','+ '+tr('New server'),'primary')+'</div>')+
+  '<div class="row">'+(state.nativeHost?'':button('fleetCheck','Check connection')+button('fleetHelp','Connect existing'))+button('fleetCreate','+ '+tr('New server'),'primary')+'</div>')+
   '<div id="fleetGrid"></div></div>'
 }
 async function fleetRefresh(force=false){
@@ -176,7 +210,8 @@ async function fleetRefresh(force=false){
   const online=managed.filter(n=>n.online).length+Number(!!(r.standalone&&state.live))
   const players=managed.reduce((sum,n)=>sum+(n.players||0),0)+(r.standalone&&state.live?state.count||0:0)
   const metrics=[['Servers',total,'Servers'],['Bridges online',online,'Monitor'],['Players',players,'Players'],[state.nativeHost?'Servers running':'Containers running',fleetItems.filter(n=>n.running).length,'Resources']]
-  setMarkup($('#fleetStats'),metrics.map(([label,value,k])=>'<article>'+icon(k)+'<small>'+esc(tr(label))+'</small><b>'+value+'</b></article>').join(''))
+  setMarkup($('#fleetStats'),metrics.map(([label,value,k])=>'<article>'+icon(k)+'<small>'+esc(tr(label))+'</small><b>'+value+'</b></article>').join('')+'<article id="fleetBuild"></article>')
+  checkBuild()
   const local=r.standalone?card('Local server','<div class="pad fleetMeta">VI:MP for Windows · '+esc(state.phase)+'</div>'+item('Players',state.live?(state.count??state.players.length)+' / '+(state.max??'—'):'—')+item('Uptime',state.uptime?duration(state.uptime):'—')+'<footer class="row">'+button('fleetHome','Manage','primary')+folderButtons()+'</footer>','<small>STANDARD</small>'):''
   setMarkup(grid,local+fleetItems.map(serverCard).join('')||empty(tr('Choose New server to install VI:MP.')))
   const route=/^#(locations)-([0-9a-f]{32})$/.exec(location.hash)
@@ -189,7 +224,8 @@ async function fleetClick(op,key){
  if(op==='fleetBack'){location.hash='servers';return}
  if(!state.fleet)return
  if(op==='fleetHome'){history.replaceState(null,'',location.pathname);page='Overview';show();poll();return}
- if(op==='fleetManager')return updateDialog()
+ if(op==='fleetCheckBuild')return checkBuild(true)
+ if(op==='fleetManager'&&!buildState.installed)return updateDialog()
  if(op==='fleetCheck')return run({op})
  if(op==='fleetHelp')return modal('Connect an existing container','<p>On the Docker host, copy the full container ID from Docker Desktop. Add it on a separate line in VxAdmin Files\\private\\docker-imports.txt. Return here and refresh.</p><p>Only enroll trusted VI:MP containers. This gives the selected owner start, stop and restart access. Files and staff settings stay with the original installation.</p>','Done',()=>{$('dialog').close();fleetRefresh(true)})
  if(op==='fleetCreate'&&state.nativeHost){
@@ -477,6 +513,7 @@ function toast(s){
  toastTimer=setTimeout(()=>$('#toast').hidden=true,4500)
 }
 function reset(){
+ resetBuild()
  $('#languages').close()
  cfgDraft=null
  picker.close()
@@ -614,6 +651,7 @@ function render(s,first){
  const restarted=!game&&state&&s.instance!==state.instance
  const switched=!game&&state&&s.who!==state.who
  if(restarted||switched){
+  resetBuild()
   cursor=0;lines=[];frozen=null
   if($('#feed')){delete $('#feed').dataset.last;$('#feed').replaceChildren()}
   if(switched){cfgDraft=null;$('dialog').close()}
@@ -1178,7 +1216,7 @@ function show(){
  }else if(page==='Monitor'){
   html='<div class="column">'+card(tr("Server history"),'<div id="charts"></div><p class="pad" id="sampleNote"></p>')+card(tr("Event history"),'<div id="events"></div>',("<div class=\"row\"><input id=\"search\" type=\"search\" placeholder=\""+esc(tr("Search events"))+"\"><select id=\"kind\"><option value=\"\">"+esc(tr("All events"))+"</option><option value=\"player\">"+esc(tr("Players"))+"</option>")+(can('resourceView')?("<option value=\"resource\">"+esc(tr("Resources"))+"</option>"):'')+("<option value=\"bridge\">"+esc(tr("Bridge"))+"</option></select></div>"))+'</div>'
  }else if(page==='Settings'&&!state.maintenance){
-  html=languageSettings()
+  html=state.fleet&&can('owner')?'<div class="stack settings">'+card('VxAdmin','<div class="pad" id="fleetBuild"></div>',button('fleetManager','Release channel'))+languageSettings()+'</div>':languageSettings()
  }else if(page==='Settings'){
   const m=state.maintenance
   const hints=m.locked?tr("Your JDM launcher pins these folders. Changing them also requires moving the JDM installation."):tr("Stop VI:MP before saving. Select an existing paired installation of this build. The resources folder must belong to the data directory.")
@@ -1300,6 +1338,7 @@ function playerRow(p,s){
 }
 function update(){
  if($('#fleetGrid'))return fleetRefresh()
+ if($('#fleetBuild'))checkBuild()
  if($("#deskForm"))return deskRender()
  if($("#timeline"))return timeline(state)
  const s=state,feed=$('#feed'),list=$('#list')
@@ -1388,6 +1427,7 @@ $('#modal').onsubmit=async e=>{
   if(request.op==='apply')e.target.inert=true
   const result=await api(request)
   if(b.isConnected)$('dialog').close()
+  if(request.op==='fleetInstall'){buildState={installed:true};paintBuild()}
   if(request.op.startsWith('fleet')){typingUntil=0;toast(result);fleetTime=0;fleetRefresh(true);return}
   if(request.op==='desk'||request.op==='removeMessage'){typingUntil=0;nextPoll=0;setTimeout(()=>poll(),350);return}
   if(request.op==='inbox'&&b.isConnected){

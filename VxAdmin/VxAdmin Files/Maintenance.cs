@@ -198,7 +198,15 @@ public static partial class BM {
   Must(lua.Contains("http://127.0.0.1:"),"Unsupported container bridge");
   return U.GetBytes(lua.Replace("http://127.0.0.1:","http://host.docker.internal:"));
  }
- static void UpdateBuild(string install,byte[] bytes,string tag,Dictionary<string,bool> targets,Func<bool> ready){
+ static bool ResourceEnabled(string data){
+  bool enabled=false;
+  foreach(var line in File.ReadLines(Safe(P(data,"server.cfg")),U)){
+   var m=Regex.Match(line,@"(?i)^[ \t]*(ensure|start|restart|stop)[ \t]+(?:""VxAdmin""|'VxAdmin'|VxAdmin)(?=[ \t#;]|$)");
+   if(m.Success)enabled=!m.Groups[1].Value.Equals("stop",StringComparison.OrdinalIgnoreCase);
+  }
+  return enabled;
+ }
+ static void UpdateBuild(string install,byte[] bytes,string tag,Dictionary<string,bool> targets,Func<bool> ready,Dictionary<string,string> deferred=null){
   var files=new Dictionary<string,byte[]>(StringComparer.OrdinalIgnoreCase);
   var original=new Dictionary<string,byte[]>(StringComparer.OrdinalIgnoreCase);
   using(var zip=new ZipArchive(new MemoryStream(bytes),ZipArchiveMode.Read)){
@@ -213,7 +221,10 @@ public static partial class BM {
    foreach(var name in ResourceFiles.Where(n=>n!="config.lua")){
     string source=Safe(P(install,"VxAdmin Files","resource","VxAdmin",name)),dest=Safe(P(target.Key,name));
     var expected=BridgeBytes(name,File.ReadAllBytes(source),target.Value);
-    Must(File.Exists(dest)&&File.ReadAllBytes(dest).SequenceEqual(expected),"Local VxAdmin changes detected in "+dest+". Review before updating.");
+    var current=File.Exists(dest)?File.ReadAllBytes(dest):null;
+    string prior;
+    Must(current!=null&&(current.SequenceEqual(expected)||(deferred!=null&&deferred.TryGetValue(dest,out prior)&&Hash(current)==prior)),"Local VxAdmin changes detected in "+dest+". Review before updating.");
+    original.Add(dest,current);
     files.Add(dest,BridgeBytes(name,files[source],target.Value));
    }
   }
@@ -227,8 +238,9 @@ public static partial class BM {
     original.Add(dest,null);continue;
    }
    var old=File.ReadAllBytes(dest);
-   original.Add(dest,old);
-   var key=original.Count.ToString();
+   if(original.ContainsKey(dest))Must(old.SequenceEqual(original[dest]),"Resource changed during update");
+   original[dest]=old;
+   var key=(index.Count+1).ToString();
    Write(P(dir,key),old);index[key]=dest;
   }
   Save(P(dir,"paths.json"),index);

@@ -23,7 +23,7 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.3.3", Repo="BIGxMIGS/VxAdmin";
+ const string Version="0.3.4", Repo="BIGxMIGS/VxAdmin";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();
@@ -580,7 +580,7 @@ static string ExistingData(string input){
  }
  // One-time overlay from the published 0.3.2 ZIP. Only replace known, unedited files.
  static void Upgrade032(){
-  if(LegacyLayout||Version!="0.3.3")return;
+  if(LegacyLayout||Version!="0.3.4")return;
   var manifest=Safe(P(Target,"fxmanifest.lua"));
   if(!File.Exists(manifest)||!File.ReadAllText(manifest,U).Contains("version '0.3.2'"))return;
   CheckExistingStopped();
@@ -588,6 +588,7 @@ static string ExistingData(string input){
   var prior=new Map{
    {"client.lua","46f9a2674d4f7167798af7773b7266c43f926db7e01e71b88bd00ae8613fd01c"},
    {"ui/index.html","03ff3392adde9c76cd6960d277087fd15e093d12da82ac9e3bc8ab755e92f03f"},
+   {"ui/style.css","bc2144ab1327b29475c18510e0196344a6a3d96186ef11b840d0ea76f5659912"},
    {"ui/app.js","cdee204b05f0bc3136ee6e2c261a1ec187302366e30a4067e05936119caeb0f5"},
    {"fxmanifest.lua","31064845a6354a51850f105e6f0b5e9c2c75be97da7bb082c2eb474c793c5a9c"}
   };

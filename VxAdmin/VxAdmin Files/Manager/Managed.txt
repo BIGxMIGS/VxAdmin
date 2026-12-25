@@ -128,7 +128,8 @@ public static partial class BM {
   foreach(var k in new[]{"times","broadcasts","links","audit"})if(!State.ContainsKey(k))State[k]=new L();
   if(fresh)Save(Config,C);
   InitRoles();LoadSessions();
-  NextCheck=Now()+60000;Install(fresh);
+  NextCheck=Now()+60000;
+  if(fresh||ResourceEnabled(Data))Install(fresh);
   BridgeListener=new TcpListener(IPAddress.Loopback,(int)node.N("bridgePort"));Serve(BridgeListener,true,false);
   Background(()=>{while(!Closing){try{Tick();}catch(Exception e){Log(e.Message);}Thread.Sleep(500);}});
  }
