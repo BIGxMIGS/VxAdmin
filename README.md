@@ -2,6 +2,21 @@
 
 [Download VxAdmin.zip for Windows](https://github.com/BIGxMIGS/VxAdmin/releases/latest/download/VxAdmin.zip)
 
+### Upgrading from v0.3.2
+
+**Use the ZIP once, especially for multiple servers.** The old multi-server updater expects a package that has been retired.
+
+1. Stop every managed game. Type **/exit** in the launcher and wait for it to close.
+2. Back up your entire installation, including any game folders stored elsewhere.
+3. Download [VxAdmin.zip](https://github.com/BIGxMIGS/VxAdmin/releases/download/v0.3.3/VxAdmin.zip) under **Assets** and extract it to a temporary folder.
+4. Open the extracted **VxAdmin** folder. Copy its **contents** into your current installation beside **Start VxAdmin.bat**. Merge folders and replace matching files. Do not create a second VxAdmin folder inside the first.
+5. Keep **VxAdmin Files/private**, including its **versions** cache. Also keep the **servers** and **VI-MP** folders. Leave the old game resources in place for migration.
+6. Run **Start VxAdmin.bat** from the original location. If it asks for first-time setup, close it and check the folder and private files. In multi-server mode, start each game from **Servers** after migration.
+
+Check the panel and the VxAdmin resource both show **0.3.3**. If migration reports local edits, save a copy of those edits before restoring the original v0.3.2 files. Keep your backup until you have verified each server.
+
+### New installation
+
 1. Extract **VxAdmin.zip** directly into Documents.
 2. Open **VxAdmin → Start VxAdmin.bat** and pick your language.
 3. Choose **1** for a new server, **2** for multiple servers or **3** to use an existing Windows VI:MP server.
@@ -19,16 +34,12 @@
 
 Stop it first. In a fresh VxAdmin folder, choose **3** and paste the folder containing `vimp-server.exe` or its `server\resources` folder. Check the paths before confirming. VxAdmin backs up `server.cfg` in `VxAdmin Files\private` and appends its bridge settings. It keeps your game port, resources and listing. Only the panel requests a firewall rule for HTTPS on TCP 40120.
 
-Use **Start VxAdmin.bat** from now on. Custom arguments from other launchers are not imported. Assign staff access through the panel. Existing VxAdmin installations should use the built-in updater.
+Use **Start VxAdmin.bat** from now on. Custom arguments from other launchers are not imported. Assign staff access through the panel.
 
-### New in v0.3.2
+### Updating VxAdmin
 
-- F11 Vehicle Menu and Weapons Menu with separate staff permissions.
-- Easy Setup, weather, vehicle categories and staff controls in nine languages.
-- Less redrawing in the F11 menu.
+Stop the game first. For multiple servers, stop every managed game and use **Servers → VxAdmin updates**. For a single or existing server, use **Settings → Update VxAdmin**. Reopen **Start VxAdmin.bat** when prompted.
 
-### Already running VxConsole?
-
-This is a fresh installation. Keep your existing server and backups separate. The old standalone updater cannot migrate your installation. Multi-server mode includes its own verified VxConsole component.
+One download updates the launcher, setup, web panel and in-game resource on every managed server. Your game builds, other resources, server settings, accounts and data stay in place.
 
 Use **VxAdmin.zip** under Assets. GitHub’s source archives are for developers.

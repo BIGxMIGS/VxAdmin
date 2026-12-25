@@ -5,7 +5,7 @@ document.body.className=game?'game':'web'
 const dictionary=JSON.parse(document.getElementById('vx-strings').textContent)
 const languages=['en','es','de','ru','fr','pt','it','pl','nl']
 const languageNames=['English','Español','Deutsch','Русский','Français','Português','Italiano','Polski','Nederlands']
-const preferenceKey='vxconsole.locale'
+const preferenceKey='vxadmin.locale'
 let preferred=''
 try{preferred=localStorage.getItem(preferenceKey)||''}catch{}
 let defaultLang=document.documentElement.lang
@@ -88,22 +88,21 @@ const nodeScope=serverRoute?{node:serverRoute[2],nodeAdmin:serverRoute[1]==='man
 const serverUrl=id=>(state.origin||location.origin)+'/server/'+id+'/'
 if(!game)window.addEventListener('hashchange',()=>location.reload())
 let fleetItems=[],fleetLoading=false,fleetTime=0
-const channelPicker=(channel='stable')=>selectStaff('Release channel','channel',[['stable','Stable Â· recommended'],['beta','Beta Â· include previews']],channel)
+const channelPicker=(channel='stable')=>selectStaff('Release channel','channel',[['stable','Stable · recommended'],['beta','Beta · include previews']],channel)
 let vsVersion=''
-function updateDialog(n){
- const id=n?.id||'',product=n?'VxConsole':'VxAdmin',name=n?' Â· '+n.name:''
- const details=n?'Only this serverâ€™s console and bridge will change. Stop this game before installing. Server.cfg, config.lua and other resources stay in place.':'This updates the manager. Stop all managed games first. Installed VxConsole versions stay pinned.'
- modal(product+' updates'+name,'<p>Installed '+esc(n?.consoleTag||'v'+vsVersion)+' Â· BIGxMIGS/'+product+'</p>'+channelPicker(n?.channel||'stable')+'<p>'+esc(details)+'</p><div class="row">'+button('fleetCheckVersion','Check for updates','',id)+'</div><p id="updateResult" role="status"></p>','Install update',()=>ready)
+function updateDialog(){
+ const id=''
+ modal('VxAdmin updates','<p>Installed v'+esc(vsVersion)+' · BIGxMIGS/VxAdmin</p>'+channelPicker()+'<p>Stop all managed games before updating. This updates the launcher, panel and VxAdmin on every server. Your settings and game files stay in place.</p><div class="row">'+button('fleetCheckVersion','Check for updates')+'</div><p id="updateResult" role="status"></p>','Install update',()=>ready)
  let ready=null
  const go=$('#modal .primary'),result=$('#updateResult'),channel=$('#modal [name=channel]'),check=$('#modal [data-op=fleetCheckVersion]')
  go.disabled=true
  channel.onchange=()=>{ready=null;go.disabled=true;result.textContent=''}
  check.onclick=async()=>{
   go.disabled=true;ready=null;check.disabled=channel.disabled=true
-  result.textContent='Checking GitHubâ€¦'
+  result.textContent='Checking GitHub…'
   try{
    const r=await api({op:'fleetUpdates',id,channel:channel.value})
-   result.textContent=r.newer?'Available Â· '+r.tag:'Already up to date on this channel.'
+   result.textContent=r.newer?'Available · '+r.tag:'Already up to date on this channel.'
    if(r.newer){ready={op:'fleetInstall',id,tag:r.tag,digest:r.digest,channel:channel.value,confirmed:true};go.disabled=false}
   }catch(err){result.textContent=err.message.includes('404')?'No public release found for this channel.':err.message}
   finally{check.disabled=channel.disabled=false}
@@ -112,15 +111,15 @@ function updateDialog(n){
 async function locationDialog(n){
  try{
   const r=await api({op:'fleetLocations',id:n.id})
-  const rows=[['root','Server files Â· VI:MP executable'],['data','Server folder Â· server.cfg'],['resources','Resources Â· scripts']]
+  const rows=[['root','Server files · VI:MP executable'],['data','Server folder · server.cfg'],['resources','Resources · scripts']]
   const edit=r.canEdit&&!n.running
-  const html=rows.map(([k,t])=>'<label>'+esc(t)+'</label><div class="vsPath"><input readonly aria-label="'+esc(t)+'" name="'+k+'" value="'+esc(r[k])+'">'+button('vsCopy','Copy','',k)+(edit?button('vsPick','Browseâ€¦','',k):'')+'</div>').join('')
-  modal('Edit locations Â· '+n.name,html+'<p>'+(edit?'Select the folders after moving this serverâ€™s files. Resources must be inside the server.cfg folder. Saving verifies the game and bridge. It does not move files.':n.running?'Stop the game to edit its locations.':'Browse from the local Windows panel. Container mounts are read-only here.')+'</p>',edit?'Save locations':'Done',f=>edit?{op:'fleetSave',id:n.id,root:f.root,data:f.data,confirmed:true}:void $('dialog').close())
+  const html=rows.map(([k,t])=>'<label>'+esc(t)+'</label><div class="vsPath"><input readonly aria-label="'+esc(t)+'" name="'+k+'" value="'+esc(r[k])+'">'+button('vsCopy','Copy','',k)+(edit?button('vsPick','Browse…','',k):'')+'</div>').join('')
+  modal('Edit locations · '+n.name,html+'<p>'+(edit?'Select the folders after moving this server’s files. Resources must be inside the server.cfg folder. Saving verifies the game and bridge. It does not move files.':n.running?'Stop the game to edit its locations.':'Browse from the local Windows panel. Container mounts are read-only here.')+'</p>',edit?'Save locations':'Done',f=>edit?{op:'fleetSave',id:n.id,root:f.root,data:f.data,confirmed:true}:void $('dialog').close())
   const input=k=>$('#modal [name='+k+']')
   for(const b of document.querySelectorAll('.vsPath button'))b.onclick=async()=>{
    const k=b.dataset.key,entry=input(k),problem=$('#problem')
    if(b.dataset.op==='vsCopy'){try{await navigator.clipboard.writeText(entry.value);b.textContent='Copied'}catch{entry.select();problem.textContent='Press Ctrl+C to copy'}return}
-   const form=$('#modal');form.inert=true;problem.textContent='Select a folder on the server desktopâ€¦'
+   const form=$('#modal');form.inert=true;problem.textContent='Select a folder on the server desktop…'
    try{
     const selected=await api({op:'fleetBrowse',id:n.id})
     problem.textContent=''
@@ -136,7 +135,7 @@ async function locationDialog(n){
 }
 function deleteDialog(n){
  if(n.running||n.busy)return toast('Stop this server and wait for maintenance first.')
- modal('Delete server Â· '+n.name,'<p>Remove this server and its managed game firewall rules for TCP/UDP '+Number(n.port)+'? The panel and other servers stay in place.</p><p>VxAdmin keeps a private recovery copy. Custom folders stay where you put them.</p>'+field('Type '+n.name+' to confirm','confirmName'),'Delete server',f=>({op:'fleetDelete',id:n.id,confirmName:f.confirmName,confirmed:true}))
+ modal('Delete server · '+n.name,'<p>Remove this server and its managed game firewall rules for TCP/UDP '+Number(n.port)+'? The panel and other servers stay in place.</p><p>VxAdmin keeps a private recovery copy. Custom folders stay where you put them.</p>'+field('Type '+n.name+' to confirm','confirmName'),'Delete server',f=>({op:'fleetDelete',id:n.id,confirmName:f.confirmName,confirmed:true}))
  const go=$('#modal .primary'),entry=$('#modal [name=confirmName]')
  go.className='danger';go.disabled=true;entry.oninput=()=>go.disabled=entry.value!==n.name
 }
@@ -152,7 +151,6 @@ function serverCard(n){
  const tools=n.external||n.error?'':button('fleetOpen','Manage','primary',n.id)+button('fleetLink','Staff URL','',n.id)
  return card(n.name,'<div class="pad fleetMeta">'+esc(info)+'</div>'+
   (n.error?empty(esc(n.error)):item(n.external?'Docker':'Players',n.external?n.health||'Imported':(n.online?n.players+' online':'—')+(n.health?' · '+n.health:''))+limits)+
-  (n.external?'':item('VxConsole '+(n.consoleTag||''),'ID '+n.id.slice(0,8)+' · '+(n.channel||'stable'),button('fleetConsole','Updates','',n.id)))+
   (n.firewallNote?'<div class="pad fleetMeta">'+esc(n.firewallNote)+'</div>':'')+
   (n.external?'':'<div class="row vsFolders">'+folderButtons(n.id)+'</div>')+
   '<footer class="row">'+tools+power+(n.external||n.error?'':button('fleetDelete','Delete server','danger',n.id))+'</footer>','<small class="'+colour+'">'+esc(n.phase||'Unavailable')+'</small>')
@@ -181,8 +179,8 @@ async function fleetRefresh(force=false){
   setMarkup($('#fleetStats'),metrics.map(([label,value,k])=>'<article>'+icon(k)+'<small>'+esc(tr(label))+'</small><b>'+value+'</b></article>').join(''))
   const local=r.standalone?card('Local server','<div class="pad fleetMeta">VI:MP for Windows · '+esc(state.phase)+'</div>'+item('Players',state.live?(state.count??state.players.length)+' / '+(state.max??'—'):'—')+item('Uptime',state.uptime?duration(state.uptime):'—')+'<footer class="row">'+button('fleetHome','Manage','primary')+folderButtons()+'</footer>','<small>STANDARD</small>'):''
   setMarkup(grid,local+fleetItems.map(serverCard).join('')||empty(tr('Choose New server to install VI:MP.')))
-  const route=/^#(console|locations)-([0-9a-f]{32})$/.exec(location.hash)
-  if(route){history.replaceState(null,'',location.pathname);const n=fleetItems.find(x=>x.id===route[2]);if(n)route[1]==='console'?updateDialog(n):locationDialog(n)}
+  const route=/^#(locations)-([0-9a-f]{32})$/.exec(location.hash)
+  if(route){history.replaceState(null,'',location.pathname);const n=fleetItems.find(x=>x.id===route[2]);if(n)locationDialog(n)}
  }catch(e){status.textContent=e.message}finally{fleetLoading=false}
 }
 const fleetLimits=n=>'<div class="fleetLimits">'+field('CPU cores','cpu','',n.cpu)+field('Memory · MiB','ram','',n.ram)+'</div>'
@@ -191,17 +189,17 @@ async function fleetClick(op,key){
  if(op==='fleetBack'){location.hash='servers';return}
  if(!state.fleet)return
  if(op==='fleetHome'){history.replaceState(null,'',location.pathname);page='Overview';show();poll();return}
- if(op==='fleetManager')return updateDialog(null)
+ if(op==='fleetManager')return updateDialog()
  if(op==='fleetCheck')return run({op})
- if(op==='fleetHelp')return modal('Connect an existing container','<p>On the Docker host, copy the full container ID from Docker Desktop. Add it on a separate line in VxConsole Files\\private\\docker-imports.txt. Return here and refresh.</p><p>Only enroll trusted VI:MP containers. This gives the selected owner start, stop and restart access. Files and staff settings stay with the original installation.</p>','Done',()=>{$('dialog').close();fleetRefresh(true)})
+ if(op==='fleetHelp')return modal('Connect an existing container','<p>On the Docker host, copy the full container ID from Docker Desktop. Add it on a separate line in VxAdmin Files\\private\\docker-imports.txt. Return here and refresh.</p><p>Only enroll trusted VI:MP containers. This gives the selected owner start, stop and restart access. Files and staff settings stay with the original installation.</p>','Done',()=>{$('dialog').close();fleetRefresh(true)})
  if(op==='fleetCreate'&&state.nativeHost){
-  return modal('Create a VI:MP server',field('Server name','name','My first server')+channelPicker()+
+  return modal('Create a VI:MP server',field('Server name','name','My first server')+
    selectStaff('Who can connect?','access',[['local','Only this computer (recommended for testing)'],['public','Other players over the internet']],'local')+
    '<p>'+esc(tr('Start'))+'</p>',
    'Create and start',f=>({op,...f,confirmed:true,gameFirewall:f.access==='public'&&state.nativeHost==='Windows'}))
  }
  if(op==='fleetCreate'){
-  return modal('New VI:MP server',field('Server name','name','Development')+channelPicker()+field('Game port','port','Automatic from 7788','',false)+
+  return modal('New VI:MP server',field('Server name','name','Development')+field('Game port','port','Automatic from 7788','',false)+
    fleetLimits({cpu:2,ram:2048})+selectStaff('Game access','access',[['local','This PC only'],['public','All network interfaces']],'local')+
    '<p>Downloads the latest stable Linux release, verifies its checksum and starts a persistent container. Public access publishes TCP and UDP and requests a VI:MP server listing. Public access requests TCP and UDP firewall rules for Docker Desktop. Check provider rules separately.</p>','Create and start',f=>({op,...f,confirmed:true}))
  }
@@ -209,7 +207,6 @@ async function fleetClick(op,key){
  if(!n)return
  if(op==='fleetOpen'){location.href='/manage/'+id+'/';return}
  if(op==='fleetLocations')return locationDialog(n)
- if(op==='fleetConsole')return updateDialog(n)
  if(op==='fleetDelete')return deleteDialog(n)
  if(op==='fleetLink'&&state.origin?.startsWith('http://127.0.0.1'))return toast('Local access only. Open Manage to assign staff roles.')
  if(op==='fleetLink'){
@@ -523,7 +520,7 @@ if(game)window.addEventListener('message',e=>{
  if(a.kind==='reply')pending.get(a.id)?.(JSON.parse(a.payload))
  if(a.kind==='notice'){
   if(a.sound==='announce'||a.sound==='restart')playAlert(a.volume,a.alertFile)
-  clearTimeout(noticeTimer);$('#notice').hidden=false;serverLocale(a.locale);$('#notice b').textContent=tr(a.title);$('#notice div').textContent=a.system||['Staff tools','VxConsole','Noclip'].includes(a.title)?systemMessage(a.text):a.text
+  clearTimeout(noticeTimer);$('#notice').hidden=false;serverLocale(a.locale);$('#notice b').textContent=tr(a.title);$('#notice div').textContent=a.system||['Staff tools','VxAdmin','Noclip'].includes(a.title)?systemMessage(a.text):a.text
   noticeTimer=setTimeout(()=>$('#notice').hidden=true,9000)
  }
 })
@@ -546,7 +543,7 @@ async function saveStaff(request){
    if(response&&!response.ok)throw Error(tr("Staff save rejected (HTTP ")+response.status+tr("). Check your session and panel address."))
   }
  }
- throw Error(tr("Could not confirm this save. Reconnect using the address in VxConsole, then check Staff before trying again. If a login exists without a password, revoke it and grant access again."))
+ throw Error(tr("Could not confirm this save. Reconnect using the address in VxAdmin, then check Staff before trying again. If a login exists without a password, revoke it and grant access again."))
 }
 async function api(request){
  if(serverRoute)request={...request,...nodeScope}
@@ -676,11 +673,11 @@ function render(s,first){
 let frozen=null
 function versionRows(s,detail=false){
  if(!s.versions)return empty(tr("Waiting for version information"))
- return ['server','panel'].map(k=>{
-  const v=s.versions[k],name=k==='server'?tr("VI:MP server"):'VxConsole'
+ return ['server'].map(k=>{
+  const v=s.versions[k],name=k==='server'?tr("VI:MP server"):'VxAdmin'
   if(!v)return ''
   if(v.kind==='pending'&&!game&&can('power')&&!s.maintenance?.locked&&s.phase==='Offline'&&v.label==='Start server'){
-   return '<button class="versionRow pending" data-op="start"><span><b>VxConsole</b></span><span class="versionStatus">'+esc(tr("Start server"))+' →</span></button>'
+   return '<button class="versionRow pending" data-op="start"><span><b>VxAdmin</b></span><span class="versionStatus">'+esc(tr("Start server"))+' →</span></button>'
   }
   const actionable=['missing','update','unknown','pending'].includes(v.kind)
   const dest=v.kind==='missing'?'paths':k
@@ -696,10 +693,10 @@ function listingCard(s){
  return card(tr('Masterlist'),'<div class="pad listing"><strong class="'+tone+'">'+esc(tr(status))+'</strong>'+
    (port?' <code>· '+esc(tr('Game port'))+' '+esc(port)+'</code>':'')+
    (hint?'<p class="'+tone+'">'+esc(tr(hint))+'</p>':'')+
-   (localOnly?'<code>&amp; &#39;.\\Start VxConsole.bat&#39; network</code>':'')+'</div>')
+   (localOnly?'<code>&amp; &#39;.\\Start VxAdmin.bat&#39; network</code>':'')+'</div>')
 }
 function versionCard(s){
- if(s.container)return card('Versions',item('VI:MP · Linux',s.versions?.server?.version||'—')+item('VxConsole',s.versions?.panel?.version||'—'))
+ if(s.container)return card('Versions',item('VI:MP · Linux',s.versions?.server?.version||'—')+item('VxAdmin',s.versions?.panel?.version||'—'))
  const checked=s.versions?.updatedAt
  return card(tr("Versions"),versionRows(s)+'<div class="checked">'+(checked?tr("Checked ")+new Date(checked).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+tr(" · every 6h"):tr("Checking releases…"))+'</div>',can('updates')?button('versionDetail',tr("View"),'', 'versions'):'')
 }
@@ -721,7 +718,7 @@ function graph(s,key,title,unit=''){
  return '<section class="chart"><small>'+title+'</small><div><b>'+last[key]+unit+("</b> <span>"+esc(tr("Peak "))+"")+max+unit+'</span></div><svg viewBox="0 0 326 80" preserveAspectRatio="none" aria-label="'+title+' trend"><path d="M0 12H320M0 42H320M0 73H320" stroke="#263442" stroke-dasharray="3 5"/><polyline points="'+path+'" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="320" cy="'+points.at(-1)[1]+'" r="3" fill="currentColor"/></svg></section>'
 }
 function diagnostics(m){
- const labels={root:tr("Server folder"),exe:'vimp-server.exe',data:tr("Data folder"),cfg:'server.cfg',resources:tr("Resources folder"),target:'VxConsole',metadata:'installed.json'}
+ const labels={root:tr("Server folder"),exe:'vimp-server.exe',data:tr("Data folder"),cfg:'server.cfg',resources:tr("Resources folder"),target:'VxAdmin',metadata:'installed.json'}
  const entries=Object.entries(m.errors||{})
  return entries.length?entries.map(([k,v])=>'<p class="bad">'+esc(tr(labels[k]||k))+' · '+esc(systemMessage(v))+'</p>').join(''):("<p class=\"good\">"+esc(tr("Server and bridge files detected"))+"</p>")
 }
@@ -903,7 +900,7 @@ function discordGuide(){
  const step=(title,text,open=false)=>'<details'+(open?' open':'')+'><summary>'+esc(tr(title))+'</summary><p>'+esc(tr(text))+'</p></details>'
  const portal='https://discord.com/developers/applications'
  const link=game?'<code>'+portal+'</code>':'<a href="'+portal+'" target="_blank" rel="noopener noreferrer">'+esc(tr('Open Discord Developer Portal'))+' ↗</a>'
- const guide=step('1 · Create a Discord bot','Sign in to the Developer Portal with an account that can manage your Discord server. Choose New Application, enter a name and create it. Open Bot to find the bot account. VxConsole handles the requests for you.',true)+
+ const guide=step('1 · Create a Discord bot','Sign in to the Developer Portal with an account that can manage your Discord server. Choose New Application, enter a name and create it. Open Bot to find the bot account. VxAdmin handles the requests for you.',true)+
   step('2 · Invite the bot','In Installation, enable Guild Install. Choose Discord Provided Link. Under Default Install Settings → Guild Install, add the bot scope and save. Leave bot permissions empty. Copy the install link, open it in a browser, select Add to Server, pick your server and authorize. Check the member list for the bot. It can appear offline.')+
   step('3 · Copy the server ID','In Discord, open User Settings → Advanced and enable Developer Mode. Right-click your server icon and choose Copy Server ID. On mobile, tap the server name and scroll to Copy Server ID. Paste the digits into Server ID under Connect bot in the owner web panel. A channel ID, application ID or invite link will fail.')+
   step('4 · Connect securely','In the Developer Portal, open Bot → Reset Token for a new bot and copy it privately. Resetting invalidates any previous token. In the owner web panel on localhost or trusted HTTPS, paste only the bot token into Bot token and select Verify and save. Keep it out of chat and screenshots. If exposed, reset it and use Change token.')+
@@ -1187,10 +1184,10 @@ function show(){
   const hints=m.locked?tr("Your JDM launcher pins these folders. Changing them also requires moving the JDM installation."):tr("Stop VI:MP before saving. Select an existing paired installation of this build. The resources folder must belong to the data directory.")
   const channels=("<div class=\"pad\"><label>"+esc(tr("VI:MP release channel"))+"<select id=\"serverChannel\"><option value=\"stable\">"+esc(tr("Stable"))+"</option><option value=\"beta\">"+esc(tr("Beta"))+"</option></select></label><p>"+esc(tr("Beta includes preview builds. Switching checks for newer versions without installing or downgrading."))+"")+(m.locked?tr(" The separate JDM startup updater follows server.cfg."):'')+'</p></div>'
   const remote=state.origin?.startsWith('https:')
-  const access=remote?item((state.container?serverUrl(state.container):state.origin+'/'),'TCP '+(new URL(state.origin).port||443)+tr(" · Use separate staff accounts. Check provider and router rules if access fails."),button('staffUrl',tr("Copy staff URL"))):item((state.container?serverUrl(state.container):state.origin+'/'),tr("Local only. To enable staff HTTPS, stop the game and panel, then run \"Start VxConsole.bat\" setup. Opening a firewall port alone will not work."))
-  html='<div class="stack settings">'+languageSettings()+card(tr("Web access"),access)+(state.fleet?card('Server management',item('Docker Desktop','Create or manage Linux servers.',button('fleetPage','Servers'))):'')+card(tr("Software updates"),channels+'<div id="versions"></div>',button('versions',tr("Check now")))+
+  const access=remote?item((state.container?serverUrl(state.container):state.origin+'/'),'TCP '+(new URL(state.origin).port||443)+tr(" · Use separate staff accounts. Check provider and router rules if access fails."),button('staffUrl',tr("Copy staff URL"))):item((state.container?serverUrl(state.container):state.origin+'/'),tr("Local only. To enable staff HTTPS, stop the game and panel, then run \"Start VxAdmin.bat\" setup. Opening a firewall port alone will not work."))
+  html='<div class="stack settings">'+languageSettings()+card(tr("Web access"),access)+card(tr("Software updates"),channels+'<div id="versions"></div>',button('versions',tr("Check now")))+
    card(tr("Server folders"),'<form class="pad" id="paths"><div id="diagnostics"></div><p>'+hints+'</p>'+field(tr("Server folder · vimp-server.exe"),'root','',m.root)+field(tr("Data folder · server.cfg"),'data','',m.data)+field(tr("Resources folder"),'resources','',m.resources)+(m.locked?'':("<button class=\"primary\">"+esc(tr("Save paths"))+"</button>"))+'</form>')+
-   card(tr("Update protection"),("<p class=\"pad\">"+esc(tr("VI:MP updates replace only vimp-server.exe and record the previous build in server-updates. Your server.cfg, resources, database and keys stay in place. VxConsole backups are stored in private/self-backups."))+"</p>"))+'</div>'
+   card(tr("Update protection"),("<p class=\"pad\">"+esc(tr("VI:MP updates replace only vimp-server.exe and record the previous build in server-updates. Your server.cfg, resources, database and keys stay in place. VxAdmin backups are stored in private/self-backups."))+"</p>"))+'</div>'
  }else{
   const offline=['Players','Bans'].includes(page)&&can('offlineBan')&&can('ban')
   const controls=page==='Resources'?(!game&&state.folderAccess?folderButtons():'')+(can('updates')?button('check','Check updates'):'')+(can('resources')?button('refresh','Refresh'):''):''
@@ -1338,14 +1335,12 @@ function update(){
   const m=s.maintenance
   setMarkup($('#diagnostics'),diagnostics(m))
   const parts=item(tr("VI:MP server  ·  ")+(m.version||tr("Unknown"))+'  /  '+m.channel,systemMessage(m.serverNote),button('serverUpdate',tr("Update now"),'primary'))+
-   item('VxConsole  ·  '+m.current,m.repo+' · '+systemMessage(m.consoleNote),button('selfUpdate',tr("Update console")))+
    '<p class="pad">'+esc(m.checking?tr("Checking releases…"):m.updatedAt?tr("Checked ")+new Date(m.updatedAt).toLocaleString(lang)+tr(" · every 6 hours"):tr("Waiting for check"))+'</p>'
   if($('#versions').dataset.view!==parts){$('#versions').innerHTML=parts;$('#versions').dataset.view=parts}
   const selector=$('#serverChannel')
   if(!selector.dataset.pending)selector.value=m.channel
   selector.disabled=!!selector.dataset.pending||m.checking||s.busy||m.installed
   $('[data-op=serverUpdate]').disabled=!m.serverTag||selector.disabled
-  $('[data-op=selfUpdate]').disabled=!m.consoleTag||m.checking||s.busy||m.installed
   $('[data-op=versions]').disabled=m.checking||s.busy||m.installed
  }
  const match=(...fields)=>fields.join(' ').toLowerCase().includes(query)
@@ -1569,11 +1564,6 @@ document.addEventListener('click',async e=>{
   const tag=state.maintenance.serverTag,cycle=Boolean(state.uptime)
   return modal(tr("Update VI:MP to ")+tag+'?',("<p>"+esc(tr("Download and verify the official Windows release, back up the current executable and replace it."))+"")+(cycle?tr(" All players will disconnect when the server restarts."):tr(" The server will stay offline."))+(""+esc(tr(" If installation fails after stopping, check the backup before starting."))+"</p>"),tr("Update now"),()=>({op,tag,cycle}))
  }
- if(op==='selfUpdate'){
-  const {consoleTag:tag,commit,repo}=state.maintenance
-  if(state.phase!=='Offline')return toast(tr("Stop VI:MP before updating VxConsole."))
-  return modal(tr("Install VxConsole ")+tag+'?',("<p>"+esc(tr("Review the release on "))+"")+esc(repo)+'. This installs new code on your host.</p><p>'+esc(state.maintenance.locked?tr("Restart panel"):tr("Overview")+" → "+tr("Start server"))+' </p><pre>'+esc(commit)+'</pre>',tr("Install update"),()=>({op,tag,commit}))
- }
  if(op==='copy'){
   try{await navigator.clipboard.writeText(visibleLogs().map(l=>l.text).join('\n'));toast(tr("Log copied"))}catch{toast(tr("Clipboard unavailable"))}
   return
@@ -1616,7 +1606,7 @@ function resourceRows(s,match){
  for(const u of s.links)if(!all.has(u.name))all.set(u.name,{name:u.name,state:'Unavailable'})
  return [...all.values()].filter(r=>match(r.name,r.state,r.version,links.get(r.name)?.repo)).sort((a,b)=>a.name.localeCompare(b.name)).map(r=>{
   const key=r.name,u=links.get(key),running=r.state==='started'
-  const system=['vxconsole','bm_console'].includes(key.toLowerCase()),version=r.version||u?.tag||'—'
+  const system=['vxadmin','bm_console'].includes(key.toLowerCase()),version=r.version||u?.tag||'—'
   let updateButton=''
   let actions=!can('resources')||system||!s.live||r.state==='Unavailable'?'':(running?['Restart','Stop']:['Start']).map(k=>button('res'+k,tr(k),k==='Stop'?'danger':'',key)).join('')
   if(can('updates')){

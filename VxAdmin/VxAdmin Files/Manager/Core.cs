@@ -23,7 +23,7 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.3.2", Repo="BIGxMIGS/VxAdmin";
+ const string Version="0.3.3", Repo="BIGxMIGS/VxAdmin";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();
@@ -94,7 +94,7 @@ public static partial class BM {
  }
  static readonly string[] ResourceFiles={"fxmanifest.lua","config.lua","client.lua","server.lua","ui/app.js","ui/index.html","ui/style.css"};
  static bool OwnResource(string name){
-  return String.Equals(name,"VxConsole",StringComparison.OrdinalIgnoreCase)||String.Equals(name,"bm_console",StringComparison.OrdinalIgnoreCase);
+  return String.Equals(name,"VxAdmin",StringComparison.OrdinalIgnoreCase)||String.Equals(name,"bm_console",StringComparison.OrdinalIgnoreCase);
  }
  static bool LegacyLayout {get{return Path.GetFileName(Target??"")=="bm_console";}}
 static readonly string[] Locales={"en","es","de","ru","fr","pt","it","pl","nl"};
@@ -126,7 +126,7 @@ static readonly string[] Locales={"en","es","de","ru","fr","pt","it","pl","nl"};
    Write(path,U.GetBytes(Locale));
   }
   if(Locale=="en")return;
-  var catalog=P(Home,"resource","VxConsole","ui","index.html");
+  var catalog=P(Home,"ui","index.html");
   if(!File.Exists(catalog))catalog=P(Home,"resource","bm_console","ui","index.html");
   if(!File.Exists(catalog))return;
   var html=File.ReadAllText(Safe(catalog),U);
@@ -290,9 +290,9 @@ static readonly string[] Locales={"en","es","de","ru","fr","pt","it","pl","nl"};
   string text=File.ReadAllText(cfg,U);
   var root=Folder(P(Data,"resources"));
   var hits=FindDirs(root).Where(f=>OwnResource(Path.GetFileName(f))).ToArray();
-  Must(hits.Length==0||(!first&&hits.Length==1&&String.Equals(hits[0],Target,StringComparison.OrdinalIgnoreCase)),"Found an existing VxConsole. Use its original manager folder and private configuration.");
-  bool entry=Regex.IsMatch(text,@"(?im)^\s*(?:ensure|start|restart|stop)\s+[""']?(?:VxConsole|bm_console)\b");
-  Must(!first||!entry,"VxConsole already appears in server.cfg. Check your existing installation first.");
+  Must(hits.Length==0||(!first&&hits.Length==1&&String.Equals(hits[0],Target,StringComparison.OrdinalIgnoreCase)),"Found an existing VxAdmin. Use its original manager folder and private configuration.");
+  bool entry=Regex.IsMatch(text,@"(?im)^\s*(?:ensure|start|restart|stop)\s+[""']?(?:VxAdmin|bm_console)\b");
+  Must(!first||!entry,"VxAdmin already appears in server.cfg. Check your existing installation first.");
   var pair=O("gate",RequireGate(Community),"port",C.N("bridgePort"),"key",Key,"origin",Origin);
   if(DockerNode&&!NativeNode)pair["docker"]=true;
   string file=Safe(P(Target,"bridge.json"));
@@ -315,7 +315,7 @@ static readonly string[] Locales={"en","es","de","ru","fr","pt","it","pl","nl"};
     if(ListingOverride!=null)lines=lines.Concat(new[]{"set sv_master "+ListingOverride}).ToArray();
     var bytes=File.ReadAllBytes(cfg);
     Must(File.ReadAllText(cfg,U)==text,"server.cfg changed during setup");
-    Write(cfg,bytes.Concat(U.GetBytes(nl+nl+"# VxConsole"+nl+String.Join(nl,lines)+nl)).ToArray());
+    Write(cfg,bytes.Concat(U.GetBytes(nl+nl+"# VxAdmin"+nl+String.Join(nl,lines)+nl)).ToArray());
    }
   }catch{if(first&&hits.Length==0&&Directory.Exists(Target))foreach(var rel in ResourceFiles.Concat(new[]{"bridge.json"})){string dest=Safe(P(Target,rel));if(File.Exists(dest))File.Delete(dest);}throw;}
  }
@@ -324,10 +324,10 @@ static readonly string[] Locales={"en","es","de","ru","fr","pt","it","pl","nl"};
   var parent=Path.GetDirectoryName(Home);
   var root=new[]{Home,parent,Path.GetDirectoryName(parent)}.FirstOrDefault(x=>x!=null&&File.Exists(P(x,"vimp-server.exe")));
   if(mode=="setup")root=Ask("Folder containing vimp-server.exe >");
-  Must(!String.IsNullOrEmpty(root),"Place Start VxAdmin.bat and VxConsole Files together beside vimp-server.exe, then try again.");
+  Must(!String.IsNullOrEmpty(root),"Place Start VxAdmin.bat and VxAdmin Files together beside vimp-server.exe, then try again.");
   var data=mode=="setup"?Ask("Folder containing server.cfg >"):P(root,"server");
   Must(File.Exists(P(root,"vimp-server.exe"))&&File.Exists(P(data,"server.cfg")),"Check that the complete VI:MP folder includes server/server.cfg.");
-  C=O("root",root,"cwd",data,"target",P(data,"resources","VxConsole"),"exe",P(root,"vimp-server.exe"),"args",new L{"--cfg",P(data,"server.cfg")},"origin","http://127.0.0.1:40120","bind","127.0.0.1","bridgePort",40121,"key",Token(),"accounts",new L(),"recover",true,"console",O("hidePeriodicStats",true,"scriptColours",true),"allowedIPs",new L());
+  C=O("root",root,"cwd",data,"target",P(data,"resources","VxAdmin"),"exe",P(root,"vimp-server.exe"),"args",new L{"--cfg",P(data,"server.cfg")},"origin","http://127.0.0.1:40120","bind","127.0.0.1","bridgePort",40121,"key",Token(),"accounts",new L(),"recover",true,"console",O("hidePeriodicStats",true,"scriptColours",true),"allowedIPs",new L());
   Resolve();
   if(mode=="setup"||mode=="desktop"){GameSetup(false,true);ChooseAccess();Resolve();}
   string password=Token().Substring(0,32),user="admin-"+Token().Substring(0,12);
@@ -446,9 +446,9 @@ exit 0
   Write(P(Priv,"first-login.txt"),U.GetBytes("VxAdmin\r\n"+Origin+"\r\n\r\n"+T("Username:")+" "+name+"\r\n"+T("Password:")+" "+password+"\r\n\r\n"+T("Save these before signing in. This file is removed after the owner signs in.")+"\r\n"));
  }
  static void Boot(string mode){
-  LoadCommunity();Config=P(Priv,"config.json");StateFile=P(Priv,"state.json");Template=P(Home,"resource","VxConsole");
+  LoadCommunity();Config=P(Priv,"config.json");StateFile=P(Priv,"state.json");Template=Home;
   if(File.Exists(Config))C=Read(Safe(Config));
-  if(C!=null){Must(C.B("dockerOnly"),"Use the original VxConsole launcher for standalone installations.");DockerConsoleSetup(mode);}
+  if(C!=null){if(!C.ContainsKey("legacyPanelRule")&&File.Exists(P(Home,"VxConsole.zip")))C.Set("legacyPanelRule",true);Must(C.B("dockerOnly"),"Use the original VxAdmin launcher for standalone installations.");DockerConsoleSetup(mode);}
   else {Must(mode=="desktop"||mode=="docker","Start VxAdmin first.");NewController(mode!="docker");}
   State=File.Exists(StateFile)?Read(StateFile):new D();
   foreach(var k in new[]{"times","broadcasts","links","audit"})if(!State.ContainsKey(k))State[k]=new L();
@@ -512,7 +512,7 @@ exit 0
    Desktop=mode=="desktop"||mode=="docker"||resume;
    if(mode=="login"){
     ChooseLanguage(mode);
-    Config=Safe(P(Priv,"config.json"));Must(File.Exists(Config),"No installed VxConsole configuration found.");
+    Config=Safe(P(Priv,"config.json"));Must(File.Exists(Config),"No installed VxAdmin configuration found.");
     C=Read(Config);ShowOwnerLogins();return 0;
    }
    PrivateFolder();
@@ -529,7 +529,6 @@ exit 0
      }
     }
     SelectController(mode=="docker"||NewNative||NativeHost!=""&&!File.Exists(P(Priv,"docker.enabled")));Listen(resume);
-    if(!NodeFiles().Any())Background(()=>{try{ConsoleBuild("stable",null);}catch{Console.WriteLine("  Check the bundled VxConsole files.");}});
     Console.ForegroundColor=ConsoleColor.Magenta;Console.WriteLine("\n  VxAdmin     "+Origin+"/\n");Console.ResetColor();
     if(Tls==null)Console.WriteLine(T("  Local only. Do not send this address to remote staff."));
     else{
@@ -553,7 +552,7 @@ exit 0
     if(Manager==""&&Running())Stop(false,false);
    }
    return 0;
-  }catch(Exception e){Console.ForegroundColor=ConsoleColor.Yellow;Console.WriteLine("  "+T(e is IOException&&e.Message.Contains("panel.lock")?"VxConsole is already running. Check the existing window.":e.Message));Console.ResetColor();return 1;}
+  }catch(Exception e){Console.ForegroundColor=ConsoleColor.Yellow;Console.WriteLine("  "+T(e is IOException&&e.Message.Contains("panel.lock")?"VxAdmin is already running. Check the existing window.":e.Message));Console.ResetColor();return 1;}
  }
  static void Background(Action act){var t=new Thread(()=>{try{act();}catch(Exception e){Log(e.Message);}});t.IsBackground=true;t.Start();}
  static void Open(){try{Process.Start(new ProcessStartInfo(LocalOrigin()+"/"){UseShellExecute=true});}catch{Console.WriteLine(T("Open ")+Origin+T(" in your browser."));}}
@@ -561,7 +560,7 @@ exit 0
 }
 
 // Older launchers and the optional Legacy.cs authentication adapter bind to BM.
-public static class VxConsole {
+public static class VxAdmin {
 
  public static int Run(string folder,string mode){return BM.Run(folder,mode);}
 }

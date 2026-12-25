@@ -78,7 +78,7 @@ public static partial class BM {
      WorkingDirectory=dir,UseShellExecute=true
     };
     Audit(who,"Start server after panel update");
-    using(var next=Process.Start(info))Must(next!=null,"Could not launch VxConsole");
+    using(var next=Process.Start(info))Must(next!=null,"Could not launch VxAdmin");
     Resuming=true;
     ExitAfterReply=true;
    }
@@ -266,10 +266,14 @@ public static partial class BM {
   return info=="linux/amd64"?"x64":"arm64";
  }
  static bool HexId(string value,int n){return value!=null&&value.Length==n&&Regex.IsMatch(value,@"\A[a-f0-9]+\z");}
+ static string ContainerOwner(D row){
+  var labels=row.Obj("Config").Obj("Labels");string id=labels.S("io.vxadmin.node");
+  return id!=""?id:labels.S("io.vxconsole.node");
+ }
  static D InspectContainer(string cid,string node){
   Must(HexId(cid,64),"Invalid container ID");
   var row=(D)Parse(Docker(8,"Container unavailable. Check Docker Desktop and the original container.","inspect","--type","container","--format","{{json .}}",cid));
-  Must(row.S("Id")==cid&&(node==""||row.Obj("Config").Obj("Labels").S("io.vxconsole.node")==node),"Wrong container identity");
+  Must(row.S("Id")==cid&&(node==""||ContainerOwner(row)==node),"Wrong container identity");
   return row;
  }
  static string StatusId(D state){
@@ -326,7 +330,7 @@ public static partial class BM {
   CheckMount(folder);
   Must(HexId(id,32)&&Regex.IsMatch(image,@"\Asha256:[a-f0-9]{64}\z"),"Invalid Docker image");
   string bind=(publish?"0.0.0.0":"127.0.0.1")+":"+port+":"+port;
-  return new[]{"create","--name","vx-"+id,"--label","io.vxconsole.node="+id,"--init","--user","1000:1000",
+  return new[]{"create","--name","vx-"+id,"--label","io.vxadmin.node="+id,"--init","--user","1000:1000",
    "--security-opt","no-new-privileges=true","--cap-drop","ALL","--pids-limit","256","--restart","unless-stopped",
    "--health-cmd","curl --noproxy localhost --fail --silent --max-time 3 http://localhost:"+port+"/info.json > /dev/null",
    "--health-start-period","20s","--health-interval","30s","--health-timeout","5s","--health-retries","3",
@@ -375,7 +379,7 @@ public static partial class BM {
    foreach(var f in Directory.GetFiles(Safe(P(root,dir))))File.Copy(Safe(f),P(stage,dir,Path.GetFileName(f)));
   }
   Write(P(stage,"Dockerfile"),U.GetBytes("FROM ubuntu:24.04\nRUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && apt-get clean\nWORKDIR /opt/vimp\nCOPY . .\nRUN chmod 755 vimp-server\nENV NO_PROXY=host.docker.internal,localhost,127.0.0.1 no_proxy=host.docker.internal,localhost,127.0.0.1\nUSER 1000:1000\nENTRYPOINT [\"./vimp-server\",\"--cfg\",\"server/server.cfg\"]\n"));
-  string tag="vxconsole-local:"+id;
+  string tag="vxadmin-local:"+id;
   Docker(300,"Docker image build failed. Check Linux mode and access to Ubuntu images.","build","--tag",tag,stage);
   return Docker(15,"Image missing after build.","image","inspect","--format","{{.Id}}",tag);
  }
@@ -406,13 +410,14 @@ public static partial class BM {
  }
  static string GameRules(string server,int port){
   Must(HexId(server,32)&&port>=1024&&port<=65535&&!UnixHost,"Expected a Windows game server");
+  string prefix=Record(server).B("legacyRules")?"VxConsole":"VxAdmin";
   string exe=FirewallProgram(Record(server));
   Must(File.Exists(exe)&&Regex.IsMatch(exe,@"^[A-Za-z]:\\")&&exe.IndexOfAny(new[]{'%','*','?'})<0,"Check the game executable path");
   return "$ErrorActionPreference='Stop';$made=@();try{"+
    "Import-Module (Join-Path $PSHOME 'Modules\\NetSecurity\\NetSecurity.psd1') -Force;"+
    "$exe=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('"+Convert.ToBase64String(U.GetBytes(exe))+"'));"+
    "$port="+port.ToString(CultureInfo.InvariantCulture)+";foreach($proto in @('TCP','UDP')){"+
-   "$id='VxConsole-game-"+server+"-'+$proto;$label='VxConsole VI:MP '+$proto+' '+$port;"+
+   "$id='"+prefix+"-game-"+server+"-'+$proto;$label='"+prefix+" VI:MP '+$proto+' '+$port;"+
    "$old=Get-NetFirewallRule -PolicyStore PersistentStore -Name $id -ErrorAction SilentlyContinue;"+
    "if(!$old){New-NetFirewallRule -PolicyStore PersistentStore -Name $id -DisplayName $label -Direction Inbound -Action Allow -Enabled True -Program $exe -Protocol $proto -LocalPort $port -Profile Any | Out-Null;$made+=$id};"+
    "$rule=Get-NetFirewallRule -PolicyStore ActiveStore -Name $id;$filter=$rule|Get-NetFirewallPortFilter;$app=$rule|Get-NetFirewallApplicationFilter;"+
@@ -429,12 +434,12 @@ public static partial class BM {
   }catch{}
   return "Windows Firewall not verified. Allow TCP and UDP "+port+" on this server and at your provider.";
  }
- static void ProvisionServer(string name,int port,int cpu,int ram,bool publish,bool firewall,string channel){
+ static void ProvisionServer(string name,int port,int cpu,int ram,bool publish,bool firewall){
   bool native=NativeHost!="";string arch=native?(Environment.GetEnvironmentVariable("VX_ARCH")=="arm64"?"arm64":"x64"):Engine(),version;
   string id=Id(),baseDir=Folder(P(FleetRoot(),id)),root=Safe(P(ServerDirectory(),name.TrimEnd(' ','.')+" - "+id.Substring(0,8))),data=P(root,"server");
   Must(!Directory.Exists(root),"Choose another server name");Folder(root);
-  Provision="Preparing VxConsole";
-  var pin=ConsoleBuild(channel,null);
+  Provision="Preparing VxAdmin";
+  lock(WorkerBuildLock)CompileWorker();
   if(!native)CheckMount(data);
   if(native&&UnixHost)Must(File.Exists("/usr/bin/tar"),"Install tar and gzip first.");
   Provision="Downloading and verifying VI:MP for "+(native?NativeHost:"Linux")+" "+arch;
@@ -447,22 +452,22 @@ public static partial class BM {
 
   int bridge=NextPort(42121);if(bridge==port)bridge=NextPort(bridge+1);
   Write(P(root,"VI-MP-version.txt"),U.GetBytes(version));
-  var node=O("root",root,"data",data,"initial",root,"console",pin,"channel",channel,"id",id,"name",name,"port",port,"bridgePort",bridge,"version",version,"public",publish,"cpu",cpu,"ram",ram);
+  var node=O("root",root,"data",data,"initial",root,"id",id,"name",name,"port",port,"bridgePort",bridge,"version",version,"public",publish,"cpu",cpu,"ram",ram);
   node.Set("managedRules",publish&&!UnixHost).Set("gameHash",Hash(File.ReadAllBytes(P(root,native&&!UnixHost?"vimp-server.exe":"vimp-server"))));
   if(native){
-   Provision="Connecting VxConsole";
+   Provision="Connecting VxAdmin";
    Save(P(baseDir,"node.json"),node.Set("native",true).Set("platform",NativeHost));
   }else{
   Provision="Building the Linux image";
   string image=BuildImage(root,id);
-  Provision="Creating the container and pairing VxConsole";
+  Provision="Creating the container and pairing VxAdmin";
   string cid=Docker(40,"Cannot create container. Check Docker file sharing and ports.",CreateArgs(id,image,data,port,cpu,ram,publish));
   Must(HexId(cid,64),"Docker returned an invalid ID");
   Save(P(baseDir,"node.json"),node.Set("cid",cid).Set("image",image));
   }
   StartWorker(node);
   lock(FleetLock){Must(!Closing,"Panel is closing");CallNode(id,O("action","power","op","start"));}
-  FleetResult=name+" created on port "+port+" with VxConsole "+pin.S("tag")+(pin.B("bundled")?" (bundled fallback)":"");
+  FleetResult=name+" created on port "+port;
   if(publish&&firewall&&!UnixHost){
    Provision="Approve Windows Firewall on the server desktop if prompted";
    var note=GameFirewall(id,port);
@@ -481,11 +486,12 @@ public static partial class BM {
  static void StartWorker(D node){
   string id=node.S("id");
   Must(HexId(id,32)&&(node.B("native")?node.S("platform")==NativeHost&&NativeHost!="":HexId(node.S("cid"),64)),"Invalid server record");
-  byte[] bytes;lock(WorkerBuildLock)bytes=CompileConsole(node.Obj("console"));
+  byte[] bytes;lock(WorkerBuildLock)bytes=CompileWorker();
+  UpgradeResource(node);
   var assembly=System.Reflection.Assembly.Load(bytes);
   var method=assembly.GetType("BM").GetMethod("NodeEntry");
   var handler=(Func<string,string>)Delegate.CreateDelegate(typeof(Func<string,string>),method);
-  var reply=(D)Parse(handler(Json(O("action","boot","node",node,"home",ConsoleHome(node.Obj("console")),"origin",Origin,"locale",Locale,"path",P(FleetRoot(),id)))));
+  var reply=(D)Parse(handler(Json(O("action","boot","node",node,"home",AppRoot(),"containerTemplate",ContainerTemplate(node),"origin",Origin,"locale",Locale,"path",P(FleetRoot(),id)))));
   Must(reply.B("ok"),reply.S("error"));
   lock(FleetLock){Workers.Add(id,handler);WorkerErrors.Remove(id);}
  }
@@ -494,8 +500,8 @@ public static partial class BM {
   Home=init.S("home");Origin=init.S("origin");Url=new Uri(Origin);Locale=init.S("locale");
   DockerTitle=node.S("name");DockerId=node.S("id");ContainerId=node.S("cid");
   Priv=Folder(P(init.S("path"),"private"));Config=P(Priv,"config.json");StateFile=P(Priv,"state.json");
-  Template=P(Home,"resource","VxConsole");LoadCommunity();
-  Root=Safe(P(init.S("path"),"game"));Data=Safe(P(Root,"server"));Target=Safe(P(Data,"resources","VxConsole"));
+  Template=P(Home,"resource","VxAdmin");LoadCommunity();
+  Root=Safe(P(init.S("path"),"game"));Data=Safe(P(Root,"server"));Target=Safe(P(Data,"resources","VxAdmin"));
   NativeNode=node.B("native");Exe=P(Root,NativeNode&&!UnixHost?"vimp-server.exe":"vimp-server");Manager=NativeNode?"":"docker";
   bool fresh=!File.Exists(Config);
   C=fresh?O("accounts",new L{Account("Fleet owner",Token(),"owner")},"key",Token(),"allowedIPs",new L()):Read(Safe(Config));
@@ -540,7 +546,7 @@ public static partial class BM {
  }
  static void CloseNativeWorkers(){
   string[] ids;lock(FleetLock)ids=Workers.Keys.ToArray();
-  foreach(string id in ids)try{CallNode(id,O("action","shutdown"));}catch{Console.WriteLine("Check the server process before reopening VxConsole.");}
+  foreach(string id in ids)try{CallNode(id,O("action","shutdown"));}catch{Console.WriteLine("Check the server process before reopening VxAdmin.");}
  }
  static void LoadFleet(){
   foreach(var path in NodeFiles()){
@@ -564,14 +570,14 @@ public static partial class BM {
   return File.ReadAllLines(path).Select(x=>x.Trim()).Where(x=>HexId(x,64)&&!managed.Contains(x)).Distinct().Take(12).ToArray();
  }
  static D ExternalSummary(string cid){
-  var row=InspectContainer(cid,"");Must(row.Obj("Config").Obj("Labels").S("io.vxconsole.node")=="");var state=row.Obj("State");
+  var row=InspectContainer(cid,"");Must(ContainerOwner(row)=="");var state=row.Obj("State");
   return O("id",cid,"name",Cut(row.S("Name").TrimStart('/'),64),"external",true,"running",state.B("Running"),"phase",state.S("Status"),"health",state.Obj("Health").S("Status"));
  }
  static D FleetIndex(){
   var list=new L();
   foreach(string file in NodeFiles()){
    var node=Read(file);string id=node.S("id");
-   var row=O("channel",node.S("channel"),"consoleTag",node.Obj("console").S("tag"),"firewallNote",node.S("firewallNote"),"native",node.B("native"),"id",id,"name",node.S("name"),"port",node.N("port"),"public",node.B("public"),"cpu",node.N("cpu"),"ram",node.N("ram"),"version",node.S("version"));
+   var row=O("firewallNote",node.S("firewallNote"),"native",node.B("native"),"id",id,"name",node.S("name"),"port",node.N("port"),"public",node.B("public"),"cpu",node.N("cpu"),"ram",node.N("ram"),"version",node.S("version"));
    try{foreach(var pair in CallNode(id,O("action","summary")))row[pair.Key]=pair.Value;}
    catch{string reason;lock(FleetLock)WorkerErrors.TryGetValue(id,out reason);row["error"]=reason??"Server not paired. Restart the panel to retry.";}
    list.Add(row);
@@ -603,7 +609,7 @@ public static partial class BM {
     Audit(actor,"Provision server "+name+" on "+port+(publish?" public":" loopback"));
     FleetResult="";Provision="Preparing server";
     Background(()=>{
-     try{ProvisionServer(name,port,cpu,ram,publish,true,a.S("channel")=="beta"?"beta":"stable");}
+     try{ProvisionServer(name,port,cpu,ram,publish,true);}
      catch(Exception e){FleetResult=e is Notice||e is HttpFailure?e.Message:"Provisioning failed. Check the internet connection, disk space and server folder.";}
      finally{lock(FleetLock)Provision="";}
     });
@@ -642,7 +648,7 @@ static void DockerConsoleSetup(string mode){
  static void NewController(bool native){
   NewNative=native;
   string password=Token().Substring(0,32),user="admin-"+Token().Substring(0,12);
-  C=O("nativeServers",native,"dockerOnly",true,"origin","http://127.0.0.1:40120","bind","127.0.0.1","key",Token(),"accounts",new L{Account(user,password,"owner")},"allowedIPs",new L());
+  C=O("legacyPanelRule",false,"nativeServers",native,"dockerOnly",true,"origin","http://127.0.0.1:40120","bind","127.0.0.1","key",Token(),"accounts",new L{Account(user,password,"owner")},"allowedIPs",new L());
   CheckPorts();
   var staff=StaffHost();
   Console.WriteLine("  https://"+staff+":40120/  "+T("Anyone can reach sign-in. Each staff member needs an account."));

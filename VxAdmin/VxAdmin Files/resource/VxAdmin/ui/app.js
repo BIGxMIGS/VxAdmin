@@ -1,5 +1,13 @@
 'use strict'
 const $=s=>document.querySelector(s),game=typeof GetParentResourceName==='function'
+const route=!game&&/^\/(manage|server)\/([a-f0-9]{32})\/(?:index\.html)?$/.exec(location.pathname)
+const managed=!!route, fleetOwner=managed&&route[1]==='manage'
+const staffAddress=()=>state.origin+(managed?'/server/'+route[2]+'/':'/')
+function resourceControls(){
+ if(!managed)return state.localOwner&&!game?button('openResources','Open Resources'):''
+ if(!fleetOwner)return ''
+ return button('vxEdit','Edit locations')+(state.localExplorer?button('vxOpen','Open Resources'):'')
+}
 document.body.className=game?'game':'web'
 // Only translate interface strings. Player names, command input and raw server logs stay intact.
 const dictionary=JSON.parse(document.getElementById('vx-strings').textContent)
@@ -514,6 +522,7 @@ async function saveStaff(request){
  throw Error(tr("Could not confirm this save. Reconnect using the address in VxAdmin, then check Staff before trying again. If a login exists without a password, revoke it and grant access again."))
 }
 async function api(request){
+ if(managed)request={...request,node:route[2],nodeAdmin:fleetOwner}
  let result
  if(game){
   result=await new Promise((resolve,reject)=>{
@@ -607,7 +616,7 @@ function render(s,first){
   else if(!first)page='Overview'
   $('#who').textContent=s.who;$('#exit').textContent=game?tr("Close panel"):tr("Sign out")
   const pages={Overview:'view',Monitor:'monitor',Players:'players',Reports:s.personal?'personal':'reports','Staff chat':'staffChat',Staff:'staff',Discord:'owner',Whitelist:can('manualAccess')?'manualAccess':can('joinHistory')?'joinHistory':'whitelist',Messages:'messages',Resources:'resourceView','Server.cfg':'cfg',Bans:'ban',Activity:'audit',Settings:'updates'}
-  $('nav').innerHTML=Object.entries(pages).filter(([k,r])=>can(r)||(k==='Settings'&&!s.personal)).map(([k])=>'<button data-page="'+k+'">'+icon(k)+esc(tr(k==='Activity'?'Logs':k))+'</button>').join('')
+  $('nav').innerHTML=(fleetOwner?button('vxBack','← VxAdmin'):'')+Object.entries(pages).filter(([k,r])=>can(r)||(k==='Settings'&&!s.personal)).map(([k])=>'<button data-page="'+k+'">'+icon(k)+esc(tr(k==='Activity'?'Logs':k))+'</button>').join('')
   $('#announce').hidden=!can('announce')
  }
  if($('#phase').textContent!==tr(s.phase))$('#phase').textContent=tr(s.phase)
@@ -649,7 +658,7 @@ const worldVisible=!s.personal&&page==='Overview'
 let frozen=null
 function versionRows(s,detail=false){
  if(!s.versions)return empty(tr("Waiting for version information"))
- return ['server','panel'].map(k=>{
+ return (managed?['server']:['server','panel']).map(k=>{
   const v=s.versions[k],name=k==='server'?tr("VI:MP server"):'VxAdmin'
   if(!v)return ''
   if(v.kind==='pending'&&!game&&can('power')&&!s.maintenance?.locked&&s.phase==='Offline'&&v.label==='Start server'){
@@ -1144,7 +1153,7 @@ function show(){
   const consoleBox=card(tr("Live console"),logTools()+'<div id="feed"></div>'+(can('console')?("<form id=\"cmd\"><b>›</b><input aria-label=\""+esc(tr("VI:MP command"))+"\" placeholder=\"players, resources, refresh, ensure name…\" autocomplete=\"off\" required maxlength=\"512\"><button>"+esc(tr("Send"))+"</button></form>"):''),'<div class="row">'+button('pause',tr("Pause"))+button('copy',tr("Copy log"))+'</div>')
   html='<div class="grid"><div class="column">'+(can('logs')?consoleBox:can('players')?card(tr("Connected players"),'<div id="list"></div>'):'')+(can('monitor')?card(tr("Recent activity"),'<div id="recent"></div>',button('monitor',tr("View history"))):'')+'</div><div id="side" class="stack"></div></div>'
  }else if(page==='Staff'){
-  const address=state.origin?.startsWith('https:')?item(state.origin+'/',tr("Share this link with your staff."),button('staffUrl',tr("Copy staff URL"))):("<p class=\"pad\">"+esc(tr("Local access only. To invite remote staff, run setup and choose option 2."))+"</p>")
+  const address=state.origin?.startsWith('https:')?item(staffAddress(),tr("Share this link with your staff."),button('staffUrl',tr("Copy staff URL"))):("<p class=\"pad\">"+esc(tr("Local access only. To invite remote staff, run setup and choose option 2."))+"</p>")
   html=card(tr("Web logins"),address+'<div id="webUsers"></div>',button('webCreate',tr("Grant access"),'primary'))+
    card(tr("Staff roles"),("<p class=\"pad\">"+esc(tr("Linked accounts share one role on the web and in F11. Removing a membership restores ACE access."))+"</p><div id=\"groups\"></div>"),button('groupEdit',tr("+ Group"),'primary'))+
    card(tr("Members"),'<div id="members"></div>',button('memberEdit',tr("Assign player"),'primary'))
@@ -1157,13 +1166,13 @@ function show(){
   const hints=m.locked?tr("Your JDM launcher pins these folders. Changing them also requires moving the JDM installation."):tr("Stop VI:MP before saving. Select an existing paired installation of this build. The resources folder must belong to the data directory.")
   const channels=("<div class=\"pad\"><label>"+esc(tr("VI:MP release channel"))+"<select id=\"serverChannel\"><option value=\"stable\">"+esc(tr("Stable"))+"</option><option value=\"beta\">"+esc(tr("Beta"))+"</option></select></label><p>"+esc(tr("Beta includes preview builds. Switching checks for newer versions without installing or downgrading."))+"")+(m.locked?tr(" The separate JDM startup updater follows server.cfg."):'')+'</p></div>'
   const remote=state.origin?.startsWith('https:')
-  const access=remote?item(state.origin+'/','TCP '+(new URL(state.origin).port||443)+tr(" · Use separate staff accounts. Check provider and router rules if access fails."),button('staffUrl',tr("Copy staff URL"))):item(state.origin+'/',tr("Local only. To enable staff HTTPS, stop the game and panel, then run \"Start VxAdmin.bat\" setup. Opening a firewall port alone will not work."))
+  const access=remote?item(staffAddress(),'TCP '+(new URL(state.origin).port||443)+tr(" · Use separate staff accounts. Check provider and router rules if access fails."),button('staffUrl',tr("Copy staff URL"))):item(staffAddress(),tr("Local only. To enable staff HTTPS, stop the game and panel, then run \"Start VxAdmin.bat\" setup. Opening a firewall port alone will not work."))
   html='<div class="stack settings">'+languageSettings()+card(tr("Web access"),access)+card(tr("Software updates"),channels+'<div id="versions"></div>',button('versions',tr("Check now")))+
    card(tr("Server folders"),'<form class="pad" id="paths"><div id="diagnostics"></div><p>'+hints+'</p>'+field(tr("Server folder · vimp-server.exe"),'root','',m.root)+field(tr("Data folder · server.cfg"),'data','',m.data)+field(tr("Resources folder"),'resources','',m.resources)+(m.locked?'':("<button class=\"primary\">"+esc(tr("Save paths"))+"</button>"))+'</form>')+
    card(tr("Update protection"),("<p class=\"pad\">"+esc(tr("VI:MP updates replace only vimp-server.exe and record the previous build in server-updates. Your server.cfg, resources, database and keys stay in place. VxAdmin backups are stored in private/self-backups."))+"</p>"))+'</div>'
  }else{
   const offline=['Players','Bans'].includes(page)&&can('offlineBan')&&can('ban')
-  const controls=page==='Resources'?(state.localOwner&&!game?button('openResources','Open Resources'):'')+(can('updates')?button('check','Check updates'):'')+(can('resources')?button('refresh','Refresh'):''):''
+  const controls=page==='Resources'?resourceControls()+(can('updates')?button('check','Check updates'):'')+(can('resources')?button('refresh','Refresh'):''):''
   const filter=tr('Filter '+page.toLowerCase())
   html=card(page,'<div id="list"></div>','<div class="row listTools">'+(page==='Bans'?button('refreshBans','Refresh'):'')+
    '<input id="search" type="search" placeholder="'+esc(filter)+'" aria-label="'+esc(filter)+'">'+(offline?button('offlineSearch','Offline players'):'')+controls+'</div>')
@@ -1179,6 +1188,7 @@ function show(){
  }
  for(const id of ['#kind','#logGroup','#logPeriod'])if($(id))$(id).onchange=update
  if($('#paths')){
+  if(managed)$('#paths').closest('.card').hidden=true
   const selector=$('#serverChannel')
   selector.onchange=async()=>{
    selector.dataset.pending='yes'
@@ -1307,14 +1317,14 @@ function update(){
   const m=s.maintenance
   setMarkup($('#diagnostics'),diagnostics(m))
   const parts=item(tr("VI:MP server  ·  ")+(m.version||tr("Unknown"))+'  /  '+m.channel,systemMessage(m.serverNote),button('serverUpdate',tr("Update now"),'primary'))+
-   item('VxAdmin  ·  '+m.current,m.repo+' · '+systemMessage(m.consoleNote),button('selfUpdate',tr("Update console")))+
+   (managed?'':item('VxAdmin  ·  '+m.current,m.repo+' · '+systemMessage(m.consoleNote),button('selfUpdate',tr('Update VxAdmin'))))+
    '<p class="pad">'+esc(m.checking?tr("Checking releases…"):m.updatedAt?tr("Checked ")+new Date(m.updatedAt).toLocaleString(lang)+tr(" · every 6 hours"):tr("Waiting for check"))+'</p>'
   if($('#versions').dataset.view!==parts){$('#versions').innerHTML=parts;$('#versions').dataset.view=parts}
   const selector=$('#serverChannel')
   if(!selector.dataset.pending)selector.value=m.channel
   selector.disabled=!!selector.dataset.pending||m.checking||s.busy||m.installed
-  $('[data-op=serverUpdate]').disabled=!m.serverTag||selector.disabled
-  $('[data-op=selfUpdate]').disabled=!m.consoleTag||m.checking||s.busy||m.installed
+  $('[data-op=serverUpdate]').disabled=managed||!m.serverTag||selector.disabled
+  if(!managed)$('[data-op=selfUpdate]').disabled=!m.consoleTag||m.checking||s.busy||m.installed
   $('[data-op=versions]').disabled=m.checking||s.busy||m.installed
  }
  const match=(...fields)=>fields.join(' ').toLowerCase().includes(query)
@@ -1400,6 +1410,9 @@ document.addEventListener('click',async e=>{
  if(b.dataset.page){page=b.dataset.page;show();poll();return}
  const {op,key}=b.dataset
  if(!op)return
+ if(fleetOwner&&op==='vxBack'){location.href='/';return}
+ if(fleetOwner&&op==='vxEdit'){location.href='/#locations-'+route[2];return}
+ if(fleetOwner&&op==='vxOpen')return run({op:'resourceFolder',folder:'server',open:true})
  if(op==='myLanguage')return document.querySelector('.languageButton').click()
  if(op==='openResources'&&!game)return run({op})
  if(op==='removeMessage'&&can('owner')){
@@ -1499,7 +1512,7 @@ document.addEventListener('click',async e=>{
   return
  }
  if(op==='staffUrl'&&state.origin?.startsWith('https:')){
-  try{await navigator.clipboard.writeText(state.origin+'/');toast(tr("Staff URL copied"))}
+  try{await navigator.clipboard.writeText(staffAddress());toast(tr("Staff URL copied"))}
   catch{toast(tr("Copy the address shown under Web access"))}
   return
  }

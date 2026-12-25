@@ -133,7 +133,7 @@ const int PanelPort=40120;
    .SelectMany(n=>n.GetIPProperties().UnicastAddresses).Select(x=>x.Address.ToString())
    .Where(Address).Distinct().ToArray();
  }
- static string RuleId(){return (LegacyLayout?"BMConsole-":"VxConsole-")+Hash(Path.GetFullPath(Home).ToLowerInvariant()).Substring(0,20);}
+ static string RuleId(){return (LegacyLayout?"BMConsole-":C!=null&&C.B("legacyPanelRule")?"VxConsole-":"VxAdmin-")+Hash(Path.GetFullPath(Home).ToLowerInvariant()).Substring(0,20);}
  static string RuleScript(string[] ips){
   bool remove=ips.Length==0;
   bool network=ips.Length==1&&ips[0]=="Any";
@@ -141,7 +141,7 @@ const int PanelPort=40120;
   // All dynamic values are generated hex or canonical IPv4 literals. No user-provided script paths.
   string ps="$ErrorActionPreference='Stop';try {"+
    "Import-Module (Join-Path $PSHOME 'Modules\\NetSecurity\\NetSecurity.psd1') -Force;"+
-   "$id='"+RuleId()+"';$label='VxConsole staff HTTPS (TCP 40120)';"+
+   "$id='"+RuleId()+"';$label='VxAdmin staff HTTPS (TCP 40120)';"+
    "$rule=Get-NetFirewallRule -PolicyStore PersistentStore -Name $id -ErrorAction SilentlyContinue;"+
    "if($rule -and $rule.DisplayName -ne $label){throw 'Name in use'};";
   if(remove)ps+="if($rule){Remove-NetFirewallRule -PolicyStore PersistentStore -Name $id};";
@@ -198,7 +198,7 @@ const int PanelPort=40120;
    Backup(path);
   }
   using(var key=new RSACng(3072)){
-   var req=new CertificateRequest("CN="+(host.Length<=64?host:"VxConsole"),key,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
+   var req=new CertificateRequest("CN="+(host.Length<=64?host:"VxAdmin"),key,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
    var names=new SubjectAlternativeNameBuilder();
    if(Address(host))names.AddIpAddress(IPAddress.Parse(host));else names.AddDnsName(host);
    names.AddIpAddress(IPAddress.Loopback);req.CertificateExtensions.Add(names.Build());
@@ -551,7 +551,7 @@ const int PanelPort=40120;
   string node=a.S("node");
   if(!DockerNode&&node!=""&&!a.B("nodeAdmin"))return ForwardWeb(node,false,"",ip,h,a,ref extra);
   bool secure=Origin.StartsWith("https://",StringComparison.OrdinalIgnoreCase);
-  var cookie=(secure?"__Host-":"")+(LegacyLayout?"bmconsole":"vxconsole")+(DockerNode?"-"+DockerId:"");
+  var cookie=(secure?"__Host-":"")+(LegacyLayout?"bmconsole":"vxadmin-fleet")+(DockerNode?"-"+DockerId:"");
   var flags="; Path=/; HttpOnly; SameSite=Strict"+(secure?"; Secure":"");
   string id=Hash(Regex.Match(Header(h,"cookie"),@"(?:^|;\s*)"+cookie+@"=([0-9a-f]{64})(?:;|$)").Groups[1].Value);
   var op=a.S("op");

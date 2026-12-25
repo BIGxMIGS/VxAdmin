@@ -71,7 +71,7 @@ try{
   $source=Join-Path $PSScriptRoot 'Manager'
   $units+=@('Distribution','Locations')
  }
- $files=$units | ForEach-Object { Join-Path $source ($_+'.cs') }
+ $files=$units | ForEach-Object { if($_ -eq 'Maintenance'){Join-Path $PSScriptRoot 'Maintenance.cs'}else{Join-Path $source ($_+'.cs')} }
  Add-Type -Path $files -ReferencedAssemblies System.Web.Extensions,System.Net.Http,System.IO.Compression,System.Security,System,System.Core,System.Xml
  Write-Host ($ui.'Keep this window open. Restart with Start VxAdmin.bat.'[$idx]) -ForegroundColor Cyan
  exit [BM]::Run($source,$env:VX_ACTION)

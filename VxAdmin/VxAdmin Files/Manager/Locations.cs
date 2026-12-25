@@ -23,14 +23,15 @@ if($d.ShowDialog() -eq 'OK'){[Convert]::ToBase64String([Text.Encoding]::UTF8.Get
   return O("root",node.S("root"),"data",node.S("data"),"resources",P(node.S("data"),"resources"),"canEdit",local&&node.B("native"));
  }
  static string DeleteRules(D n){
+  string prefix=n.B("legacyRules")?"VxConsole":"VxAdmin";
   string id=n.S("id");int port=(int)n.N("port");
   Must(HexId(id,32)&&port>=1024&&port<=65535,"Invalid game rule");
   return "$ErrorActionPreference='Stop';try{Import-Module (Join-Path $PSHOME 'Modules\\NetSecurity\\NetSecurity.psd1') -Force;"+
    "$exe=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('"+Convert.ToBase64String(U.GetBytes(FirewallProgram(n)))+"'));"+
    "$port="+port+";$remove=@();$existing=@(Get-NetFirewallRule -PolicyStore PersistentStore);foreach($proto in @('TCP','UDP')){"+
-   "$id='VxConsole-game-"+id+"-'+$proto;$rule=$existing|Where-Object Name -eq $id;if(!$rule){continue};"+
+   "$id='"+prefix+"-game-"+id+"-'+$proto;$rule=$existing|Where-Object Name -eq $id;if(!$rule){continue};"+
    "$filter=$rule|Get-NetFirewallPortFilter;$app=$rule|Get-NetFirewallApplicationFilter;"+
-   "if($rule.DisplayName -ne ('VxConsole VI:MP '+$proto+' '+$port) -or $rule.Direction -ne 'Inbound' -or $rule.Action -ne 'Allow' -or $app.Program -ne $exe -or $filter.Protocol -ne $proto -or ($filter.LocalPort -join ',') -ne [string]$port){throw 'Unexpected firewall rule'};$remove+=$id};"+
+   "if($rule.DisplayName -ne ('"+prefix+" VI:MP '+$proto+' '+$port) -or $rule.Direction -ne 'Inbound' -or $rule.Action -ne 'Allow' -or $app.Program -ne $exe -or $filter.Protocol -ne $proto -or ($filter.LocalPort -join ',') -ne [string]$port){throw 'Unexpected firewall rule'};$remove+=$id};"+
    "foreach($id in $remove){Remove-NetFirewallRule -PolicyStore PersistentStore -Name $id};"+
    "if($remove.Count -and (Get-NetFirewallRule -PolicyStore PersistentStore | Where-Object {$remove -contains $_.Name})){throw 'Removal failed'};exit 0}catch{exit 1}";
  }
@@ -47,7 +48,7 @@ if($d.ShowDialog() -eq 'OK'){[Convert]::ToBase64String([Text.Encoding]::UTF8.Get
   var backup=Folder(P(Priv,"deleted",id+"-"+Id()));
   bool moved=false,removed=false;
   bool owned=n.S("data")==P(root,"server")&&root==n.S("initial")&&Path.GetDirectoryName(root)==ServerDirectory()&&Path.GetFileName(root).EndsWith(" - "+id.Substring(0,8),StringComparison.Ordinal);
-  if(owned)Must(Read(Safe(P(root,"server","resources","VxConsole","bridge.json"))).S("key")==Read(P(dir,"private","config.json")).S("key"),"Server folder identity changed");
+  if(owned)Must(Read(Safe(P(root,"server","resources","VxAdmin","bridge.json"))).S("key")==Read(P(dir,"private","config.json")).S("key"),"Server folder identity changed");
   if(!n.B("native")){
    var info=InspectContainer(n.S("cid"),id);Must(!info.Obj("State").B("Running"),"Stop the container first");
   }
@@ -71,9 +72,10 @@ if($d.ShowDialog() -eq 'OK'){[Convert]::ToBase64String([Text.Encoding]::UTF8.Get
   var n=manager?new D():Record(id);
   if(op=="fleetLocations"){Must(!manager);return Locations(n,local);}
   if(op=="fleetBrowse"){Must(local&&!manager&&n.B("native"),"Use the local Windows desktop");return PickDirectory();}
+  if(op=="fleetUpdates"||op=="fleetInstall")Must(manager,"Update VxAdmin from the main panel.");
   if(op=="fleetUpdates"){
-   var rel=Latest(manager,channel);
-   var current=manager?"v"+Version:n.Obj("console").S("tag");
+   var rel=LatestBuild(channel);
+   var current="v"+Version;
    return O("tag",rel.S("tag"),"digest",rel.S("digest"),"newer",Number(rel.S("tag"))>Number(current),"current",current);
   }
   Must(a.B("confirmed"),"Confirm the operation first");
@@ -96,21 +98,15 @@ if($d.ShowDialog() -eq 'OK'){[Convert]::ToBase64String([Text.Encoding]::UTF8.Get
     next.Set("root",root).Set("data",data);
     bool portRule=n.B("managedRules")&&n.S("root")!=root;
     if(portRule)Unfirewall(n);
-    try{ReplaceServer(n,next,false);}catch{if(portRule)GameFirewall(id,(int)n.N("port"));throw;}
+    try{ReplaceServer(n,next);}catch{if(portRule)GameFirewall(id,(int)n.N("port"));throw;}
     if(portRule){next.Set("firewallNote",GameFirewall(id,(int)n.N("port")));Save(RecordPath(id),next);}
     return "Locations saved. No files moved.";
    }
    Must(op=="fleetInstall");
-   var release=Latest(manager,channel);
+   var release=LatestBuild(channel);
    Must(release.S("tag")==a.S("tag")&&release.S("digest")==a.S("digest"),"Release changed. Check for updates again.");
-   Must(Number(release.S("tag"))>Number(manager?Version:n.Obj("console").S("tag")),"Already up to date");
-   if(manager){
-    Must(NodeFiles().All(f=>!CallNode(Read(f).S("id"),O("action","summary")).B("running")),"Stop all managed games before updating VxAdmin");
-    return InstallManager(release);
-   }
-   next.Set("console",ConsoleBuild(channel,release)).Set("channel",channel);
-   ReplaceServer(n,next,true);
-   return "Updated VxConsole for "+n.S("name")+" only. Start this server to play.";
+   Must(Number(release.S("tag"))>Number(Version),"Already up to date");
+   return InstallManager(release);
   }finally{lock(FleetLock){Provision="";FleetResult="";}}
  }
 }

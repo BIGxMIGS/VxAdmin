@@ -28,7 +28,7 @@ public static partial class BM {
   string body=Regex.Replace(line.Trim(),@"^(#|//)\s*","");
   if(Regex.IsMatch(body,@"(?i)^setr?\s+vimp_big_map_key\s+""?\w{1,12}""?$"))return false;
   return Regex.IsMatch(line,@"(?i)passw(?:or)?d|passphrase|secret|token|credential|webhook|(?:api|license|private|access|auth|encryption)[_-]?key|connection[_-]?string|identifier[.:]|bearer\s|://[^/\s]*@|[a-f0-9]{32,}|-----BEGIN|(?:^|\s)(?:setr?|sets)\s+\S*(?:_key|_pwd|_dsn)\s")||
-   Regex.IsMatch(body,@"(?i)^(?:ensure|start|stop|restart)\s+[""']?(?:VxConsole|bm_console)\b");
+   Regex.IsMatch(body,@"(?i)^(?:ensure|start|stop|restart)\s+[""']?(?:VxAdmin|bm_console)\b");
  }
  static D Editor(D a){
   string path=Safe(P(Data,"server.cfg"));Must(new FileInfo(path).Length<=512000,"server.cfg exceeds 500 KB");
@@ -39,7 +39,7 @@ public static partial class BM {
   var original=lines.Select(s=>s.TrimEnd('\n','\r')).ToArray();
   if(a.S("op")=="cfgRead"){
    var visible=original.Select(s=>Sensitive(s)?null:s).ToArray();
-   var masked=original.Select((s,i)=>visible[i]!=null?"":Regex.Match(s,@"(?i)^\s*(?:#\s*)?(?:set[rs]?\s+(?:sv_password|vimp_session_token)|ensure\s+(?:VxConsole|bm_console))\b").Value.Trim()).ToArray();
+   var masked=original.Select((s,i)=>visible[i]!=null?"":Regex.Match(s,@"(?i)^\s*(?:#\s*)?(?:set[rs]?\s+(?:sv_password|vimp_session_token)|ensure\s+(?:VxAdmin|bm_console))\b").Value.Trim()).ToArray();
    return O("revision",revision,"lines",visible,"masked",masked);
   }
   Must(a.S("revision")==revision,"server.cfg changed. Reload and review again.");

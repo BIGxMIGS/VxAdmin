@@ -22,23 +22,6 @@ using System.Security.Principal;
 using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
- // Windows PowerShell 5.1 may pass socket handles to Notepad or the game.
- [System.Runtime.InteropServices.DllImport("kernel32.dll",SetLastError=true)]
- static extern bool SetHandleInformation(IntPtr handle,uint mask,uint flags);
- static readonly List<System.Net.Sockets.TcpListener> BoundPorts=new List<System.Net.Sockets.TcpListener>();
- static void OwnSocket(System.Net.Sockets.Socket socket){
-  if(Environment.OSVersion.Platform==PlatformID.Win32NT&&!SetHandleInformation(socket.Handle,1,0))
-   throw new System.ComponentModel.Win32Exception();
- }
- static void ReleasePorts(){
-  lock(BoundPorts){
-   foreach(var server in BoundPorts)try{server.Stop();}catch{}
-   BoundPorts.Clear();
-  }
- }
-
-
-
  static bool UnixHost {get{return Environment.OSVersion.Platform==PlatformID.Unix;}}
  static TcpListener BridgeListener;
  static bool NativeNode;
@@ -77,10 +60,14 @@ public static partial class BM {
   return info=="linux/amd64"?"x64":"arm64";
  }
  static bool HexId(string value,int n){return value!=null&&value.Length==n&&Regex.IsMatch(value,@"\A[a-f0-9]+\z");}
+ static string ContainerOwner(D row){
+  var labels=row.Obj("Config").Obj("Labels");string id=labels.S("io.vxadmin.node");
+  return id!=""?id:labels.S("io.vxconsole.node");
+ }
  static D InspectContainer(string cid,string node){
   Must(HexId(cid,64),"Invalid container ID");
   var row=(D)Parse(Docker(8,"Container unavailable. Check Docker Desktop and the original container.","inspect","--type","container","--format","{{json .}}",cid));
-  Must(row.S("Id")==cid&&(node==""||row.Obj("Config").Obj("Labels").S("io.vxconsole.node")==node),"Wrong container identity");
+  Must(row.S("Id")==cid&&(node==""||ContainerOwner(row)==node),"Wrong container identity");
   return row;
  }
  static string StatusId(D state){
@@ -129,9 +116,9 @@ public static partial class BM {
   Home=init.S("home");Origin=init.S("origin");Url=new Uri(Origin);Locale=init.S("locale");
   DockerTitle=node.S("name");DockerId=node.S("id");ContainerId=node.S("cid");
   Priv=Folder(P(init.S("path"),"private"));Config=P(Priv,"config.json");StateFile=P(Priv,"state.json");
-  Template=P(Home,"resource","VxConsole");LoadCommunity();
-  Root=Safe(node.S("root"));Data=Safe(node.S("data"));Target=Safe(P(Data,"resources","VxConsole"));
-  NativeNode=node.B("native");if(!NativeNode)Template=P(Home,"docker-template");Exe=P(Root,NativeNode&&!UnixHost?"vimp-server.exe":"vimp-server");Manager=NativeNode?"":"docker";
+  Template=P(Home,"resource","VxAdmin");LoadCommunity();
+  Root=Safe(node.S("root"));Data=Safe(node.S("data"));Target=Safe(P(Data,"resources","VxAdmin"));
+  NativeNode=node.B("native");if(!NativeNode)Template=init.S("containerTemplate");Exe=P(Root,NativeNode&&!UnixHost?"vimp-server.exe":"vimp-server");Manager=NativeNode?"":"docker";
   bool fresh=!File.Exists(Config);
   C=fresh?O("accounts",new L{Account("Fleet owner",Token(),"owner")},"key",Token(),"allowedIPs",new L()):Read(Safe(Config));
   if(NativeNode)C.Set("args",new L{"--cfg",P(Data,"server.cfg")}).Set("recover",true);

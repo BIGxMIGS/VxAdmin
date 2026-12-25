@@ -74,7 +74,7 @@ public static partial class BM {
    byte[] salt=U.GetBytes(Key);
    if(protect)return Convert.ToBase64String(ProtectedData.Protect(U.GetBytes(value),salt,DataProtectionScope.CurrentUser));
    return U.GetString(ProtectedData.Unprotect(Convert.FromBase64String(value),salt,DataProtectionScope.CurrentUser));
-  }catch{throw new Notice("Re-enter the bot token under the Windows account running VxConsole.");}
+  }catch{throw new Notice("Re-enter the bot token under the Windows account running VxAdmin.");}
  }
  static object DiscordGet(D cfg,string member){
   string guild=cfg.S("guild");

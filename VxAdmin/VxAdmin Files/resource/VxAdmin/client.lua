@@ -1,4 +1,4 @@
-local VxAdmin = VxAdmin or BMConsole or {}
+local VxAdmin = VxAdmin or VxConsole or BMConsole or {}
 local active = false
 local function close()
     active = false

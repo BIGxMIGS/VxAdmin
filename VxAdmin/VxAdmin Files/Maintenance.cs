@@ -179,32 +179,88 @@ public static partial class BM {
   }
  }
  static readonly string[] ManagerFiles={"Start.ps1","Core.cs","Access.cs","Host.cs","Panel.cs","Maintenance.cs","Resources.cs","Editor.cs","permissions.cfg","README.md"};
+ // Only distribution files belong here. Server data and private directories are never release destinations.
+ static IEnumerable<string> BuildPaths(){
+  yield return "Start VxAdmin.bat";
+  yield return "README.md";
+  const string root="VxAdmin Files/";
+  foreach(var name in new[]{"Core.cs","Access.cs","Host.cs","Panel.cs","Maintenance.cs","Resources.cs","Editor.cs","permissions.cfg","README.md"}){
+   yield return root+name;
+   if(name!="Maintenance.cs")yield return root+"Manager/"+name;
+  }
+  yield return root+"Start.ps1";
+  foreach(var name in ResourceFiles)yield return root+"resource/VxAdmin/"+name;
+  foreach(var name in new[]{"Distribution.cs","Locations.cs","Integration.json","Managed.txt","ui/app.js","ui/index.html","ui/style.css"})if(name!="Maintenance.cs")yield return root+"Manager/"+name;
+ }
+ static byte[] BridgeBytes(string name,byte[] data,bool native){
+  if(native||name!="server.lua")return data;
+  var lua=U.GetString(data);
+  Must(lua.Contains("http://127.0.0.1:"),"Unsupported container bridge");
+  return U.GetBytes(lua.Replace("http://127.0.0.1:","http://host.docker.internal:"));
+ }
+ static void UpdateBuild(string install,byte[] bytes,string tag,Dictionary<string,bool> targets,Func<bool> ready){
+  var files=new Dictionary<string,byte[]>(StringComparer.OrdinalIgnoreCase);
+  var original=new Dictionary<string,byte[]>(StringComparer.OrdinalIgnoreCase);
+  using(var zip=new ZipArchive(new MemoryStream(bytes),ZipArchiveMode.Read)){
+   foreach(var rel in BuildPaths()){
+    var data=Entry(zip,"VxAdmin/"+rel,3000000);
+    if(rel.EndsWith("/Core.cs"))Must(U.GetString(data).Contains("Version=\""+tag.Substring(1)+"\""),"VxAdmin version mismatch");
+    if(rel.EndsWith("/fxmanifest.lua"))Must(U.GetString(data).Contains("version '"+tag.Substring(1)+"'"),"Bridge version mismatch");
+    files.Add(Safe(P(install,rel)),data);
+   }
+  }
+  foreach(var target in targets){
+   foreach(var name in ResourceFiles.Where(n=>n!="config.lua")){
+    string source=Safe(P(install,"VxAdmin Files","resource","VxAdmin",name)),dest=Safe(P(target.Key,name));
+    var expected=BridgeBytes(name,File.ReadAllBytes(source),target.Value);
+    Must(File.Exists(dest)&&File.ReadAllBytes(dest).SequenceEqual(expected),"Local VxAdmin changes detected in "+dest+". Review before updating.");
+    files.Add(dest,BridgeBytes(name,files[source],target.Value));
+   }
+  }
+  Must(ready(),"Stop all games and wait for maintenance first.");
+  var dir=Folder(P(Priv,"build-backups",Id()));
+  var index=new D();
+  foreach(var item in files){
+   string dest=item.Key;
+   if(!File.Exists(dest)){
+    Must(dest.StartsWith(Safe(P(install,"VxAdmin Files","Manager","ui"))+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase),"Missing VxAdmin file: "+dest);
+    original.Add(dest,null);continue;
+   }
+   var old=File.ReadAllBytes(dest);
+   original.Add(dest,old);
+   var key=original.Count.ToString();
+   Write(P(dir,key),old);index[key]=dest;
+  }
+  Save(P(dir,"paths.json"),index);
+  var changed=new List<string>();
+  try{
+   foreach(var item in files){
+    if(original[item.Key]==null){
+     Folder(Path.GetDirectoryName(item.Key));
+     using(var created=new FileStream(item.Key,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+      changed.Add(item.Key);created.Write(item.Value,0,item.Value.Length);created.Flush(true);
+     }
+     continue;
+    }
+    if(original[item.Key].SequenceEqual(item.Value))continue;
+    Must(File.ReadAllBytes(item.Key).SequenceEqual(original[item.Key]),"Files changed during update");
+    Write(item.Key,item.Value);changed.Add(item.Key);
+   }
+   Must(ready(),"Server state changed during update");
+   Pending=true;
+  }catch{
+   foreach(var dest in changed.AsEnumerable().Reverse())if(original[dest]==null)File.Delete(dest);else Write(dest,original[dest]);
+   throw;
+  }
+ }
+
  static void Self(D a){
+  Must(!C.B("dockerOnly"),"Use VxAdmin updates on the Servers page.");
   string tag=a.S("tag");
   Must(!Running()&&Retry==0&&tag!=""&&Maintenance().S("consoleTag")==tag&&a.S("commit")==PanelRelease.S("commit"),"Stop VI:MP and review the latest release");
   Must(Read(Safe(P(Target,"bridge.json"))).S("key")==Key,"Check bridge pairing");
-  var files=new Dictionary<string,byte[]>();
-  using(var zip=new ZipArchive(new MemoryStream(Archive(Repo,PanelRelease,12000000)),ZipArchiveMode.Read)){
-   foreach(var f in ManagerFiles.Concat(ResourceFiles.Select(x=>"resource/VxAdmin/"+x))){
-    var b=Entry(zip,"VxAdmin/VxAdmin Files/"+f,2000000);files[Safe(P(Home,LegacyLayout?f.Replace("resource/VxAdmin/","resource/bm_console/"):f))]=b;
-    if(f.StartsWith("resource/")&&!f.EndsWith("/config.lua"))files[Safe(P(Target,f.Substring("resource/VxAdmin/".Length)))]=b;
-   }
-  }
-  // Normalize both sides of the ZIP-to-Windows lookup before creating backups.
-  byte[] core,manifest;
-  Must(files.TryGetValue(Safe(P(Home,"Core.cs")),out core),"Missing panel code in release");
-  Must(files.TryGetValue(Safe(P(Home,"resource",LegacyLayout?"bm_console":"VxAdmin","fxmanifest.lua")),out manifest),"Missing resource manifest in release");
-  Must(U.GetString(core).Contains("Version=\""+tag.Substring(1)+"\"")&&U.GetString(manifest).Contains("version '"+tag.Substring(1)+"'"),"Version mismatch");
-  string dir=Folder(P(Priv,"self-backups",Id()));var backups=new Map();
-  foreach(var item in files){
-   var dest=item.Key;var backup=P(dir,(dest.StartsWith(Home+"\\",StringComparison.OrdinalIgnoreCase)?"manager\\"+dest.Substring(Home.Length+1):"resource\\"+dest.Substring(Target.Length+1)));
-   Folder(Path.GetDirectoryName(backup));File.Copy(dest,backup);backups.Add(dest,backup);
-  }
-  var changed=new List<string>();
-  try{
-   foreach(var item in files){Must(!Running()&&Hash(File.ReadAllBytes(item.Key))==Hash(File.ReadAllBytes(backups[item.Key])),"Local files changed");Write(item.Key,item.Value);changed.Add(item.Key);}
-   Pending=true;
-  }catch{foreach(var f in changed)Write(f,File.ReadAllBytes(backups[f]));throw;}
+  UpdateBuild(Path.GetDirectoryName(Home),Archive(Repo,PanelRelease,24000000),tag,
+    new Dictionary<string,bool>{{Target,true}},()=>!Running()&&Retry==0);
  }
  static void AutoCheck(){
   lock(Gate){if(Busy||Stopping||Pending)return;Busy=true;}

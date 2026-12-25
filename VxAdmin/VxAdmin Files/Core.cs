@@ -23,7 +23,7 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.3.2", Repo="BIGxMIGS/VxAdmin";
+ const string Version="0.3.3", Repo="BIGxMIGS/VxAdmin";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();
@@ -578,6 +578,42 @@ static string ExistingData(string input){
  static void LoginFile(string name,string password){
   Write(P(Priv,"first-login.txt"),U.GetBytes("VxAdmin\r\n"+Origin+"\r\n\r\n"+T("Username:")+" "+name+"\r\n"+T("Password:")+" "+password+"\r\n\r\n"+T("Save these before signing in. This file is removed after the owner signs in.")+"\r\n"));
  }
+ // One-time overlay from the published 0.3.2 ZIP. Only replace known, unedited files.
+ static void Upgrade032(){
+  if(LegacyLayout||Version!="0.3.3")return;
+  var manifest=Safe(P(Target,"fxmanifest.lua"));
+  if(!File.Exists(manifest)||!File.ReadAllText(manifest,U).Contains("version '0.3.2'"))return;
+  CheckExistingStopped();
+  Must(Read(Safe(P(Target,"bridge.json"))).S("key")==Key,"Check VxAdmin pairing before upgrading.");
+  var prior=new Map{
+   {"client.lua","46f9a2674d4f7167798af7773b7266c43f926db7e01e71b88bd00ae8613fd01c"},
+   {"ui/index.html","03ff3392adde9c76cd6960d277087fd15e093d12da82ac9e3bc8ab755e92f03f"},
+   {"ui/app.js","cdee204b05f0bc3136ee6e2c261a1ec187302366e30a4067e05936119caeb0f5"},
+   {"fxmanifest.lua","31064845a6354a51850f105e6f0b5e9c2c75be97da7bb082c2eb474c793c5a9c"}
+  };
+  var pending=new List<string>();
+  foreach(var rel in prior.Keys.OrderBy(k=>k=="fxmanifest.lua"?1:0)){
+   var file=Safe(P(Target,rel));
+   if(!File.Exists(file))continue;
+   var hash=Hash(File.ReadAllBytes(file));
+   if(hash==Hash(File.ReadAllBytes(Safe(P(Template,rel)))))continue;
+   Must(hash==prior[rel],"Local VxAdmin edits detected in "+rel+". Back up the edits and restore the original v0.3.2 file before upgrading.");
+   pending.Add(rel);
+  }
+  var backup=Folder(P(Priv,"migration-backups",Id()));
+  foreach(var rel in pending){
+   Folder(Path.GetDirectoryName(P(backup,rel)));
+   File.Copy(Safe(P(Target,rel)),P(backup,rel));
+  }
+  var changed=new List<string>();
+  try{
+   foreach(var rel in pending){
+    var file=Safe(P(Target,rel));
+    Must(Hash(File.ReadAllBytes(file))==prior[rel],"VxAdmin files changed during upgrade");
+    Write(file,File.ReadAllBytes(Safe(P(Template,rel))));changed.Add(rel);
+   }
+  }catch{foreach(var rel in changed)Write(P(Target,rel),File.ReadAllBytes(P(backup,rel)));throw;}
+ }
  static void Boot(string mode){
   LoadCommunity();Config=P(Priv,"config.json");StateFile=P(Priv,"state.json");Template=P(Home,"resource","VxAdmin");
   if(!File.Exists(Config)){Must(mode!="network"&&mode!="account"&&mode!="remove"&&mode!="deploy","Run VxAdmin once to install it.");First(mode);}
@@ -597,6 +633,7 @@ static string ExistingData(string input){
    }
    if(mode=="remove"){Uninstall();return;}
    if(mode=="deploy"){Redeploy();return;}
+   if(mode=="desktop"||mode=="start"||mode=="panel")Upgrade032();
    try{Install(false);}catch(Exception e){Console.WriteLine(T("Bridge needs attention. ")+T(e.Message));}
   }
   State=File.Exists(StateFile)?Read(StateFile):new D();
