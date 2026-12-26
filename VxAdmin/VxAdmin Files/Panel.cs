@@ -1097,6 +1097,7 @@ static void RecordPlayer(string id,string who,string op,string text){
    lock(Gate)return TicketChange(a,StaffIdentity(who,actorRef),who,true,rights.Contains("owner"));
   }
   if(op=="profile"||op=="playerNote")return Profile(who,rights,a);
+  if(op=="resourceCommands"){need("resourceView");return ResourceCommands(a.S("name"));}
   if(op=="state")return Status(who,rights,a,game,actorRef);
   if(new[]{"discordConnect","discordRefresh","discordRemove","saveWhitelist","accessAdd","accessRemove","saveMessages"}.Contains(op))return CommunityAction(who,rights,a,game);
   if(new[]{"discordMap","webCreate","webRole","webRemove","groupSave","groupDelete","memberRemove","memberAssign"}.Contains(op)){

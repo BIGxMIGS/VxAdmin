@@ -36,6 +36,102 @@ public static partial class BM {
   var hits=FindDirs(ResourcesRoot()).Where(x=>Path.GetFileName(x)==name).ToArray();
   Must(hits.Length==1,"Expected one installed resource with this name");return Safe(hits[0]);
  }
+ // Read declarations only. Never evaluate resource code or return source lines.
+ static readonly Regex InputTokens=new Regex(
+  @"--\[(?<eq>=*)\[[\s\S]*?\]\k<eq>\]|--[^\r\n]*|//[^\r\n]*|/\*[\s\S]*?\*/|\[(?<br>=*)\[[\s\S]*?\]\k<br>\]|""(?:\\.|[^""\\\r\n])*""|'(?:\\.|[^'\\\r\n])*'|[a-zA-Z_0-9]+|[^\s]",
+  RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(300));
+ static string InputLiteral(string token){
+  return token.Length>2&&(token[0]=='\''||token[0]=='"')?token.Substring(1,token.Length-2):"";
+ }
+ static string VirtualKeyLabel(string token){
+  int n;bool hex=token.StartsWith("0x",StringComparison.OrdinalIgnoreCase);
+  if(!Int32.TryParse(hex?token.Substring(2):token,hex?NumberStyles.HexNumber:NumberStyles.Integer,CultureInfo.InvariantCulture,out n)||n<1||n>255)return "";
+  if(n>=48&&n<=57||n>=65&&n<=90)return ((char)n).ToString();
+  if(n>=112&&n<=135)return "F"+(n-111);
+  if(n>=96&&n<=105)return "NUMPAD"+(n-96);
+  switch(n){
+   case 9:return "TAB";case 13:return "ENTER";case 16:return "SHIFT";case 17:return "CTRL";
+   case 18:return "ALT";case 32:return "SPACE";case 36:return "HOME";case 46:return "DELETE";
+   default:return "VK 0x"+n.ToString("X2");
+  }
+ }
+ static object ResourceCommands(string name){
+  var dir=OwnResource(name)?Safe(Target):ResourceDir(name);
+  Must(Directory.Exists(dir)&&String.Equals(Path.GetFileName(dir),name,StringComparison.OrdinalIgnoreCase),"Resource unavailable");
+  var commands=new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+  var keys=new SortedDictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+  var commandDefaults=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+  bool commandFromConfig=false;
+  var folders=new Stack<string>();folders.Push(dir);
+  bool partialScan=false;int entries=0,bytes=0;
+  var watch=Stopwatch.StartNew();
+  while(folders.Count>0&&entries<1500&&bytes<6000000&&watch.ElapsedMilliseconds<1200){
+   foreach(var path in Directory.EnumerateFileSystemEntries(folders.Pop())){
+    if(++entries>=1500||bytes>=6000000||watch.ElapsedMilliseconds>=1200){partialScan=true;break;}
+    var attr=File.GetAttributes(path);
+    if((attr&FileAttributes.ReparsePoint)!=0)continue;
+    var file=Path.GetFileName(path);
+    if((attr&FileAttributes.Directory)!=0){
+     if(!file.StartsWith(".")&&file!="node_modules"&&file!="vendor"&&file!="ui"&&file!="html")folders.Push(path);
+     continue;
+    }
+    if(!Regex.IsMatch(file,@"(?i)\.(lua|js|mjs|ts|cs)$"))continue;
+    if(new FileInfo(path).Length>1000000){partialScan=true;continue;}
+    var text=File.ReadAllText(Safe(path));bytes+=text.Length*2;
+    bool own=OwnResource(name);
+    bool config=file=="config.lua"||file=="shared.lua";
+    if(!text.Contains("Register")&&!text.Contains("[Command")&&!config)continue;
+    try{
+     var t=InputTokens.Matches(text).Cast<Match>().Select(m=>m.Value)
+      .Where(x=>!x.StartsWith("--")&&!x.StartsWith("//")&&!x.StartsWith("/*")).ToArray();
+     for(int i=0;i+2<t.Length;i++){
+      if(config&&String.Equals(t[i],"command",StringComparison.OrdinalIgnoreCase)&&t[i+1]=="="){
+       var value=InputLiteral(t[i+2]).TrimStart('/');
+       if(Regex.IsMatch(value,@"^[\w:-]{1,64}$"))commandDefaults.Add(value);
+      }
+      if(own&&file=="config.lua"&&t[i+1]=="="&&Regex.IsMatch(t[i],@"^(Keybind|FullConsoleKey|noclip|reviveSelf|revivePlayer|forward|back|left|right|rise|descend|fast)$")){
+       var v=InputLiteral(t[i+2]);
+       if(Regex.IsMatch(v,@"^[a-zA-Z0-9_]{1,22}$"))keys[t[i]]=v.ToUpperInvariant();
+      }
+      if(own&&file=="server.lua"&&t[i]=="commands"&&t[i+1]=="="&&t[i+2]=="{"){
+       for(int j=i+3,level=1;j+2<t.Length&&level>0;j++){
+        if(t[j]=="{")level++;else if(t[j]=="}")level--;
+        else if(level==1&&t[j+1]=="="&&t[j+2]=="{"&&Regex.IsMatch(t[j],@"^\w{1,64}$"))commands.Add(t[j]);
+       }
+      }
+      if(t[i+1]!="(")continue;
+      bool cmd=t[i]=="RegisterCommand"||t[i]=="Command"&&i>0&&t[i-1]=="[";
+      bool raw=t[i]=="RegisterRawKeymap";
+      if(!cmd&&!raw&&t[i]!="RegisterKeyMapping")continue;
+      string action=InputLiteral(t[i+2]).TrimStart('/');
+      if(!Regex.IsMatch(action,@"^[+\-]?[\w.:-]{1,64}$")||i+3>=t.Length||t[i+3]!=","&&t[i+3]!=")"){
+       if(cmd&&i+5<t.Length&&t[i+3]=="."&&String.Equals(t[i+4],"command",StringComparison.OrdinalIgnoreCase)&&t[i+5]==",")commandFromConfig=true;
+       else if(!own)partialScan=true;
+       continue;
+      }
+      if(cmd){if(!action.StartsWith("+")&&!action.StartsWith("-"))commands.Add(action);continue;}
+      int depth=0,arg=1;
+      for(int j=i+3;j<t.Length&&j<i+500;j++){
+       if(t[j]=="("||t[j]=="{"||t[j]=="[")depth++;
+       else if(t[j]==")"||t[j]=="}"||t[j]=="]"){if(--depth<0)break;}
+       else if(depth==0&&t[j]==","&&++arg==4&&j+2<t.Length){
+        string key=raw?VirtualKeyLabel(t[j+1]):InputLiteral(t[j+1]).ToUpperInvariant();
+        if((t[j+2]==")"||t[j+2]==",")&&Regex.IsMatch(key,@"^[A-Z0-9_ .+\-]{1,24}$"))keys[action]=key;
+        else partialScan=true;
+        break;
+       }
+      }
+     }
+    }catch(RegexMatchTimeoutException){partialScan=true;}
+   }
+  }
+  if(commandFromConfig){
+   if(commandDefaults.Count==1)commands.Add(commandDefaults.First());
+   else partialScan=true;
+  }
+  if(commands.Count>200||keys.Count>200||folders.Count>0)partialScan=true;
+  return O("commands",commands.Take(200).ToArray(),"keys",keys.Take(200).Select(x=>O("action",x.Key,"key",x.Value)).ToArray(),"partial",partialScan);
+ }
  static string Small(string file){return File.Exists(Safe(file))&&new FileInfo(file).Length<500000?File.ReadAllText(file):"";}
  static D Metadata(string dir){
   string text=Small(P(dir,"fxmanifest.lua"))+"\n"+Small(P(dir,"__resource.lua"));

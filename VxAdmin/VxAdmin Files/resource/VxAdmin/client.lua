@@ -9,7 +9,14 @@ local flying,untilMs,held=nil,0,{}
 local vk={TAB=9,SHIFT=16,CTRL=17,ALT=18,SPACE=32,INSERT=45,HOME=36,END=35,LEFT=37,UP=38,RIGHT=39,DOWN=40}
 for n=65,90 do vk[string.char(n)]=n end
 for n=48,57 do vk[string.char(n)]=n end
-for n=1,12 do vk['F'..n]=111+n end
+for n=96,105 do vk['NUMPAD'..(n-96)]=n end
+for name,code in pairs({
+    BACK=8,ENTER=13,CAPSLOCK=20,PAGEUP=33,PAGEDOWN=34,DELETE=46,
+    NUMPADMULTIPLY=106,NUMPADADD=107,NUMPADSUBTRACT=109,NUMPADDECIMAL=110,NUMPADDIVIDE=111,
+    NUMLOCK=144,SCROLLLOCK=145,SEMICOLON=186,EQUAL=187,COMMA=188,MINUS=189,PERIOD=190,
+    SLASH=191,BACKQUOTE=192,BRACKETLEFT=219,BACKSLASH=220,BRACKETRIGHT=221,QUOTE=222,INTLBACKSLASH=226
+}) do vk[name]=code end
+for n=1,24 do vk['F'..n]=111+n end
 local shortcuts=VxAdmin.Shortcuts or {}
 local defaults={panel=VxAdmin.Keybind or '',switch=VxAdmin.FullConsoleKey, noclip=shortcuts.noclip or '',reviveSelf=shortcuts.reviveSelf or '',revivePlayer=shortcuts.revivePlayer or ''}
 if defaults.switch==nil then defaults.switch='TAB' elseif defaults.switch==false then defaults.switch='' end
@@ -27,7 +34,7 @@ local function normalize(t)
         if key~='' then
             if not vk[key] or used[key] then return nil end
             used[key]=true
-        elseif movement[name] then return nil end
+        end
         clean[name]=key
     end
     return clean
@@ -68,7 +75,7 @@ applyBindings((valid and normalize(stored)) or normalize(defaults) or {panel='F1
 RegisterNUICallback('bindings',function(data,cb)
     if not active then cb({error='Open the staff menu first.'}) return end
     local t=normalize(data.reset and defaults or data.keys)
-    if not t then cb({error='Check duplicate, unsupported or missing movement keys.'}) return end
+    if not t then cb({error='Check duplicate or unsupported keys.'}) return end
     if data.reset then DeleteResourceKvp(prefs..'keys_v1') else SetResourceKvp(prefs..'keys_v1',json.encode(t)) end
     applyBindings(t)
     if data.reset then
@@ -97,7 +104,7 @@ RegisterNetEvent('VxAdmin:reply', function(id, payload)
         end
         active = true
         SetNuiFocus(true, true)
-        SendNUIMessage({kind='open',payload=payload,keys=binds,volume=tonumber(VxAdmin.AlertVolume) or 0.45,alertFile=VxAdmin.AlertFile,followPitch=followPitch,focusPlayer=id==-2,mini=id~=-3 and (id==-2 or VxAdmin.MiniFirst~=false)})
+        SendNUIMessage({kind='open',payload=payload,availableKeys=vk,keys=binds,volume=tonumber(VxAdmin.AlertVolume) or 0.45,alertFile=VxAdmin.AlertFile,followPitch=followPitch,focusPlayer=id==-2,mini=id~=-3 and (id==-2 or VxAdmin.MiniFirst~=false)})
     elseif active then
         SendNUIMessage({kind='reply', id=id, payload=payload})
     end
@@ -119,71 +126,102 @@ local function reveal(id)
     masked[id]=nil
     if not record then return end
     pcall(function()
-        local ped=record.ped
-        if not DoesEntityExist(ped) or GetEntityModel(ped)~=record.model then return end
-        if GetEntityAlpha(ped)~=record.applied then return end
-        if record.alpha==255 then ResetEntityAlpha(ped)
-        else SetEntityAlpha(ped,record.alpha,false) end
+        local entity=record.entity
+        if not DoesEntityExist(entity) or GetEntityModel(entity)~=record.model then return end
+        if GetEntityAlpha(entity)~=record.applied then return end
+        if record.alpha==255 then ResetEntityAlpha(entity)
+        else SetEntityAlpha(entity,record.alpha,false) end
     end)
 end
-local function hide(id,ped)
+local function hide(id,entity)
     if VxAdmin.InvisibleNoclip==false then return end
-    if not ped or ped==0 or not DoesEntityExist(ped) then reveal(id) return end
-    local model=GetEntityModel(ped)
+    if not entity or entity==0 or not DoesEntityExist(entity) then reveal(id) return end
+    local model=GetEntityModel(entity)
     local previous=masked[id]
-    if previous and (previous.ped~=ped or previous.model~=model) then reveal(id) end
-    local alpha=GetEntityAlpha(ped)
-    if not masked[id] then masked[id]={ped=ped,alpha=alpha,model=model} end
-    local target=id=='self' and selfAlpha or 0
-    if alpha~=target then SetEntityAlpha(ped,target,false) end
-    masked[id].applied=GetEntityAlpha(ped)
+    if previous and (previous.entity~=entity or previous.model~=model) then reveal(id) end
+    local alpha=GetEntityAlpha(entity)
+    if not masked[id] then masked[id]={entity=entity,alpha=alpha,model=model} end
+    local target=(id=='self' or id=='self:vehicle') and selfAlpha or 0
+    if alpha~=target then SetEntityAlpha(entity,target,false) end
+    masked[id].applied=GetEntityAlpha(entity)
+end
+local function revealPair(id)
+    reveal(id)
+    reveal(id..':vehicle')
+end
+local function maskRemote(id)
+    local index=GetPlayerFromServerId(id)
+    if not index or index<0 or index==PlayerId() or GetPlayerServerId(index)~=id then return revealPair(id) end
+    local ped=GetPlayerPed(index)
+    if not ped or ped==0 or not DoesEntityExist(ped) then return revealPair(id) end
+    hide(id,ped)
+    local car=GetVehiclePedIsIn(ped,false)
+    if car and car~=0 and DoesEntityExist(car) and GetPedInVehicleSeat(car,-1)==ped then
+        hide(id..':vehicle',car)
+    else reveal(id..':vehicle') end
 end
 RegisterNetEvent('VxAdmin:mask',function(id,on)
     id=tonumber(id)
     if not id or id==GetPlayerServerId(PlayerId()) then return end
-    if on then other[id]=GetGameTimer()+12000
-    else other[id]=nil reveal(id) end
+    if on then
+        other[id]=GetGameTimer()+12000
+        if not pcall(maskRemote,id) then revealPair(id) end
+    else other[id]=nil revealPair(id) end
 end)
 CreateThread(function()
     while true do
         for id,expires in pairs(other) do
-            if GetGameTimer()>expires then other[id]=nil reveal(id)
-            else
-                local index=GetPlayerFromServerId(id)
-                if index and index>=0 and index~=PlayerId() and GetPlayerServerId(index)==id then
-                    pcall(hide,id,GetPlayerPed(index))
-                else reveal(id) end
-            end
+            if GetGameTimer()>expires then other[id]=nil revealPair(id)
+            elseif not pcall(maskRemote,id) then revealPair(id) end
         end
         Wait(next(other) and 100 or 250)
     end
 end)
 
-local forward
+-- Only move the driver's vehicle. Keep the ped seated and restore the original
+-- physics flags on the same entity, including when the staff lease expires.
+local forward,body
+local function restoreBody()
+    local old=body
+    body=nil
+    if not old or not DoesEntityExist(old.id) or GetEntityModel(old.id)~=old.model then return end
+    local ok,pos=pcall(GetEntityCoords,old.id,false)
+    if ok and pos then pcall(RequestCollisionAtCoord,pos) end
+    if not old.noCollision then pcall(SetEntityCollision,old.id,true,true,false) end
+    if not old.frozen then pcall(FreezeEntityPosition,old.id,false) end
+end
 local function land(report)
     forward=nil
-    reveal('self')
-    if flying and DoesEntityExist(flying) then
-        SetEntityCollision(flying,true,true,false)
-        FreezeEntityPosition(flying,false)
-    end
+    revealPair('self')
+    pcall(restoreBody)
     flying=nil
     held={}
     if report then TriggerServerEvent('VxAdmin:land') end
     SendNUIMessage({kind='flight',on=false})
 end
-RegisterNetEvent('VxAdmin:flight',function(on)
-    if not on then land(false) return end
+local function startFlight()
     local ped=PlayerPedId()
-    if ped==0 or not DoesEntityExist(ped) or GetVehiclePedIsIn(ped,false)~=0 then
+    if ped==0 or not DoesEntityExist(ped) then return land(true) end
+    local car=GetVehiclePedIsIn(ped,false)
+    if car~=0 and (not DoesEntityExist(car) or GetPedInVehicleSeat(car,-1)~=ped) then
         land(true)
-        SendNUIMessage({kind='notice',title='Noclip',text='Exit your vehicle first.'})
+        SendNUIMessage({kind='notice',title='Noclip',text='Only the driver can use vehicle noclip.'})
         return
     end
-    if flying and flying~=ped then land(false) end
+    local entity=car~=0 and car or ped
+    if body and (flying~=ped or body.id~=entity or body.model~=GetEntityModel(entity)) then return land(true) end
+    if not body then
+        body={id=entity,model=GetEntityModel(entity),frozen=IsEntityFrozen(entity),noCollision=GetEntityCollisionDisabled(entity)}
+        if car~=0 and not body.frozen then SetEntityVelocity(car,vector3(0.0,0.0,0.0)) end
+    end
     flying=ped
     untilMs=GetGameTimer()+12000
     SendNUIMessage({kind='flight',on=true,keys=binds})
+end
+RegisterNetEvent('VxAdmin:flight',function(on)
+    if not on then return land(false) end
+    local ok,err=pcall(startFlight)
+    if not ok then land(true) print('VxAdmin noclip unavailable: '..tostring(err)) end
 end)
 local function axis(a,b) return (held[a] and 1 or 0)-(held[b] and 1 or 0) end
 local function cameraBearing(pos)
@@ -209,9 +247,15 @@ local function cameraBearing(pos)
     return bearing or forward or vector3(0.0,1.0,0.0),pitch
 end
 local function fly()
-    local p=flying
-    if p~=PlayerPedId() or not DoesEntityExist(p) or GetVehiclePedIsIn(p,false)~=0 or GetGameTimer()>untilMs then land(true) return end
-    hide('self',p)
+    if not body or flying~=PlayerPedId() or not DoesEntityExist(flying) or GetGameTimer()>untilMs then return land(true) end
+    local p=body.id
+    if not DoesEntityExist(p) or GetEntityModel(p)~=body.model then return land(true) end
+    local car=GetVehiclePedIsIn(flying,false)
+    if p~=flying then
+        if car~=p or GetPedInVehicleSeat(p,-1)~=flying then return land(true) end
+        hide('self:vehicle',p)
+    elseif car~=0 then return land(true) end
+    hide('self',flying)
     FreezeEntityPosition(p,true)
     SetEntityCollision(p,false,false,false)
     if active then held={} return end
@@ -274,8 +318,9 @@ local function perform(action)
     moving=false
     if not ok then feedback('Action unavailable on this client.') print('VxAdmin staff action: '..tostring(err)) end
 end
-local lastJailWarning=-10000
+local lastJailWarning,jailed=-10000,false
 RegisterNetEvent('VxAdmin:sentence',function(seconds,who,locale,report,move,escaped,x,y,z)
+    jailed=(tonumber(seconds) or 0)>0
     local warn=escaped and GetGameTimer()-lastJailWarning>3500
     if warn then lastJailWarning=GetGameTimer() end
     SendNUIMessage({kind='sentence',seconds=seconds,who=who,locale=locale,report=report,warn=warn})
@@ -290,11 +335,49 @@ RegisterNUICallback('readPosition',function(_,cb)
     local p=GetEntityCoords(PlayerPedId(),false)
     cb({x=p.x,y=p.y,z=p.z})
 end)
+-- Stream collision at the map marker without moving the player during the probe.
+local waypointFocus=false
+local function clearWaypointFocus()
+    if waypointFocus then pcall(ClearFocus) end
+    waypointFocus=false
+end
+AddEventHandler('onResourceStop',function(name)
+    if name==GetCurrentResourceName() then clearWaypointFocus() end
+end)
+local function toWaypoint(ped)
+    if not IsWaypointActive() then return feedback('Set a waypoint on the map first.') end
+    local marker=GetWaypointCoords()
+    if not marker or (marker.x==0 and marker.y==0) or not (math.abs(marker.x)<=100000 and math.abs(marker.y)<=100000) then
+        return feedback('Set a waypoint on the map first.')
+    end
+    local probe=vector3(marker.x,marker.y,50.0)
+    local function findGround()
+        for attempt=1,50 do
+            if PlayerPedId()~=ped or jailed or not IsWaypointActive() or GetVehiclePedIsIn(ped,false)~=0 then return end
+            local current=GetWaypointCoords()
+            if not current or math.abs(current.x-marker.x)>0.1 or math.abs(current.y-marker.y)>0.1 then return end
+            RequestCollisionAtCoord(probe)
+            local found,z=GetGroundZFor_3dCoord(marker.x,marker.y,1000.0)
+            if found and z and z > -50 and z < 1000 then return vector3(marker.x,marker.y,z+0.8) end
+            if attempt==1 and SetFocusPosAndVel and ClearFocus then
+                waypointFocus=true
+                SetFocusPosAndVel(probe,vector3(0.0,0.0,0.0))
+            end
+            Wait(100)
+        end
+    end
+    local ok,pos=pcall(findGround)
+    clearWaypointFocus()
+    if not ok or not pos then return feedback('Waypoint unavailable. Try another location.') end
+    place(ped,pos)
+    feedback('Teleported to waypoint.')
+end
 RegisterNetEvent('VxAdmin:move',function(op,target,x,y,z)
-    if op~='coordinates' and op~='teleport' and op~='bring' and op~='passenger' then return end
+    if op~='waypoint' and op~='coordinates' and op~='teleport' and op~='bring' and op~='passenger' then return end
     perform(function()
         local ped=PlayerPedId()
         if GetVehiclePedIsIn(ped,false)~=0 then feedback('Exit your current vehicle first.') return end
+        if op=='waypoint' then return toWaypoint(ped) end
         local start=GetEntityCoords(ped,false)
         if op=='coordinates' then
             place(ped,vector3(x,y,z))

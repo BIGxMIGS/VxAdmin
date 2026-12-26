@@ -239,6 +239,19 @@ CreateThread(function()
         end
     end
 end)
+local function parsePosition(text)
+    if type(text)~='string' or #text>128 then return end
+    local x,y,z=text:match('^%s*([^,%s]+)%s*,%s*([^,%s]+)%s*,%s*([^,%s]+)%s*$')
+    if not x then x,y,z=text:match('^%s*(%S+)%s+(%S+)%s+(%S+)%s*$') end
+    local function coordinate(s)
+        if not s or not s:match('^[+-]?[%d%.]+$') then return end
+        local n=tonumber(s)
+        if n and math.abs(n)<=100000 then return n end
+    end
+    x,y,z=coordinate(x),coordinate(y),coordinate(z)
+    if not x or not y or not z then return nil end
+    return x,y,z
+end
 local function handleRequest(id,request,n)
     if not tonumber(id) or tonumber(id)<=0 or type(n)~='number' or type(request)~='table' or type(request.op)~='string' then return end
     local function send(result) TriggerClientEvent('VxAdmin:reply',tonumber(id),n,json.encode(result)) end
@@ -289,6 +302,20 @@ if switches[op] then
         return send({data='Vehicle requested'})
     end
 
+    if op=='coordinates' or op=='waypoint' then
+        if not allowed(id,'teleport') or confined[refs[id]] then return send({error='Staff access denied'}) end
+        if op=='waypoint' then
+            TriggerClientEvent('VxAdmin:move',tonumber(id),'waypoint')
+            print(('Staff #%s requested a waypoint teleport'):format(id))
+            if n~=-1 then send({data='Request sent'}) end
+            return
+        end
+        local x,y,z=parsePosition(request.position)
+        if not x then return send({error='Invalid coordinates'}) end
+        TriggerClientEvent('VxAdmin:move',tonumber(id),'coordinates',0,x,y,z)
+        print(('Staff #%s requested a coordinate teleport'):format(id))
+        return send({data='Request sent'})
+    end
     if selfTools[op] or playerTools[op] then
         if not allowed(id,op) then return send({error='Staff access denied'}) end
         local target=tostring(request.target)
@@ -356,7 +383,7 @@ end)
 
 -- Chat commands resolve the current session on the server, then use the menu's permission checks.
 local commands={
-    adminjail={'jail','<id> <minutes> <reason>'},tp={'teleport','<id | x,y,z>'},bring={'bring','<id>'},tpcar={'passenger','<id>'},
+    adminjail={'jail','<id> <minutes> <reason>'},tp={'teleport','[id | x y z | x,y,z]'},bring={'bring','<id>'},tpcar={'passenger','<id>'},
     coords={'coords',''},noclip={'noclip',''},heal={'heal',''},fix={'repair',''},flip={'flip',''},
     revive={'reviveSelf','[id]'},warn={'moderate','<id> <reason>'},dm={'moderate','<id> <message>'},
     announce={'announce','<message>'},vxhelp={'open',''}
@@ -394,6 +421,7 @@ local function runStaffCommand(src,cmd,args)
     end
     if cmd=='tp' or cmd=='bring' or cmd=='revive' or cmd=='tpcar' then
         text=text:match('^"(.*)"$') or text
+        if cmd=='tp' and text=='' then return handleRequest(id,{op='waypoint'},-1) end
         if cmd=='revive' and text=='' then return handleRequest(id,{op='reviveSelf'},-1) end
         if text:match('^%d+$') then
             local target=tostring(tonumber(text))
@@ -402,20 +430,7 @@ local function runStaffCommand(src,cmd,args)
             return handleRequest(id,{op=op,target=target,ref=refs[target]},-1)
         end
         if cmd~='tp' then return usage() end
-        local x,y,z=text:match('^%s*([^,%s]+)%s*,%s*([^,%s]+)%s*,%s*([^,%s]+)%s*$')
-        if not x then x,y,z=text:match('^%s*(%S+)%s+(%S+)%s+(%S+)%s*$') end
-        local function coordinate(s)
-            if not s or not s:match('^[+-]?[%d%.]+$') then return end
-            local n=tonumber(s)
-            if n and math.abs(n)<=100000 then return n end
-        end
-        x,y,z=coordinate(x),coordinate(y),coordinate(z)
-        if not x or not y or not z then return usage() end
-        if (limits[id] or 0)>GetGameTimer() then return tell('Please wait a moment') end
-        limits[id]=GetGameTimer()+250
-        TriggerClientEvent('VxAdmin:move',tonumber(id),'coordinates',0,x,y,z)
-        print(('Staff #%s requested a coordinate teleport'):format(id))
-        return
+        return handleRequest(id,{op='coordinates',position=text},-1)
     end
     if cmd=='dm' or cmd=='warn' then
         local target,message=text:match('^(%d+)%s+(.+)$')

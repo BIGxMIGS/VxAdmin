@@ -225,7 +225,7 @@ const pending=new Map(),can=p=>state.rights.includes(p)
 let compact=false,switchKey='Tab',openKey='F11'
 let bindings={},followPitch=true,cfgDraft=null
 const bindNames={panel:'Open menu',switch:'Switch views',noclip:'Toggle noclip',reviveSelf:'Revive myself',revivePlayer:'Open revive by ID',forward:'Forward',back:'Backward',left:'Left',right:'Right',rise:'Up',descend:'Down',fast:'Fast movement'}
-const bindKeys=[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',...Array.from({length:12},(_,i)=>'F'+(i+1)),'TAB','SHIFT','CTRL','ALT','SPACE','INSERT','HOME','END','UP','DOWN','LEFT','RIGHT']
+let availableKeys={}
 function useKeys(keys){
  bindings=keys
  switchKey=keys.switch??'TAB';openKey=keys.panel??'F11'
@@ -243,7 +243,7 @@ function gamePickers(root){
   trigger.className='pickButton'
   trigger.dataset.field=field.name||field.id
   trigger.setAttribute('aria-haspopup','dialog')
-  const title=tr(bindNames[field.name])||field.getAttribute('aria-label')||({minutes:tr("Delay"),kind:tr("Event type")})[field.name||field.id]||tr("Choose an option")
+  const title=field.getAttribute('aria-label')||({minutes:tr("Delay"),kind:tr("Event type")})[field.name||field.id]||tr("Choose an option")
   function sync(){
    trigger.textContent=field.selectedOptions[0]?.text||tr(title)
    trigger.setAttribute('aria-label',title+' · '+trigger.textContent)
@@ -255,7 +255,6 @@ function gamePickers(root){
   trigger.onclick=()=>{
    const grid=$('#choices')
    grid.replaceChildren()
-   grid.classList.toggle('keyGrid',!!bindNames[field.name])
    $('#pickTitle').textContent=tr(title)
    for(const option of field.options){
     const choice=document.createElement('button')
@@ -276,6 +275,44 @@ function gamePickers(root){
   }
  }
 }
+// Physical keyboard codes correspond to RegisterRawKeymap's virtual keys.
+const keyAliases={Control:'CTRL',' ':'SPACE',ArrowUp:'UP',ArrowDown:'DOWN',ArrowLeft:'LEFT',ArrowRight:'RIGHT',Backspace:'BACK',CapsLock:'CAPSLOCK',PageUp:'PAGEUP',PageDown:'PAGEDOWN'}
+function keyName(e){
+ const code=e.code||''
+ if(/^Key[A-Z]$|^Digit[0-9]$/.test(code))return code.slice(-1)
+ if(/^Numpad(?:[0-9]|Add|Subtract|Multiply|Divide|Decimal)$/.test(code))return code.toUpperCase()
+ if(/^F(?:[1-9]|1\d|2[0-4])$/.test(code))return code
+ if(/^(?:Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|Backquote|IntlBackslash)$/.test(code))return code.toUpperCase()
+ return keyAliases[e.key]||e.key.toUpperCase()
+}
+let capture=null
+function paintKey(btn,listening=false){
+ const field=btn.previousElementSibling
+ btn.classList.toggle('listening',listening)
+ btn.textContent=listening?tr('Press a key'):field.value||tr('Unbound')
+ btn.setAttribute('aria-label',tr(bindNames[field.name])+' · '+btn.textContent)
+}
+function stopCapture(){
+ if(capture)paintKey(capture)
+ capture=null
+}
+function setKey(btn,key){
+ stopCapture()
+ btn.previousElementSibling.value=key
+ paintKey(btn)
+ $('#keyError').textContent=''
+}
+$('#keysDialog').addEventListener('close',stopCapture)
+document.addEventListener('keydown',e=>{
+ if(!capture||!$('#keysDialog').open)return
+ e.stopImmediatePropagation();e.preventDefault()
+ if(e.repeat||e.isComposing)return
+ if(e.key==='Escape'){stopCapture();return}
+ const key=keyName(e)
+ if(!Object.hasOwn(availableKeys,key)){$('#keyError').textContent=tr('Unsupported key');return}
+ setKey(capture,key)
+},true)
+
 function showKeys(){
  if(!game||!active)return
  const fields=$('#keyFields')
@@ -289,19 +326,24 @@ function showKeys(){
    section.textContent=movement?tr("NOCLIP MOVEMENT"):tr("MENU & ACTIONS")
    fields.append(section)
   }
-  const row=document.createElement('label'),input=document.createElement('select')
-  input.name=name;row.textContent=tr(label)
-  if(!movement)input.add(new Option(tr('Unbound'),''))
-  for(const key of bindKeys)input.add(new Option(key,key))
-  input.value=bindings[name]||''
-  row.append(input);fields.append(row)
+   const row=document.createElement('div'),input=document.createElement('input'),btn=document.createElement('button')
+   row.className='bindRow'
+   row.textContent=tr(label)
+   input.type='hidden';input.name=name;input.value=bindings[name]||''
+   btn.type='button'
+   row.append(input,btn);fields.append(row)
+   paintKey(btn)
+   btn.onclick=()=>{stopCapture();capture=btn;paintKey(btn,true);$('#keyError').textContent=''}
+   btn.onblur=()=>{if(capture===btn)stopCapture()}
+   btn.onmousedown=e=>{if(e.button===2){e.preventDefault();setKey(btn,'')}}
+   btn.oncontextmenu=e=>{e.preventDefault();setKey(btn,'')}
  }
  $('#keyError').textContent=''
  if(state.tools?.noclip){
   fields.insertAdjacentHTML('beforeend',("<label class=\"pitchSetting\">"+esc(tr("Follow camera pitch · forward / back"))+"<input id=\"followPitch\" type=\"checkbox\"></label>"))
   $('#followPitch').checked=followPitch
  }
- gamePickers(fields)
+ stopCapture()
  $('#keysDialog').showModal()
 }
 async function saveKeys(reset){
@@ -326,14 +368,49 @@ $('#cancelKeys').onclick=()=>$('#keysDialog').close()
 $('#keysForm').onchange=()=>$('#keyError').textContent=''
 $('#defaultKeys').onclick=()=>saveKeys(true)
 $('#keysForm').onsubmit=e=>{e.preventDefault();saveKeys(false)}
-function playerById(){
- return state?.players.find(p=>String(p.id)===$('#target').value.trim()&&String(p.id)!==state.selfId)
+const destinations=[
+ ['waypoint','Waypoint','Waypoint'],
+ ['teleport','Player','Teleport to player'],
+ ['coordinates','Coordinates','Coordinates'],
+ ['bring','Bring to me','Bring to me'],
+ ['passenger','Vehicle','Teleport into vehicle']
+]
+let destination='waypoint'
+function updateTeleport(step=0){
+ const modes=destinations.filter(([op])=>state.tools?.[['waypoint','coordinates'].includes(op)?'teleport':op])
+ $('#tpRow').hidden=!modes.length
+ if(!modes.length)return
+ const index=Math.max(0,modes.findIndex(([op])=>op===destination))
+ const [op,label,title]=modes[(index+step+modes.length)%modes.length]
+ destination=op
+ $('#tpChoice').textContent=tr(label)
+ $('#tpGo').title=tr(title)
+ $('#tpGo').setAttribute('aria-label',tr('Teleport')+' · '+tr(title))
+ $('#tpPrev').disabled=$('#tpNext').disabled=modes.length===1
 }
-function targetChanged(){
- const p=playerById()
- $('#targetName').textContent=p?p.name:$('#target').value?tr("No other player with that ID"):''
- $('#byid button').disabled=!p
+function miniTarget(op){
+ if(op==='waypoint')return tool({op})
+ if(op==='coordinates'){
+  modal('Coordinates',field('Coordinates','position','X, Y, Z'),tr('Confirm'),f=>({op,position:f.position.trim()}))
+  $('#modal [name=position]').focus()
+  return
+ }
+ const title=op==='revivePlayer'?'Revive a player':destinations.find(row=>row[0]===op)[2]
+ const players=state.players.filter(p=>p.ref&&String(p.id)!==String(state.selfId))
+ if(!players.length)return toast(tr('No other players online'))
+ modal(title,selectStaff('Player','ref',[['',tr('Choose…')],...players.map(playerChoice)]),tr('Confirm'),f=>{
+  const p=state.players.find(x=>x.ref===f.ref&&f.ref)
+  if(!p)throw Error(tr('Player left'))
+  return {op,target:String(p.id),ref:p.ref}
+ })
+ $('#modal .pickButton')?.focus()
 }
+$('#tpChoice').onclick=$('#tpGo').onclick=()=>miniTarget(destination)
+for(const [id,step] of [['tpPrev',-1],['tpNext',1]]){
+ $('#'+id).onclick=()=>{updateTeleport(step);$('#tpGo').focus()}
+}
+$('#reviveOther').onclick=()=>miniTarget('revivePlayer')
+
 const garage={"Ambulance":["ambulance","ambulance2"],"Bicycles-scooters-mobility":["aphid","bmx","cruiser","crusher","eboost","erode","lombike","mobilityscooter","nimbe","scorcher","tribike","wheelchair"],"Boats fishing":["cretacean","fortune","hemming"],"Boats misc":["inflatableflamingo","inflatabletowring","kayak"],"Boats sail":["marquis"],"Boats small":["bombora","dinghy","lurepredator","skivvy","tao"],"Boats speed":["blade500","clarion","nepa","rhode","speeder700gt","squalo"],"Boats sports":["azure","seashark","sedna"],"Boats swamp":["airgator"],"Boats tour":["seacab"],"Boats util-transport":["flatdeck","pontoon"],"Boats yachts":["calder","dibnah","seaenchantress","shasa","torlan","yakuruna"],"Bus":["airbus","bus2","coach","rentalbus","shuttle"],"Cars classic":["devanity","impaler6","manana","parkland","sentinelclassic2","stanier55","sungrazer","woodland"],"Cars compact":["akane","blista2"],"Cars convertible":["vigero3","zion2"],"Cars coupe":["arcturus","cypher","dominator7","drafter","fr36","futo","penumbra","penumbraff","vectre"],"Cars custom":["hermes","hustler","slamvan"],"Cars electric":["raiden","schutzen"],"Cars hyper":["emerus","thrax","zorrusso"],"Cars luxury":["jubilee","paragon","windsor2"],"Cars muscle":["buccaneer","chino","deviant","dominator","dominator9","dominatorclassic","gauntlet4","gauntlet5","phoenix","ruiner","stallion","transgressor","tulip","tulip2","vamos"],"Cars off-road":["bandito","bfinjection4","bison4","dominatorbuggy","marshall","mesa","outlaw","swamp","wastelander"],"Cars pickup":["bison","bison1800","bison3800","bison900","bobcatxl","caracara4x4","contender","crawler","declasse500","ganado","kamacho","montagnepu","picador","rancher","rebel","reclaimer","reclaimerclassic","riata","riataclassic","sandkingxt","walton","yosemite","yosemite1500"],"Cars sedan":["animus","asterope2","bogan","buffalo","buffalo6","chavosxs","emperor","feroci","greta","grouse","impaler5","intruder","lowline","meritlx","pmp700","primo","schafter3","schafters","stanier","stanierg2","sugoi","sultan","tailgater2","vstr","willard"],"Cars sport":["banshee","carbonizzare","comet7","cometretro","coquette","coquette4","elegy","growler","italirsx","jugular","neon"],"Cars sport-classic":["cheetah2","coquette2","infernus2","lasso","mambagt","wymankitcar"],"Cars super":["furia","tempesta","vitello"],"Cars suv":["aleutian","allander","astron","baller2","baller8","cavalcade3","dorado","dubsta","granger","granger3600lx","gresleyxt","hellion","landstalker2","montagne","montagnexl","reblagts","toros","xls"],"Coastguard":["coastguard"],"Construction":["bulldozer","crane","digger","dump","telehandler"],"Farm":["baletrailer","furrowtc2350","graintrailer","sprayer","spreader","tractor2"],"Fire":["firetruk2"],"Flyers":["216cstreamer","buzzard","dodo","duster","duster2","dzy","dzy200","dzy80","jet","jet2","mallard","mammatus","maverick","nimbus","seasparrow","shamal","supervolito","swift","volatus"],"Industrial":["airtug","forklift","ripley"],"Military":["apc","cargobob","lazer","patriot3","rhino","ridgway","valkyrie"],"Motorbikes":["alvinov1","avarus","carbonrs","cliffhanger","double","enduro","esskey","fcr","lectro","manchez","nightblade2","pulsebike","ragno","sanchez","sfb1000","sovereign107","zombieb"],"Police":["brigade","crake","polmav","riot"],"Quads":["blast","blazer4","verus"],"Security":["stockade"],"Trailers":["freighttrailer","quadtrailer","traileradvert","trailerbaggage1","trailerbaggage2","trailerboats1","trailerboats2","trailerboats3","trailerboats4","trailerboats5","trailerbox","trailercar","trailerfood","trailerfuel","trailergenerator","trailergooseneck","trailerjetfuel","trailerlivestock","trailermotorbike","trailers","trailersmall","trailersmoker","trailertip","traileruld1","traileruld2","trailerwyman"],"Trains":["airmule","freight","freightcar","freightgrain","metromule","metrotrain2","tankercar","train","traincar2"],"Trucks":["benson","biff","guardiantx2","hauler","mb210","mule","packer","phantom3","rubble","tiptruck","towtruck"],"Utility":["caddy","caddy2","golfcarthotrod","iota","muckspreader"],"Vans":["boxville","burrito","journey","minivan","moocher","rumpo","shifter","speedo","spritz","taco","trotter","vivanite","voyager","youga2","yougaxl"]}
 const weaponList={"Pistols":[["Duke 1922 Pistol","63701876"],["Fairview Kalinga .50","29EB8AE0"],["Girardi ES9 Pistol","362C337E"],["Klose K17 MCD Pistol","58A6DAA2"],["Klose K17 Pistol","5875B5DC"],["Pistol","7F0243FE"],["Schlamm DRX Pistol","9FCAD864"],["Scorpio Nipper .38","A0F6D6A7"]],"Revolvers":[["Duke Mustang .357 Revolver","63900E61"],["Hawk & Little .38","B0942FB7"],["Hawk & Little Morgan","796A1F2A"],["Scorpio Akulus Revolver","A96D4140"],["Wortham WCR1","40C2BFB8"]],"SMGs":[["AdB PD-90","78F78BAD"],["BZI Vatra","5EA6E528"],["Deever Tech DSG SMG","3B209582"],["Schlamm DW-9 SMG","42A2194A"],["Vom Feuer VF5","9B877501"],["Vom Feuer VF5C","EDDA1BF8"],["Wortham W-10","241C85A2"],["Zhang Wu Type 9","817F229B"]],"Shotguns":[["Fortune & Son Gorse 425","73C0E6BD"],["Fortune & Son Moreland 850","F238661C"],["Girardi AZ1200 Shotgun","2E40179C"],["Girardi Super400 Shotgun","A4C51AAE"],["Girardi Verro Shotgun","218CBD7D"],["Goodwin Comshot 12","8A47693C"],["Kozlov KVGA-12","62315124"],["Mason & Keen Longshot","6EE185AC"],["Mason & Keen Shortstraw","DD26FA33"],["Shotgun","E33BF980"],["Shrewsbury Drifter Shotgun","3A7F4DE1"],["Shrewsbury Hobo Shotgun","F6A49C8C"]],"Assault rifles":[["AdB FRA","D20C3144"],["Assault Rifle","A13BCF8E"],["Duke 556 Assault Rifle","298D4E30"],["Hillinger Heathen","1CDD313E"],["Kozlov Hind Assault Rifle","01B42DD9"],["Kozlov KZ-59","5DD5E66D"],["Vom Feuer VF-G1","B371B958"]],"Tactical rifles":[["Hawk & Little Mediator","E685E32F"],["Hillinger M306","ACBF3E81"],["Hillinger M306 TMR","CF339C0D"],["Wortham W-14","77080F3E"],["Wortham W-22","5694B416"]],"Sniper rifles":[["Fairview FF-50","F6F083A9"],["Fairview FF-SR","2F824957"],["Fortune & Son Laird 350","13A8DC79"],["Shrewsbury SM-69","3DB03763"],["Shrewsbury SMS-01","C4E9D4ED"]],"Machine guns":[["AdB M350","D1882243"],["Goodwin LMG 6","F2FB85F4"]],"Launchers":[["Arras Bullhead","9C7767FE"],["Deever Tech GLR40","7115D13A"],["Hauners H-AT (H-AT Launcher) 1","1FEF3CBD"],["Hauners H-AT (H-AT Launcher) 2","5DDF8E20"],["Hillinger Boomer","9A605B86"]],"Thrown":[["Flash Grenade","82ACE2D4"],["Frag Grenade","C24E18BF"],["Molotov","517AB3F0"],["Sticky Bomb","25EAE03C"]],"Special":[["Arras Flasher","CECD88AB"],["Coil Shocker","F591E1D5"]],"Melee":[["Aluminum Bat","A856495A"],["Baseball Bat","29E48687"],["Baton","304358ED"],["Brass Knuckles","E9578D10"],["Bushcraft Knife","8D6185FC"],["Chef's Knife","98E79C22"],["Claw Hammer (Hammer) 1","3BB4EDF6"],["Claw Hammer (Hammer) 2","F59F9D17"],["Claw Hammer (Hammer) 3","573FE73A"],["Cleaver","D5B28DE0"],["Club Hammer","92B24A47"],["Combat Knife","4969611C"],["Crowbar","D39BACD9"],["Diving Knife","EC26DA4A"],["EDC Knife","BB98E9A9"],["Fillet Knife","1F1A340C"],["Hunting Knife","6B992EEE"],["Machete","ED6E6008"],["Mallet","72E7B75C"],["Pipe","2EDAFB4B"],["Pipe Wrench (Wrench) 1","DC972F17"],["Pipe Wrench (Wrench) 2","2ADA4BA0"],["Pool Cue","25DCBACC"],["Shovel (01a)","FB1F3128"],["Shovel (02a) 1","57DF654F"],["Shovel (02a) 2","CD41EFD4"],["Sledgehammer","027DF103"],["Spade","44B3E022"],["Survival Knife","A17B7528"],["Switchblade","3DEF9F33"],["Torque Wrench","C64CC482"],["Vegetable Knife","8A545EC9"],["Wrench","6531E559"]],"Tools":[["Binoculars (default)","9B1C613C"],["Binoculars (hightech)","A120AF7B"],["Camera","A6023444"],["Flashlight","EBA4BBDE"],["Gas Can","A2FB1CAE"],["Metal Detector","D17E2826"]],"Sports":[["Basketball","665A20B5"],["Fishing Rod","CCCA787D"],["Football","300AEA9F"],["Golf Club (Driver)","0208AC5F"],["Golf Club (Iron)","2B14D923"],["Golf Club (Putter)","1D1EABBB"],["Golf Club (Wedge)","6D3C24F6"],["Tennis Racket","7B806ACE"],["Volleyball","C35C9BF1"],["Wheee Disc","48281305"]],"Other":[["Easter Egg","B77A8708"],["Girardi ES18 Pistol","B46F4EFE"],["Golf Club","74FBF8D2"],["Mini Football","9BFBEA47"],["Wrench","535741A4"]]}
 let toolPage='',toolCategory='',menuStamp=''
@@ -348,13 +425,13 @@ function openTools(page='',category=''){
 function toolsBack(){openTools(toolCategory?toolPage:'')}
 function renderTools(tools){
  const flags=state.effects||{}
- const vehicles=tools.spawnCar||tools.repair||tools.flip||tools.wash
- const weapons=tools.giveWeapon||tools.ammo||tools.noReload||tools.steadyCam||tools.refill
+ const vehicles=tools.spawnCar||tools.repair
+ const weapons=tools.giveWeapon||tools.steadyCam||tools.refill
  if(toolPage==='vehicles'&&!vehicles||toolPage==='weapons'&&!weapons)toolPage=''
  const cars=toolPage==='vehicles',catalog=cars?garage:weaponList
  const browse=cars?tools.spawnCar:tools.giveWeapon
  if(!toolPage||!browse||!Object.hasOwn(catalog,toolCategory))toolCategory=''
- const stamp=[lang,toolPage,toolCategory,...['coords','spawnCar','repair','flip','wash','giveWeapon','refill',...Object.keys(effectKeys)].map(k=>+!!tools[k]),...Object.keys(effectKeys).map(k=>+!!flags[k])].join('|')
+ const stamp=[lang,toolPage,toolCategory,...['coords','spawnCar','repair','giveWeapon','refill',...Object.keys(effectKeys)].map(k=>+!!tools[k]),...Object.keys(effectKeys).map(k=>+!!flags[k])].join('|')
  if(stamp===menuStamp)return
  menuStamp=stamp
  $('#mini .quick').classList.toggle('garage',!!toolPage)
@@ -364,19 +441,17 @@ function renderTools(tools){
  const branch=(op,key,label,count='')=>'<button type="button" data-op="'+op+'" data-key="'+esc(key)+'">'+esc(tr(label))+'<kbd>'+count+' ›</kbd></button>'
  let content=''
  if(!toolPage){
-  content=tools.coords?button('utility','Copy coordinates','','coords'):''
-  content+=toggle('god')+toggle('stamina')
+  content=toggle('god')+toggle('stamina')+toggle('ammo')+toggle('noReload')
   if(vehicles)content+=branch('toolsMenu','vehicles','Vehicle Menu')
   if(weapons)content+=branch('toolsMenu','weapons','Weapons Menu')
-  for(const [k,label] of [['repair','Repair vehicle'],['flip','Flip upright'],['wash','Wash vehicle'],['refill','Refill current weapon']])if(tools[k])content+=button('utility',label,'',k)
-  content+=toggle('ammo')+toggle('noReload')
+  if(tools.coords)content+=button('utility','Copy coordinates','','coords')
  }else{
   content=button('toolsBack','‹  '+tr(toolCategory?(cars?'Vehicle Menu':'Weapons Menu'):'Main menu'),'garageBack','back')
   if(!toolCategory){
    if(cars){
-    for(const [k,label] of [['repair','Repair vehicle'],['wash','Wash vehicle'],['flip','Flip upright']])if(tools[k])content+=button('utility',label,'',k)
+    if(tools.repair)content+=button('utility','Repair vehicle','','repair')
    }else{
-    content+=toggle('ammo')+toggle('noReload')+toggle('steadyCam')
+    content+=toggle('steadyCam')
     if(tools.refill)content+=button('utility','Refill current weapon','','refill')
    }
    if(browse){
@@ -456,40 +531,31 @@ function quick(){
  $('#restore kbd').hidden=!bindings.reviveSelf
  $('#restore kbd').textContent=bindings.reviveSelf||''
  $('#restore').hidden=!tools.reviveSelf
- $('#byid').hidden=!tools.revivePlayer
+ $('#healSelf').hidden=!tools.heal
+ $('#reviveOther').hidden=!tools.revivePlayer
+ updateTeleport()
  $('#quickAnnounce').hidden=!can('announce')
- $('#quickPlayers').hidden=!can('players')
- $('#quickReports').hidden=!can('reports')
  renderTools(tools)
  $('#expand kbd').textContent=switchKey||'→'
- targetChanged()
 }
-$('#target').oninput=targetChanged
 $('#expand').onclick=()=>{compact=false;quick();show()}
 function miniItems(){
- return [$('#expand'),...document.querySelectorAll('#mini .quick button,#mini .quick input'),$('#miniKeys'),$('#dismiss')].filter(el=>!el.disabled&&el.getClientRects().length)
+ return [$('#expand'),...document.querySelectorAll('#mini .quick button,#mini .quick input'),$('#miniKeys'),$('#dismiss')].filter(el=>!el.disabled&&el.tabIndex!==-1&&el.getClientRects().length)
 }
 function focusMini(){miniItems()[0]?.focus()}
 $('#collapse').onclick=()=>{compact=true;quick();focusMini()}
 $('#dismiss').onclick=()=>$('#exit').click()
 $('#quickAnnounce').onclick=()=>$('#announce').click()
-function expandTo(dest){compact=false;page=dest;quick();show();poll()}
-$('#quickPlayers').onclick=()=>expandTo('Players')
-$('#quickReports').onclick=()=>expandTo('Reports')
 async function tool(request){
  try{
   const msg=await api(request)
-  if(['noclip','repair','wash','spawnCar','heal','flip','back'].includes(request.op))$('#exit').click()
+  if(['noclip','repair','spawnCar','heal','waypoint'].includes(request.op))$('#exit').click()
   else toast(msg)
  }catch(err){toast(err.message)}
 }
 $('#flight').onclick=()=>tool({op:'noclip'})
+$('#healSelf').onclick=()=>tool({op:'heal'})
 $('#restore').onclick=()=>tool({op:'reviveSelf'})
-$('#byid').onsubmit=e=>{
- e.preventDefault()
- const p=playerById()
- if(p)modal(tr("Revive #")+p.id+' · '+p.name,("<p>"+esc(tr("Send a revive to this player?"))+"</p>"),tr("Revive"),()=>({op:'revivePlayer',target:String(p.id),ref:p.ref}))
-}
 document.addEventListener('keydown',e=>{
  if(!game||!active||e.isComposing)return
  if($('#languages').open){
@@ -512,7 +578,22 @@ document.addEventListener('keydown',e=>{
   return
  }
  const dialog=$('dialog[open]'),editing=e.target.matches('input,textarea,[contenteditable=true]')
- if(e.key==='Backspace'&&(!editing||e.target.id==='target'&&!e.target.value)){
+ if(!dialog&&compact&&e.target.closest('#tpRow')&&['ArrowLeft','ArrowRight'].includes(e.key)){
+  e.preventDefault()
+  if(!e.repeat)updateTeleport(e.key==='ArrowLeft'?-1:1)
+  return
+ }
+ if(!dialog&&!e.repeat&&!editing){
+  const actual=keyName(e),matches=k=>k&&k===actual
+  if(matches(openKey)){e.preventDefault();$('#exit').click();return}
+  if(matches(switchKey)&&!state?.personal){
+   if(e.target.matches('select'))return
+   e.preventDefault()
+   $(compact?'#expand':'#collapse').click()
+  }
+  if(e.defaultPrevented)return
+ }
+ if(e.key==='Backspace'&&!editing){
   e.preventDefault()
   if(e.repeat)return
   if(dialog)dialog.close()
@@ -524,7 +605,7 @@ document.addEventListener('keydown',e=>{
  if(dialog){
   if(e.key==='Tab'&&e.target.tagName!=='TEXTAREA')return
   if(!editing&&e.target.tagName!=='SELECT'&&e.key.startsWith('Arrow')){
-   const options=[...dialog.querySelectorAll('button:not(:disabled),input,select,textarea')].filter(el=>!el.hidden)
+   const options=[...dialog.querySelectorAll('button:not(:disabled),input:not([type=hidden]),select,textarea')].filter(el=>!el.hidden)
    const dir=['ArrowDown','ArrowRight'].includes(e.key)?1:-1
    e.preventDefault();options[(options.indexOf(e.target)+dir+options.length)%options.length]?.focus()
   }
@@ -541,16 +622,6 @@ document.addEventListener('keydown',e=>{
   if(!editing){e.preventDefault();(miniItems().includes(e.target)?e.target:miniItems()[0])?.click()}
   return
  }
- if(e.repeat)return
- const actual=({Control:'CTRL',' ':'SPACE',ArrowUp:'UP',ArrowDown:'DOWN',ArrowLeft:'LEFT',ArrowRight:'RIGHT'})[e.key]||e.key.toUpperCase()
- const matches=k=>k&&String(k).toUpperCase()===actual
- if(editing&&e.key.length===1)return
- if(matches(openKey)){e.preventDefault();$('#exit').click();return}
- if(matches(switchKey)&&!state?.personal){
-  if(!compact&&e.target.matches('input,textarea,select'))return
-  e.preventDefault()
-  $(compact?'#expand':'#collapse').click()
- }
 })
 function toast(s){
  clearTimeout(toastTimer);$('#toast').hidden=false;$('#toast').textContent=systemMessage(s)
@@ -566,7 +637,7 @@ function reset(){
  picker.close()
  frozen=null
  $('#keysDialog').close()
- $('#mini').hidden=true;$('#target').value='';compact=false
+ $('#mini').hidden=true;destination='waypoint';compact=false
  ticket=0;deskFilter="Active";lastChat=0;lastAlert=null;seenAlert=0
  epoch++;state=null;active=false;cursor=0;lines=[];page='Overview';query=''
  $('#app').hidden=true;$('#content').replaceChildren();$('dialog').close();$('#modal').replaceChildren()
@@ -579,6 +650,7 @@ if(game)window.addEventListener('message',e=>{
  if(a.kind==='armourResult')return toast(tr(a.ok?'Armour restored':'Equip armour first'))
  if(a.kind==='coordinates')return copyPosition(a.text)
  if(a.kind==='open'){
+  availableKeys=a.availableKeys||{}
   followPitch=a.followPitch!==false
   const modeButton=$('#soundMode')
   const describe=()=>modeButton.textContent='Playback · '+(preferBuffer?'Web Audio':'WAV')
@@ -600,7 +672,7 @@ if(game)window.addEventListener('message',e=>{
    status.textContent=mode?'Local playback · '+mode+' · '+Math.round((a.volume??0.45)*100)+'%':'Playback blocked. Check the VI:MP client audio settings.'
   }
  }
- if(a.kind==='open'){if(state)reset();serverLocale(JSON.parse(a.payload).data.locale);useKeys(a.keys||{});compact=a.mini!==false;active=true;render(JSON.parse(a.payload).data,true);if(a.focusPlayer&&!$('#byid').hidden)$('#target').focus();else if(compact)focusMini()}
+ if(a.kind==='open'){if(state)reset();serverLocale(JSON.parse(a.payload).data.locale);useKeys(a.keys||{});compact=a.mini!==false;active=true;render(JSON.parse(a.payload).data,true);if(a.focusPlayer&&!$('#reviveOther').hidden)miniTarget('revivePlayer');else if(compact)focusMini()}
  if(a.kind==='flight'){if(a.keys)useKeys(a.keys);$('#flightTip').hidden=!a.on;if(state)state.flying=a.on}
  if(a.kind==='close')reset()
  if(a.kind==='reply')pending.get(a.id)?.(JSON.parse(a.payload))
@@ -1703,6 +1775,7 @@ document.addEventListener('click',async e=>{
  }
  const {op,key}=b.dataset
  if(!op)return
+ if(op==='resourceCommands')return resourceCommands(key)
  if(op.startsWith('lib')){libraryClick(op,key,b).catch(err=>{if($('dialog').open&&$('#problem'))$('#problem').textContent=err.message;else toast(err.message)});return}
  if(fleetOwner&&op==='vxBack'){location.href='/';return}
  if(op==='myLanguage')return document.querySelector('.languageButton').click()
@@ -2053,6 +2126,24 @@ function scriptAction(op,label,key){
  const path=op==='resStop'?'M6 6l12 12M6 18L18 6':op==='resStart'?'M7 4l12 8-12 8z':'M20 10a8 8 0 1 0-.7 6M20 4v6h-6'
  return '<button type="button" data-op="'+op+'" data-key="'+esc(key)+'" class="scriptIcon" title="'+esc(tr(label))+'" aria-label="'+esc(tr(label)+' · '+key)+'"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg></button>'
 }
+async function resourceCommands(name){
+ if(!can('resourceView'))return
+ libDialog(tr('Commands')+' · '+name,'<div id="scriptInputs" role="status">'+esc(tr('Loading…'))+'</div>')
+ const box=$('#scriptInputs')
+ try{
+  const data=await api({op:'resourceCommands',name})
+  if(!box.isConnected||!$('dialog').open)return
+  const commands=asRows(data.commands),keys=asRows(data.keys)
+  const own=/^(VxAdmin|bm_console)$/i.test(name)
+  const labels={...bindNames,Keybind:bindNames.panel,FullConsoleKey:bindNames.switch}
+  const section=(title,list)=>'<h3>'+esc(tr(title))+' · '+list.length+'</h3>'+(list.length?list.join(''):'<p>'+esc(tr('None listed'))+'</p>')
+  box.innerHTML=section('Commands',commands.map(cmd=>'<code>/'+esc(cmd)+'</code>'))+
+   section('Keybinds',keys.map(k=>'<div><span>'+esc(own&&Object.hasOwn(labels,k.action)?tr(labels[k.action]):k.action)+'</span><kbd>'+esc(k.key)+'</kbd></div>'))+
+   '<small>'+esc(tr('Script defaults only. Custom or dynamic bindings may differ.'))+'</small>'+
+   (data.partial?'<small>'+esc(tr('Some entries could not be detected.'))+'</small>':'')
+ }catch(e){box.textContent=e.message}
+}
+
 function resourceRows(s,match){
  const links=new Map(s.links.map(u=>[u.name,u])),all=new Map(s.resources.map(r=>[r.name,r]))
  for(const u of s.links)if(!all.has(u.name))all.set(u.name,{name:u.name,state:'Unavailable'})
@@ -2065,8 +2156,8 @@ function resourceRows(s,match){
   if(!groups.has(id))groups.set(id,[])
   groups.get(id).push(r)
  }
- const columns=['Script Name','Running','Version','Update Needed','Configure','Auto Update','Restart','Stop']
- const visible=[true,true,true,can('resourceCheck'),!game&&can('resourceSetup'),!game&&can('resourceUpdates'),can('resourceRestart')||can('resourceStart'),can('resourceStop')]
+ const columns=['Script Name','Running','Version','Update Needed','Configure','Commands','Auto Update','Restart','Stop']
+ const visible=[true,true,true,can('resourceCheck'),!game&&can('resourceSetup'),can('resourceView'),!game&&can('resourceUpdates'),can('resourceRestart')||can('resourceStart'),can('resourceStop')]
  const row=(cells,tag)=>'<tr>'+cells.map((v,i)=>visible[i]?'<'+tag+' class="rc'+i+'">'+(v||'<span class="rBlank">—</span>')+'</'+tag+'>':'').join('')+'</tr>'
  const single=r=>{
   const key=r.name,u=links.get(key),running=r.state==='started',stopped=r.state==='stopped'
@@ -2074,7 +2165,7 @@ function resourceRows(s,match){
   const control=!system&&s.live
   const update=hasUpdate(u)?(!game&&can('resourceUpdates')?button('preview','Update','primary',key):esc(tr('Update available'))):u?.error?'<span class="bad" title="'+esc(systemMessage(u.error))+'">'+esc(tr('Check failed'))+'</span>':u?.tag&&u.latest?'<span class="rGood">'+esc(tr('Up to date'))+'</span>':''
   const link=button('link',u?'Linked':'Add Link',u?'linkedSource':'',key).replace('<button ',checkingResources||s.busy?'<button disabled ':'<button ')
-  return row(['<strong title="'+esc(key)+'">'+esc(key)+'</strong>','<span class="scriptState '+(running?'rGood':stopped?'rOff':'')+'">'+esc(tr(r.state))+'</span>',version?'<code title="'+esc(version)+'">'+esc(version)+'</code>':'',system?'':update,!system?button('libConfig','Edit','',key):'',system?'':link,
+  return row(['<strong title="'+esc(key)+'">'+esc(key)+'</strong>','<span class="scriptState '+(running?'rGood':stopped?'rOff':'')+'">'+esc(tr(r.state))+'</span>',version?'<code title="'+esc(version)+'">'+esc(version)+'</code>':'',system?'':update,!system?button('libConfig','Edit','',key):'',r.state==='Unavailable'?'':button('resourceCommands','Commands','',key),system?'':link,
    control&&running&&can('resourceRestart')?scriptAction('resRestart','Restart script',key):control&&stopped&&can('resourceStart')?scriptAction('resStart','Start script',key):'',
    control&&running&&can('resourceStop')?scriptAction('resStop','Stop script',key):''],'td')
  }
