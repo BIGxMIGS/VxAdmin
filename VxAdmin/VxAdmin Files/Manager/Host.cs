@@ -213,7 +213,7 @@ public static partial class BM {
     }
    }
   }
-  if(now>=NextCheck&&!Busy&&!Pending&&now-Started>2200){NextCheck=now+21600000;Background(AutoCheck);}
+  ScheduleChecks(now);
  }
 
 }
@@ -588,7 +588,7 @@ public static partial class BM {
   if(NativeHost=="")foreach(var cid in ExternalIds()){
    try{list.Add(ExternalSummary(cid));}catch{list.Add(O("id",cid,"name","Imported "+cid.Substring(0,12),"external",true,"error","Container not found."));}
   }
-  return O("items",list,"job",Provision,"result",FleetResult,"standalone",!DockerOnly,"controller",Version,"panelPolicy",UpdatePolicy("panel"));
+  return O("github",GitStatus(),"items",list,"job",Provision,"result",FleetResult,"standalone",!DockerOnly,"controller",Version,"panelPolicy",UpdatePolicy("panel"));
  }
  static object FleetAction(D a,string actor,bool local=false){
   string op=a.S("op"),id=a.S("id");

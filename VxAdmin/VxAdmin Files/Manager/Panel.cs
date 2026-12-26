@@ -901,6 +901,7 @@ public static partial class BM {
     if(page=="Staff chat")ChatPage(state,chat,StaffIdentity(who,actorRef),a.N("chatStart"),can("owner"));
    }
    if(!game)state["instance"]=Instance;
+   if(can("owner")||can("updates"))state["github"]=GitStatus();
    return state;
   }
  }

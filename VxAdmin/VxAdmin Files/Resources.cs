@@ -82,13 +82,16 @@ public static partial class BM {
  }
  static bool Same(Map a,Map b){return a.Count==b.Count&&a.All(p=>Header(b,p.Key)==p.Value);}
  static string Latest(string repo){
+  return U.GetString(GitCached("tag:"+repo,60,()=>U.GetBytes(LatestTag(repo))));
+ }
+ static string LatestTag(string repo){
   Must(Regex.IsMatch(repo,@"^[\w-][\w.-]*/[\w-][\w.-]*$"),"Invalid repository");
   string url="https://github.com/"+repo+"/releases/",tag="";
   using(var r=GitRequest(url+"latest")){
    var location=r.Headers["Location"]??"";
    if(location.StartsWith(url+"tag/",StringComparison.OrdinalIgnoreCase))tag=Uri.UnescapeDataString(location.Substring(url.Length+4));
   }
-  if(tag=="")tag=((D)Api(repo,"releases/latest")).S("tag_name");
+  if(tag=="")tag=((D)Parse(U.GetString(Download("https://api.github.com/repos/"+repo+"/releases/latest",16000000)))).S("tag_name");
   Must(ValidTag(tag),"Invalid release tag");return tag;
  }
  static bool ValidTag(string tag){return Regex.IsMatch(tag,@"^[a-zA-Z0-9_-][\w.+-]{0,119}$");}
@@ -131,7 +134,7 @@ public static partial class BM {
  }
 const string BundledRepo="VI-MP/server-data";
  static D OfficialCatalog(bool includeCommunity=false){
-  var list=(D)Parse(U.GetString(Download("https://resources.vimp.app/api/catalog",4000000)));
+  var list=(D)GitMetadata("https://resources.vimp.app/api/catalog",4000000,60);
   Must(list.N("format")==1,"Unknown VI:MP catalog format");
   var found=new D();
   foreach(var row in list.Rows("resources")){
@@ -171,7 +174,7 @@ const string BundledRepo="VI-MP/server-data";
  static D Publishers(){
   var repos=new D();
   for(int page=1;page<=10;page++){
-   var list=(L)Parse(U.GetString(Download("https://api.github.com/users/BIGxMIGS/repos?per_page=100&page="+page,4000000)));
+   var list=(L)GitMetadata("https://api.github.com/users/BIGxMIGS/repos?per_page=100&page="+page,4000000,290,true);
    foreach(var r in list.OfType<D>()){
     string name=r.S("name");
     if(!r.B("fork")&&!r.B("archived")&&r.S("full_name")=="BIGxMIGS/"+name&&!OwnResource(name))
@@ -200,6 +203,7 @@ const string BundledRepo="VI-MP/server-data";
   }
   return tree.Commit;
  }
+ static string ResourceCursor="";
  static void PollLinks(){
   var dirs=FindDirs(ResourcesRoot()).Where(x=>!OwnResource(Path.GetFileName(x))&&Path.GetFileName(x)!="jdm_admin"&&
    Regex.IsMatch(Path.GetFileName(x),@"\A[a-zA-Z0-9_-][\w.-]{0,99}\z")&&
@@ -212,8 +216,8 @@ const string BundledRepo="VI-MP/server-data";
   bool discover=dirs.Keys.Any(n=>!links.ContainsKey(n)&&!skipped.Contains(n));
   if(discover||links.Values.Any(l=>l.S("source")=="catalog"))
   try{hub=OfficialCatalog(true);}catch{Log("VI:MP resource catalog unavailable");}
-  if(discover)try{publishers=Publishers();}catch{Log("BIGxMIGS repository list unavailable");}
-  if(discover||links.Values.Any(l=>l.S("source")=="bundle"))try{bundle=Download("https://codeload.github.com/VI-MP/server-data/zip/refs/heads/main",64000000);}catch{Log("VI:MP server-data unavailable");}
+  if(discover)try{publishers=Publishers();}catch(ScanDeferred){}catch{Log("BIGxMIGS repository list unavailable");}
+  if(discover||links.Values.Any(l=>l.S("source")=="bundle"))try{bundle=GitCached("official-resource-index",60,()=>Download("https://codeload.github.com/VI-MP/server-data/zip/refs/heads/main",64000000));}catch{Log("VI:MP server-data unavailable");}
   var stock=new HashSet<string>();
   if(bundle!=null)using(var zip=new ZipArchive(new MemoryStream(bundle),ZipArchiveMode.Read)){
    foreach(var e in zip.Entries){
@@ -222,8 +226,15 @@ const string BundledRepo="VI-MP/server-data";
    }
   }
   var tags=new Map();
-  foreach(var pair in dirs){
+  // Bound the number of distinct release lookups and rotate through larger
+  // installations. Bundled/catalogue entries share a single download.
+  var ordered=dirs.OrderBy(x=>String.CompareOrdinal(x.Key,ResourceCursor)>0?0:1).ThenBy(x=>x.Key,StringComparer.Ordinal).ToArray();
+  long deadline=Now()+25000;
+  int lookups=0;string deferred="";
+  foreach(var pair in ordered){
+   if(Closing||Now()>deadline)break;
    string name=pair.Key,dir=pair.Value;
+   ResourceCursor=name;
    D link;bool fresh=!links.TryGetValue(name,out link);
    if(fresh&&skipped.Contains(name))continue;
    try{
@@ -256,7 +267,11 @@ const string BundledRepo="VI-MP/server-data";
      tag=BundleStatus(snapshot,tree,dir);
      lock(Gate){link["tag"]=snapshot.S("tag");if(snapshot.ContainsKey("files"))link["files"]=snapshot.Get("files");}
     }else{
-     if(!tags.TryGetValue(link.S("repo"),out tag))tags[link.S("repo")]=tag=Latest(link.S("repo"));
+     if(!tags.TryGetValue(link.S("repo"),out tag)){
+      if(lookups>=24){if(deferred=="")deferred=name;continue;}
+      lookups++;
+      tags[link.S("repo")]=tag=Latest(link.S("repo"));
+     }
      if(fresh){
       FetchTree(link,tag,dir,true);
       if(tag.StartsWith("v")&&link.S("tag")!=""&&!link.S("tag").StartsWith("v"))link["tag"]="v"+link.S("tag");
@@ -266,7 +281,13 @@ const string BundledRepo="VI-MP/server-data";
      link.Set("latest",tag).Set("checked",Now()).Set("error","");
      if(fresh)State.A("links").Add(link);
     }
+   }catch(ScanDeferred){
+    if(deferred=="")deferred=name;
    }catch(Exception e){if(!fresh)lock(Gate)link.Set("error",e.Message).Set("checked",Now());}
+  }
+  if(deferred!=""){
+   int index=Array.FindIndex(ordered,x=>x.Key==deferred);
+   ResourceCursor=index==0?"":ordered[index-1].Key;
   }
   lock(Gate)if(State.A("links").Count>0)Save(StateFile,State);
  }
@@ -398,7 +419,8 @@ const string BundledRepo="VI-MP/server-data";
  }
  static D Library(bool refresh){
   lock(LibraryLock){
-   if(Choices!=null&&Now()<ChoicesUntil&&(!refresh||Now()<ChoicesUntil-270000))return Choices;
+   if(Choices!=null&&Now()<ChoicesUntil&&(!refresh||Now()<GitLibrary))return Choices;
+   GitLibrary=Now()+60000;
    var items=new D();var warnings=new List<string>();
    try{
     foreach(var it in OfficialCatalog(true)){
@@ -409,7 +431,7 @@ const string BundledRepo="VI-MP/server-data";
    }catch{warnings.Add("VI:MP catalogue unavailable");}
    L picks;
    try{
-    picks=(L)Parse(U.GetString(Download("https://raw.githubusercontent.com/BIGxMIGS/VxAdmin/main/library.json",300000)));
+    picks=(L)GitMetadata("https://raw.githubusercontent.com/BIGxMIGS/VxAdmin/main/library.json",300000,60,true);
     Must(picks!=null&&picks.Count<=300);
    }catch{
     warnings.Add("Using bundled GitHub picks");
@@ -658,7 +680,7 @@ static IEnumerable<string> ConfigPaths(string root,int depth){
   if(op=="libList"){
    var items=Library(a.B("refresh"));
    return O("rows",items.Values.Where(x=>owner||((D)x).B("official")||((D)x).S("source")=="github").ToArray(),
-    "installed",InstalledNames().ToArray(),"warning",LibraryWarning);
+    "github",GitStatus(),"installed",InstalledNames().ToArray(),"warning",LibraryWarning);
   }
   if(op=="libInfo"){
    var row=Library(false).Obj(a.S("id"));

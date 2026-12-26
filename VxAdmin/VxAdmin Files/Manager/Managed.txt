@@ -128,19 +128,20 @@ public static partial class BM {
   foreach(var k in new[]{"times","broadcasts","links","audit"})if(!State.ContainsKey(k))State[k]=new L();
   if(fresh)Save(Config,C);
   InitRoles();LoadSessions();
-  NextCheck=Now()+5000;
+  NextResourceCheck=NextCheck=Now()+5000;
   if(fresh||ResourceEnabled(Data))Install(fresh);
   BridgeListener=new TcpListener(IPAddress.Loopback,(int)node.N("bridgePort"));Serve(BridgeListener,true,false);
   Background(()=>{while(!Closing){try{Tick();}catch(Exception e){Log(e.Message);}Thread.Sleep(500);}});
  }
  static D NodeSummary(){
-  lock(Gate)return O("version",InstalledVersion(),"channel",Channel(),"build",Maintenance().Obj("summary").Obj("server"),"policy",UpdatePolicy("server"),"console",Version,"busy",Busy,"running",Running(),"online",Live(),"phase",!NativeNode&&Identity==""?"Unavailable":!Running()?"Stopped":Live()?"Online":"Waiting for bridge",
+  lock(Gate)return O("serverCheck",GitServer,"version",InstalledVersion(),"channel",Channel(),"build",Maintenance().Obj("summary").Obj("server"),"policy",UpdatePolicy("server"),"console",Version,"busy",Busy,"running",Running(),"online",Live(),"phase",!NativeNode&&Identity==""?"Unavailable":!Running()?"Stopped":Live()?"Online":"Waiting for bridge",
     "players",Live()?Snap.A("players").Count:0,"health",Identity==""?"":DockerHealth,"usage",Running()?DockerCpu:"","memory",Running()?DockerRam:"");
  }
  static readonly string[] StaffOps={"discordMap","groupSave","groupDelete","memberAssign","memberRemove","webCreate","webRole","webRemove"};
  static object ManagedAction(string session,D a){
   var user=User("Fleet owner");Must(user!=null&&user.S("role")=="owner");
   if(StaffOps.Contains(a.S("op")))lock(Gate)return StaffWrite(session,user,a);
+  if(a.S("op")=="state")lock(Gate)FleetSeen=Now();
   return ActionFor("Fleet owner",WebRights(user),a,false);
  }
  public static string NodeEntry(string json){

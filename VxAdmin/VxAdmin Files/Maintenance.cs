@@ -85,13 +85,174 @@ public static partial class BM {
    byte[] b=new byte[65536];int n;while((n=stream.Read(b,0,b.Length))>0){Must(ms.Length+n<=max,"Download exceeds size limit");ms.Write(b,0,n);}return ms.ToArray();
   }
  }
+ // Managed servers are separate assemblies in the same AppDomain. Share only
+ // public metadata and counters, never accounts, update plans or local files.
+ static string GitPrivate(){return WorkerMode()?P(Home,"private"):Priv;}
+ static volatile Dictionary<string,object> gitShared;
+ static Dictionary<string,object> GitShared(){
+  if(gitShared!=null)return gitShared;
+  string id=String.Intern("VxAdmin.github.1."+Hash(Path.GetFullPath(GitPrivate())));
+  lock(id){
+   var domain=AppDomain.CurrentDomain;
+   var shared=domain.GetData(id) as Dictionary<string,object>;
+   if(shared==null){
+    shared=new Dictionary<string,object>();
+    shared["cache"]=new Dictionary<string,Tuple<long,byte[]>>();
+    shared["locks"]=Enumerable.Range(0,32).Select(i=>new object()).ToArray();
+    var stats=new Dictionary<string,long>();
+    foreach(var k in new[]{"limit","remaining","reset","retry","api","publishers","library","panel","beta"})stats[k]=0;
+    var calls=new List<long>();var scans=new List<long>();
+    shared["calls"]=calls;shared["scans"]=scans;
+    try{
+     var saved=Read(Safe(P(GitPrivate(),"github-quota.json")));
+     foreach(var t in saved.A("calls"))calls.Add(Convert.ToInt64(t));
+     foreach(var t in saved.A("scans"))scans.Add(Convert.ToInt64(t));
+     foreach(var k in new[]{"limit","remaining","reset","retry"})stats[k]=saved.N(k);
+    }catch{}
+    shared["stats"]=stats;
+    domain.SetData(id,shared);
+   }
+   return gitShared=shared;
+  }
+ }
+ static Dictionary<string,long> GitStats(){return (Dictionary<string,long>)GitShared()["stats"];}
+ // One rolling installation-wide budget. Reserve before sending, including
+ // failed requests. All callers hold the same stats lock across worker assemblies.
+ const int ApiBudget=48,ScanBudget=3;
+ static List<long> GitWindow(string name,long interval){
+  var calls=(List<long>)GitShared()[name];
+  long cutoff=Now()-interval;
+  calls.RemoveAll(t=>t<=cutoff);
+  return calls;
+ }
+ static void SaveQuota(Dictionary<string,long> q){
+  Save(P(GitPrivate(),"github-quota.json"),O("limit",q["limit"],"remaining",q["remaining"],"reset",q["reset"],"retry",q["retry"],
+    "calls",GitShared()["calls"],"scans",GitShared()["scans"]));
+ }
+ static long GitPause(Dictionary<string,long> q){
+  var calls=GitWindow("calls",3600000);
+  long local=calls.Count>=ApiBudget?calls[0]+3600000:0;
+  return Math.Max(local,Math.Max(q["retry"],q["remaining"]<=5?q["reset"]:0));
+ }
+ static void GitHeaders(WebHeaderCollection h,int status){
+  long limit,left,reset,delay;
+  var q=GitStats();long now=Now();
+  lock(q){
+   if(long.TryParse(h["X-RateLimit-Limit"],out limit)&&long.TryParse(h["X-RateLimit-Remaining"],out left)
+    &&long.TryParse(h["X-RateLimit-Reset"],out reset)&&limit>0&&left>=0&&left<=limit&&reset>now/1000&&reset<=now/1000+86400){
+    if(q["reset"]<=now||left<=q["remaining"]){
+     q["limit"]=limit;q["remaining"]=left;q["reset"]=reset*1000;
+    }
+   }
+   if(status==429||status==403){
+    if(long.TryParse(h["Retry-After"],out delay)&&delay>0)q["retry"]=Math.Max(q["retry"],now+Math.Min(86400,delay)*1000);
+    else if(status==429)q["retry"]=Math.Max(q["retry"],now+60000);
+   }
+   try{SaveQuota(q);}catch{}
+  }
+ }
+ static string GitWait(long until){return "GitHub API paused until "+DateTimeOffset.FromUnixTimeMilliseconds(until).UtcDateTime.ToString("HH:mm:ss")+" UTC";}
+ static void GitCount(Uri uri){
+  if(uri.Host!="api.github.com"&&uri.Host!="raw.githubusercontent.com")return;
+  var q=GitStats();
+  lock(q){
+   if(uri.Host=="api.github.com"){
+    long now=Now(),pause=GitPause(q);
+    var scans=GitWindow("scans",300000);
+    if(scanningResources&&scans.Count>=ScanBudget)pause=Math.Max(pause,scans[0]+300000);
+    if(pause>now){
+     if(scanningResources)throw new ScanDeferred();
+     throw new Notice(GitWait(pause));
+    }
+    GitWindow("calls",3600000).Add(now);
+    if(scanningResources)scans.Add(now);
+    if(q["reset"]>now)q["remaining"]--;
+    try{SaveQuota(q);}catch{throw new Notice("Cannot save GitHub request budget");}
+    q["api"]++;
+    if(uri.AbsolutePath=="/users/BIGxMIGS/repos")q["publishers"]++;
+   }else if(uri.Host=="raw.githubusercontent.com"&&uri.AbsolutePath=="/BIGxMIGS/VxAdmin/main/library.json")q["library"]++;
+  }
+ }
+ sealed class ScanDeferred:Exception{}
+ [ThreadStatic] static bool scanningResources;
+ static long NextResourceCheck,GitResources,GitServer,GitLibrary=0;
+ static void GitCheck(string scope){
+  var q=GitStats();lock(q){
+   long now=Now(),until=now+(scope=="resources"?5000:60000);
+   long last=scope=="resources"?GitResources:scope=="server"?GitServer:q[scope];
+   Must(last<=now,"Refresh available in "+Math.Max(1,(last-now+999)/1000)+"s");
+   if(scope=="resources")GitResources=until;
+   else if(scope=="server")GitServer=until;
+   else q[scope]=until;
+  }
+ }
+ static D GitStatus(){
+  var q=GitStats();lock(q){
+   long now=Now();
+   return O("clock",now,"limit",q["reset"]>now?q["limit"]:0,"remaining",q["remaining"],"reset",q["reset"],"retry",GitPause(q),
+    "hour",GitWindow("calls",3600000).Count,"budget",ApiBudget,"api",q["api"],"publishers",q["publishers"],"library",q["library"],"resources",GitResources,"catalog",GitLibrary,"nextScan",NextResourceCheck,
+    "server",GitServer,"panel",q["panel"],"beta",q["beta"]);
+  }
+ }
+ static byte[] GitCached(string key,int seconds,Func<byte[]> load,bool persist=false){
+  var data=GitShared();var cache=(Dictionary<string,Tuple<long,byte[]>>)data["cache"];
+  var locks=(object[])data["locks"];
+  lock(locks[(key.GetHashCode()&Int32.MaxValue)%locks.Length]){
+   Tuple<long,byte[]> hit;
+   lock(cache)if(cache.TryGetValue(key,out hit)&&hit.Item1>Now())return hit.Item2;
+   string file=persist?P(GitPrivate(),"github-"+Hash(key)+".cache"):null;
+   long until=0;byte[] bytes=null;
+   if(persist)try{
+    var info=new FileInfo(Safe(file));
+    if(info.Exists&&info.Length<=4000000){
+     until=new DateTimeOffset(info.LastWriteTimeUtc).ToUnixTimeMilliseconds()+seconds*1000;
+     if(until>Now()&&until<=Now()+seconds*1000){
+      var saved=File.ReadAllBytes(file);if(Parse(U.GetString(saved)) is L)bytes=saved;
+     }
+    }
+   }catch{}
+   if(bytes==null){
+    bytes=load();until=Now()+seconds*1000;
+    if(bytes.Length>32000000)return bytes;
+    if(persist)try{Write(file,bytes);}catch{}
+   }
+   lock(cache){
+    if(cache.Count>=256||cache.Values.Sum(v=>(long)v.Item2.Length)+bytes.Length>32000000){
+     foreach(var k in cache.Where(x=>x.Value.Item1<=Now()).Select(x=>x.Key).ToArray())cache.Remove(k);
+     while(cache.Count>0&&(cache.Count>=256||cache.Values.Sum(v=>(long)v.Item2.Length)+bytes.Length>32000000))
+      cache.Remove(cache.OrderBy(x=>x.Value.Item1).First().Key);
+    }
+    cache[key]=Tuple.Create(until,bytes);
+   }
+   return bytes;
+  }
+ }
+ static object GitMetadata(string url,int size,int seconds,bool persist=false){
+  var bytes=GitCached(url,seconds,()=>{
+   byte[] raw=Download(url,size);
+   var parsed=Parse(U.GetString(raw));
+   Must(persist?parsed is L:parsed is D||parsed is L,"Invalid GitHub response");
+   return raw;
+  },persist);
+  return Parse(U.GetString(bytes));
+ }
  static bool GitHost(Uri u){return u.Scheme=="https"&&u.IsDefaultPort&&u.UserInfo==""&&(u.Host=="resources.vimp.app"||u.Host=="codeload.github.com"||u.Host=="github.com"||u.Host=="api.github.com"||u.Host.EndsWith(".githubusercontent.com",StringComparison.Ordinal));}
  static HttpWebResponse GitRequest(string url){
   var u=new Uri(url);Must(GitHost(u),"Unexpected release host");
   var req=(HttpWebRequest)WebRequest.Create(u);req.AllowAutoRedirect=false;req.UserAgent="vxadmin-windows/"+Version;req.Timeout=25000;req.ReadWriteTimeout=25000;
   req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
-  try{return (HttpWebResponse)req.GetResponse();}
-  catch(WebException e){using(var r=e.Response as HttpWebResponse){if(r!=null)throw new Notice("GitHub HTTP "+(int)r.StatusCode+(r.StatusCode==HttpStatusCode.Forbidden?" · check API quota or repository access":""));throw new Notice("GitHub unavailable. Check the connection.");}}
+  GitCount(u);
+  try{
+   var response=(HttpWebResponse)req.GetResponse();
+   if(u.Host=="api.github.com")GitHeaders(response.Headers,(int)response.StatusCode);
+   return response;
+  }
+  catch(WebException e){using(var r=e.Response as HttpWebResponse){if(r!=null){
+   if(u.Host=="api.github.com"){
+    GitHeaders(r.Headers,(int)r.StatusCode);
+    var quota=GitStatus();if(quota.N("retry")>Now())throw new Notice(GitWait(quota.N("retry")));
+   }
+   throw new Notice("GitHub HTTP "+(int)r.StatusCode+(r.StatusCode==HttpStatusCode.Forbidden?" · check API quota or repository access":""));}throw new Notice("GitHub unavailable. Check the connection.");}}
  }
  static byte[] Download(string url,int size){
   for(int i=0;i<4;i++)using(var r=GitRequest(url)){
@@ -100,7 +261,7 @@ public static partial class BM {
   }
   throw new Notice("Unexpected release redirect");
  }
- static object Api(string repo,string path){return Parse(U.GetString(Download("https://api.github.com/repos/"+repo+"/"+path,16000000)));}
+ static object Api(string repo,string path){return GitMetadata("https://api.github.com/repos/"+repo+"/"+path,16000000,path=="readme"?300:60);}
  static D Release(D r,string name){
   var asset=r.Rows("assets").FirstOrDefault(x=>x.S("name")==name);
   Must(asset!=null&&Regex.IsMatch(asset.S("digest"),"^sha256:[a-f0-9]{64}$"),"Verified Windows ZIP unavailable");
@@ -422,9 +583,28 @@ public static partial class BM {
   if(WorkerMode()||!State.B("panelAuto")||Pending||Closing||Running()||Retry!=0||Manager!=""||PanelRelease.S("tag")==""||(State.S("panelTiming")=="now")!=immediate)return;
   Self(PanelRelease);Audit("scheduler","Installed VxAdmin "+PanelRelease.S("tag"));
  }
- static void AutoCheck(){
-  lock(Gate){if(Busy||Stopping||Pending)return;Busy=true;}
-  try{CheckVersions();ApplyServerAuto(true);ApplyPanelAuto(true);if(!Pending)PollLinks();}finally{lock(Gate){Busy=false;}}
+ // Independent schedules. A local rescan or a detected game version change
+ // must never start a round of GitHub resource requests.
+ static void ScheduleChecks(long now){
+  if(Busy||Pending||Stopping||Closing||now-Started<=2200||now<NextCheck&&now<NextResourceCheck)return;
+  lock(Gate){
+   if(Busy||Pending||Stopping||Closing)return;
+   bool builds=now>=NextCheck,resources=now>=NextResourceCheck&&(Due==0||Due-now>60000);
+   if(!builds&&!resources)return;
+   if(builds)NextCheck=now+21600000;
+   if(resources)NextResourceCheck=now+300000;
+   Busy=true;
+   Background(()=>AutoCheck(builds,resources));
+  }
+ }
+ static void AutoCheck(bool builds,bool resources){
+  try{
+   if(builds){CheckVersions();ApplyServerAuto(true);ApplyPanelAuto(true);}
+   if(resources&&!Pending&&!Closing){
+    scanningResources=true;
+    PollLinks();
+   }
+  }finally{scanningResources=false;lock(Gate){Busy=false;}}
  }
  static readonly object OptionsLock=new object();
  static object UpdateAction(string who,D a){
@@ -436,7 +616,11 @@ public static partial class BM {
    if(op=="cfgRead"||op=="cfgSave"){var r=Editor(a);if(op=="cfgSave")Audit(who,"Saved server.cfg · backup "+r.S("backup"));return r;}
 
    if(Manager!="")MonitorManager();
-   if(op=="versions"){CheckVersions(a.S("target"));return "Version check complete";}
+   if(op=="versions"){
+    string target=a.S("target");Must(target=="panel"||target=="server","Select an update target");
+    GitCheck(target);
+    CheckVersions(target);return "Version check complete";
+   }
    if(op=="serverPolicy"||op=="panelPolicy"){
     bool panel=op=="panelPolicy";
     Must(panel?!WorkerMode():Maintenance().B("nativeWindows"),"Use the server manager");
@@ -452,8 +636,9 @@ public static partial class BM {
    else if(op=="serverVerify")return GamePackage(a,true,false);
    else if(op=="serverUpdate")result=GamePackage(a,false,false);
    else if(op=="check"){
-    lock(Gate){CatalogUntil=0;if(Live())Job("refresh",new D(),who);}
-    PollLinks();result="Checked releases";
+    GitCheck("resources");
+    lock(Gate){CatalogUntil=0;if(Live())Job("refresh",new D(),who);else Inventory();}
+    result="Resources refreshed";
    }
    else result=ResourceAction(a);
    if(!(new[]{"preview","compare","discover"}.Contains(op)))Audit(who,op+" "+a.S("name")+" "+result);

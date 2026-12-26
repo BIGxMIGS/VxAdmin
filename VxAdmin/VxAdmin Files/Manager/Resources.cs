@@ -82,13 +82,16 @@ public static partial class BM {
  }
  static bool Same(Map a,Map b){return a.Count==b.Count&&a.All(p=>Header(b,p.Key)==p.Value);}
  static string Latest(string repo){
+  return U.GetString(GitCached("tag:"+repo,60,()=>U.GetBytes(LatestTag(repo))));
+ }
+ static string LatestTag(string repo){
   Must(Regex.IsMatch(repo,@"^[\w-][\w.-]*/[\w-][\w.-]*$"),"Invalid repository");
   string url="https://github.com/"+repo+"/releases/",tag="";
   using(var r=GitRequest(url+"latest")){
    var location=r.Headers["Location"]??"";
    if(location.StartsWith(url+"tag/",StringComparison.OrdinalIgnoreCase))tag=Uri.UnescapeDataString(location.Substring(url.Length+4));
   }
-  if(tag=="")tag=((D)Api(repo,"releases/latest")).S("tag_name");
+  if(tag=="")tag=((D)Parse(U.GetString(Download("https://api.github.com/repos/"+repo+"/releases/latest",16000000)))).S("tag_name");
   Must(ValidTag(tag),"Invalid release tag");return tag;
  }
  static bool ValidTag(string tag){return Regex.IsMatch(tag,@"^[a-zA-Z0-9_-][\w.+-]{0,119}$");}
@@ -127,8 +130,9 @@ public static partial class BM {
   return tree;
  }
  static void PollLinks(){
-  foreach(var link in State.Rows("links").ToArray()){
+  foreach(var link in State.Rows("links").OrderBy(x=>x.N("checked")).Take(24).ToArray()){
    try{string tag=Latest(link.S("repo"));lock(Gate)link.Set("latest",tag).Set("checked",Now()).Set("error","");}
+   catch(ScanDeferred){break;}
    catch(Exception e){lock(Gate)link.Set("error",e.Message).Set("checked",Now());}
   }
   lock(Gate)if(State.A("links").Count>0)Save(StateFile,State);

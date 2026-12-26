@@ -31,6 +31,48 @@ function tr(s){
  const k=s.trim(),row=dictionary[k]
  return Array.isArray(row)?s.replace(k,()=>row[languages.indexOf(lang)-1]||k):s
 }
+let gitInfo,gitStart
+function readQuota(q){
+ if(!q){gitInfo=null;return}
+ if(gitInfo&&q.clock<gitInfo.clock)return
+ gitInfo=q;gitStart=performance.now()
+ paintQuota()
+}
+function gitClock(){return gitInfo?gitInfo.clock+performance.now()-gitStart:Date.now()}
+function gitButton(el,scope,label,busy=false){
+ if(!el)return
+ const resume=['resources','catalog'].includes(scope)?0:gitInfo?.retry||0
+ const wait=Math.ceil((Math.max(gitInfo?.[scope]||0,resume)-gitClock())/1000)
+ el.dataset.gitScope=scope;el.dataset.gitLabel=label
+ el.dataset.gitWait=wait>0&&!busy?'1':''
+ el.disabled=!!busy||wait>0
+ const text=tr(label)+(wait>0&&!busy?' · '+(wait>60?Math.ceil(wait/60)+' min':wait+'s'):'')
+ if(el.textContent!==text)el.textContent=text
+}
+function paintQuota(){
+ const q=gitInfo
+ if(!q)return
+ const clock=gitClock(),known=q.limit&&q.reset>clock,paused=q.retry>clock
+ const time=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})
+ const summary='GitHub API · '+(known?q.remaining+' / '+q.limit+' '+tr('remaining'):'—')
+ const reset=[known&&(!paused||q.reset!==q.retry)?tr('Resets')+' '+time(q.reset):'',paused?tr('Paused until')+' '+time(q.retry):known?'':tr('Awaiting next check')].filter(Boolean).join(' · ')
+ const counts=tr('Since launch')+' · API '+q.api+' · '+tr('Repository list')+' '+q.publishers+' · library.json '+q.library
+ for(const el of document.querySelectorAll('.gitQuota')){
+  el.dataset.level=paused?'paused':known&&q.remaining<=5?'low':'ok'
+  const usage=tr('Last hour')+' · VxAdmin '+q.hour+' / '+q.budget
+  el.title=usage+' · '+counts
+  const schedule=el.closest('#content[data-page="Resources"]')&&!$('#libCards')?'<span>'+esc(tr('Automatic checks every 5 min'))+'</span>':''
+  setMarkup(el,'<strong>'+esc(summary)+'</strong><span>'+esc(reset)+'</span><span>'+esc(usage)+'</span>'+schedule+'<span>'+esc(counts)+'</span>')
+ }
+}
+
+setInterval(()=>{
+ if(!gitInfo||document.hidden||!active||!$('.gitQuota'))return
+ paintQuota()
+ for(const el of document.querySelectorAll('[data-git-wait]')){
+  if(el.dataset.gitWait)gitButton(el,el.dataset.gitScope,el.dataset.gitLabel,false)
+ }
+},1000)
 function systemMessage(s){
  if(typeof s!=='string'||lang==='en'||!s)return s
  const restart=s.match(/^Server restarting in (\d+) (min|seconds)\.$/)
@@ -102,6 +144,7 @@ for(const b of document.querySelectorAll('.languageButton'))b.onclick=()=>{
 }
 
 const paths={
+ SearchPlayers:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6',Warning:'M12 3 2 21h20ZM12 9v5m0 3v.2',Lock:'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3',Plus:'M12 4v16M4 12h16',Copy:'M9 9h12v12H9zM5 15H3V3h12v2',Exit:'M10 4H3v16h7M9 12h12m-5-5 5 5-5 5',Pin:'M20 10q0 5-8 12-8-7-8-12a8 8 0 0 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',Car:'M3 11l3-6h12l3 6v7H3ZM3 11h18M6 14v1m12-1v1',
  Reports:'M5 3h14v18l-3-2-4 2-4-2-3 2z M9 8h6 M9 12h4',
  'Staff chat':'M3 4h18v13H9l-6 4z M7 9h10 M7 13h6',
  Discord:'M4 6l4-2 1 2h6l1-2 4 2 2 11-5 3-2-3H9l-2 3-5-3z M8 11v2 M16 11v2',
@@ -463,6 +506,8 @@ function toast(s){
  toastTimer=setTimeout(()=>$('#toast').hidden=true,4500)
 }
 function reset(){
+ gitInfo=null
+ personRoster=null;profileTarget=""
  collapsedGroups.clear();stoppedOnly=false
  toolPage=toolCategory=menuStamp=''
  $('#languages').close()
@@ -615,6 +660,7 @@ function render(s,first){
  }
  for(const k of ['players','resources','bans','rights','times','logs','links','audit','broadcasts','events','samples'])if(!Array.isArray(s[k]))s[k]=[]
  state=s
+ readQuota(s.github)
  $('#login').hidden=true;$('#app').hidden=false
  if(!game&&s.sessionExpires){
   $('#expiry').hidden=false
@@ -639,7 +685,7 @@ function render(s,first){
   top.insertAdjacentHTML('afterbegin','<div id="quickInfo"></div>')
   top.append($('#announce'),$('#bell'),Object.assign(document.createElement('div'),{id:'powerIcons'}),$('#phase'))
  }
- const staff=(s.players||[]).filter(p=>p.onStaff)
+ const staff=asRows(s.onlineStaff)
  const lineIcon=path=>'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>'
  const clock=lineIcon('M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2')
  const people=lineIcon('M15 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 4a4 4 0 0 1 0 7M18 14q4 1 4 6')
@@ -1201,6 +1247,7 @@ function drawBuild(s){
   setMarkup(badge,'<strong>v'+esc(status.version||'—')+' · '+esc(tr(status.version?.includes('-beta.')?'Beta':'Stable'))+'</strong><span>'+esc(text||tr(status.label))+'</span>')
   const busy=!!(s.busy||m.checking||checkingBuild||m.installed||box.dataset.saving||(panel&&m.sharedChecking))
   for(const el of box.querySelectorAll('input,select,button'))el.disabled=busy
+  gitButton(box.querySelector('[data-op=versions],[data-op=panelCheck]'),panel?'panel':'server','Check for updates',busy)
   const install=box.querySelector('.primary')
   if(install)install.disabled=busy||!tag||!!(panel&&managed&&!m.sharedDigest)
   if(!busy&&policy&&box.querySelector('.policyInputs')&&!box.contains(document.activeElement)&&JSON.stringify(policyValue(box))!==JSON.stringify({channel:policy.channel,timing:policy.timing,auto:policy.auto}))box.querySelector('.policyInputs').outerHTML=policyControls(policy,panel)
@@ -1209,6 +1256,7 @@ function drawBuild(s){
 
 function languageSettings(){return card(tr('Language'),item(languageNames[languages.indexOf(lang)],'',button('myLanguage','Language')))}
 function show(){
+ if(page!=='Players')personRoster=null
  query='';frozen=null
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===mainPage(page)))
  $('#title').textContent=tr(pageTitle(mainPage(page)))
@@ -1220,7 +1268,8 @@ function show(){
   return
  }
  let html=''
- if(['Reports','Staff chat'].includes(page))html=deskLayout()
+ if(page==='Players')html=playerWorkspace()
+ else if(['Reports','Staff chat'].includes(page))html=deskLayout()
  else if(page==='Activity')html=logView()
  else if(page==='Whitelist')html='<div class="logFilters"><input id="search" type="search" placeholder="'+esc(tr('Search name, role or reason'))+'"></div><div id="gatePage"></div>'
  else if(['Discord','Messages'].includes(page))html='<div id="gatePage"></div>'
@@ -1242,11 +1291,11 @@ function show(){
   const remote=state.origin?.startsWith('https:')
   const access=remote?item(staffAddress(),'TCP '+(new URL(state.origin).port||443)+tr(" · Use separate staff accounts. Check provider and router rules if access fails."),button('staffUrl',tr("Copy staff URL"))):item(staffAddress(),tr("Local only. To enable staff HTTPS, stop the game and panel, then run \"Start VxAdmin.bat\" setup. Opening a firewall port alone will not work."))
   html='<div class="stack settings"><div class="settingsTop">'+languageSettings()+(can('updates')?card('Web access',access):'')+card('Update protection','<p class="pad">'+esc(tr('Local changes need review'))+'</p>')+'</div>'+
-   '<div class="buildGrid" id="versions">'+buildCard('server')+buildCard('panel')+'</div>'+
+   '<div class="gitQuota"></div><div class="buildGrid" id="versions">'+buildCard('server')+buildCard('panel')+'</div>'+
    (state.managerChoice?card('VxServer Manager',item(tr(state.managerChoice==='scheduled'?'Restart panel':'Multiple servers'),tr(state.managerChoice==='scheduled'?'Type /exit, then reopen Start VxAdmin.bat.':'Keep this server and add more later.'),button('serverManager',state.managerChoice==='scheduled'?'Cancel':'Enable Server Manager'))):'')+
    (!managed&&can("updates")?card(tr("Server folders"),'<form class="pad" id="paths"><div id="diagnostics"></div><p>'+hints+'</p>'+field(tr("Server folder · vimp-server.exe"),'root','',m.root)+field(tr("Data folder · server.cfg"),'data','',m.data)+field(tr("Resources folder"),'resources','',m.resources)+(m.locked?'':("<button class=\"primary\">"+esc(tr("Save paths"))+"</button>"))+'</form>'):'')+'</div>'
  }else{
-  const offline=['Players','Bans'].includes(page)&&can('offlineBan')&&can('ban')
+  const offline=page==='Bans'&&can('offlineBan')&&can('ban')
   const controls=page==='Resources'?button('onlyStopped',stoppedOnly?'Show all':'Show stopped only').replace('<button ','<button id="onlyStopped" aria-pressed="'+stoppedOnly+'" ')+(can('resourceCheck')?button('check','Refresh'):'')+(!game&&can('resourceBrowse')?button('libBrowse','Find New Resources','primary'):''):''
   const filter=page==='Jail'?tr('Search'):tr('Filter '+page.toLowerCase())
   html=(page==='Jail'?card('Jail locations','<div id="areas"></div>',can('jailEdit')?button('jailEdit','+ Add'):''):'')+card(page==='Jail'?'Jail history':page,'<div id="list" ></div>',(page==='Resources'&&folderAllowed(state)?button('openResources','Open Your Server Resources','resourcesHere'):'')+'<div class="row listTools">'+(page==='Bans'?button('refreshBans','Refresh'):'')+
@@ -1255,6 +1304,9 @@ function show(){
  if(mainPage(page)==='Whitelist')html=tabs(accessTabs(),page)+html
  if(mainPage(page)==='Bans')html=tabs(modTabs(),page)+html
  $('#content').innerHTML=html
+ if(page==='Resources'&&gitInfo)$('#list').insertAdjacentHTML('beforebegin','<div class="gitQuota"></div>')
+ paintQuota()
+ if(page==='Players')wireRoster()
  gamePickers($('#content'))
  if($('#sourceFilter'))for(const id of ['#sourceFilter','#logQuery','#severity'])$(id).oninput=()=>{
   const feed=$('#feed')
@@ -1303,30 +1355,122 @@ function rolePicker(key,current=''){
  return selectStaff("Web role",key,[['',tr("Choose…")],...roles],current)
 }
 function playerChoice(p){return [p.ref,'#'+p.id+' · '+p.name]}
-async function openProfile(ref){
- const previous=page,session=epoch
+let personRoster,profileTarget=''
+function openProfile(ref){
+ if(!can('players'))return
+ profileTarget=ref;page='Players';show()
+}
+function playerWorkspace(){
+ personRoster={selected:profileTarget,offline:false,items:[],filter:'',seq:0,request:0,offset:0}
+ profileTarget=''
+ const archive=can('offlineBan')&&can('ban')
+ return '<div class="playerSpace"><section id="inspector" class="card"></section><section class="card rosterPane"><div class="rosterHead"><div class="playerSearch">'+icon('SearchPlayers')+'<input id="playerFind" type="search" maxlength="80" placeholder="'+esc(tr('Search players or IDs'))+'" aria-label="'+esc(tr('Search players or IDs'))+'"></div>'+(archive?'<div class="playerSwitch">'+button('peopleLive','Online')+button('peoplePast','Offline')+'</div>':'')+'<small id="peopleCount"></small></div><div id="rosterList"></div></section></div>'
+}
+function wireRoster(){
+ const r=personRoster
+ $('#playerFind').oninput=e=>{
+  r.filter=e.target.value.trim().toLowerCase()
+  if(!r.offline)return drawRoster()
+  clearTimeout(r.timer);r.request++
+  r.timer=setTimeout(()=>{if(r===personRoster&&page==='Players')readPeople(0)},240)
+ }
+}
+function rosterMode(offline){
+ const r=personRoster
+ if(r.offline===offline)return
+ Object.assign(r,{offline,busy:false,loading:false,selected:'',data:null,items:[],filter:'',offset:0,seq:r.seq+1,request:r.request+1})
+ clearTimeout(r.timer);$('#playerFind').value=''
+ if(offline)readPeople(0);else drawRoster()
+}
+async function readPeople(offset){
+ const r=personRoster,seq=++r.request
+ if(!r.offline)return
+ r.loading=true;r.items=[];drawRoster()
  try{
-  const p=await api({op:'profile',ref})
-  if(!active||previous!==page||session!==epoch||$('dialog[open]')||!state.players.some(q=>q.ref===ref))return
-  const stat=(k,v)=>'<div><small>'+esc(tr(k))+'</small><strong>'+esc(v)+'</strong></div>'
-  const identity=(label,value)=>value?'<div class="profileId"><small>'+esc(tr(label))+'</small><code>'+esc(value)+'</code>'+button('copyProfile','Copy','',value)+'</div>':''
-  const facts=stat('Server ID','#'+p.id)+stat('Ping',p.ping==null?'—':p.ping+' ms')+stat('Observed',duration(Math.max(0,Math.floor((p.clock-p.since)/1000))))+
-   (p.group?stat('Staff role',p.group+' · '+p.source):'')+(p.access?stat('Whitelist',tr(p.access)):'')
-  const history=Array.isArray(p.history)?p.history:[]
-  const entries=p.history?'<h3>'+esc(tr('Recent staff activity'))+'</h3><div class="caseRows">'+(history.map(h=>'<article><small>'+esc(new Date(h.time).toLocaleString())+' · '+esc(h.who)+'</small><p><b>'+esc(h.op==='note'?tr('Note'):tr('Requested')+' · '+h.op)+'</b> '+esc(h.text)+'</p></article>').join('')||empty(tr('No entries yet.')))+'</div>':''
-  const actions=playerActions({...state.players.find(q=>q.ref===ref),...p},state)
-  const body='<div class="profile"><div class="profileStats">'+facts+'</div>'+identity('License',p.license)+identity('ACE',''+(p.license?'identifier.'+p.license:''))+identity('Discord',p.discord)+
-    '<div class="row profileActions">'+actions+'</div>'+(entries?'<details class="desc"><summary>'+esc(tr('Recent staff activity'))+' · '+history.length+'</summary>'+entries+'</details>':'')+(p.notes?area(tr('Private staff note'),'text'):'')+'</div>'
-  modal(p.name,body,tr('Save note'),f=>({op:'playerNote',ref,text:f.text}))
-  if(p.notes){
-   const note=$('#modal textarea')
-   note.required=true;note.maxLength=240
-  }else{
-   $('#modal .primary').remove()
-   $('#modal [data-op=cancel]').textContent=tr('Close')
-   submit=()=>null
-  }
- }catch(e){toast(e.message)}
+  const data=await api({op:'offlineSearch',query:r.filter,offset})
+  if(seq!==r.request||r!==personRoster||page!=='Players')return
+  r.items=asRows(data);r.offset=offset
+ }catch(e){if(seq===r.request&&r===personRoster)toast(e.message)}
+ finally{if(seq===r.request&&r===personRoster&&page==='Players'){r.loading=false;drawRoster()}}
+}
+function playerInitials(name){
+ return esc(String(name||'?').trim().split(/\s+/).slice(0,2).map(w=>Array.from(w)[0]).join('').toUpperCase())
+}
+function drawRoster(){
+ const r=personRoster,host=$('#inspector')
+ if(!host||!r)return
+ const rows=r.offline?r.items:state.players.filter(p=>(p.name+' #'+p.id).toLowerCase().includes(r.filter))
+ const id=p=>r.offline?p.key:p.ref
+ const chosen=rows.find(p=>id(p)===r.selected)||rows[0]
+ const selected=chosen?id(chosen):''
+ if(selected!==r.selected){r.selected=selected;r.seq++;r.data=null;r.busy=false}
+ $('#peopleCount').textContent=r.loading?tr('Loading…'):rows.length+' · '+tr(r.offline?'Offline':'Online')
+ for(const el of document.querySelectorAll('.rosterHead .playerSwitch button'))el.setAttribute('aria-pressed',String((el.dataset.op==='peoplePast')===r.offline))
+ const list=rows.map(p=>'<button type="button" data-op="selectPerson" data-key="'+esc(id(p))+'" aria-pressed="'+(id(p)===selected)+'"><span class="personAvatar">'+playerInitials(p.name)+'</span><span>'+esc(p.name)+'</span>'+(p.onStaff?icon('Staff'):'')+'<small>'+esc(r.offline?'#'+p.key.slice(0,6):'#'+p.id)+'</small></button>').join('')
+ const pagination=r.offline&&!r.loading?'<div class="row">'+(r.offset?button('peoplePrev','Previous'):'')+(rows.length===40?button('peopleNext','Next'):'')+'</div>':''
+ setMarkup($('#rosterList'),(list||empty(tr(r.loading?'Loading…':'No matching players')))+pagination)
+ if(!chosen){r.data=null;r.busy=false;setMarkup(host,empty(tr(r.loading?'Loading…':'No matching players')));return}
+ if(!r.data){setMarkup(host,empty(tr('Loading…')));host.scrollTop=0}
+ if(!r.busy&&(!r.data||Date.now()-r.loaded>9500))loadPerson(r,host)
+}
+async function loadPerson(r,host){
+ const seq=++r.seq,ref=r.selected
+ r.busy=true
+ try{
+  const p=await api(r.offline?{op:'profile',offlineKey:ref}:{op:'profile',ref})
+  if(!host.isConnected||r!==personRoster||r.seq!==seq||!active||page!=='Players')return
+  if((p.offlineKey||p.ref)!==ref)return
+  r.data=p;r.loaded=Date.now()
+  const scroll=host.scrollTop
+  setMarkup(host,personView(p))
+  host.scrollTop=scroll
+ }catch(e){
+  if(host.isConnected&&r.seq===seq){r.data=null;setMarkup(host,empty(e.message))}
+ }finally{if(r.seq===seq)r.busy=false}
+}
+function personView(p){
+ const offline=!!p.offlineKey,live=state.players.find(q=>q.ref===p.ref)||{}
+ const t=k=>esc(tr(k)),missing=t('Unavailable')
+ const fieldRow=(k,v)=>'<div><dt>'+t(k)+'</dt><dd>'+(v==null||v===''?'<span>'+missing+'</span>':esc(v))+'</dd></div>'
+ const meter=(name,value,max,kind)=>{
+  const known=Number.isFinite(value),limit=Number.isFinite(max)&&max>0
+  return '<div class="playerMeter '+kind+'"><div>'+t(name)+'<b>'+(known?esc(value)+(limit?' / '+esc(max):''):missing)+'</b></div><progress max="'+(limit?max:1)+'" value="'+(known&&limit?value:0)+'"></progress></div>'
+ }
+ const btn=(op,label,glyph,cls='',key=p.ref)=>button(op,label,cls,key).replace('>', ' title="'+t(label)+'">'+icon(glyph))
+ const group=(title,tools)=>tools?'<div class="personLine"><h3>'+t(title)+'</h3><div>'+tools+'</div></div>':''
+ const badge=v=>'<span>'+esc(v)+'</span>'
+ const intro=offline?tr(p.joined?'Last activity':'Attempted only')+' · '+when(p.seen):tr('Server ID')+' '+p.id+' · '+tr('Bucket')+' '+(p.bucket??'—')+' · '+tr('Ping')+' '+(p.ping==null?'—':p.ping+' ms')
+ const header='<div class="playerHero"><div class="personAvatar">'+playerInitials(p.name)+'</div><div><h2>'+esc(p.name)+'</h2><p>'+esc(intro)+'</p><div class="personBadges">'+badge(tr(offline?'Offline':'Online'))+(p.group||live.onStaff?badge(p.group||tr('Staff')):'')+(p.sentence?badge(tr('Admin jail')+' · '+when(p.until)):'')+(p.banRef?badge(tr('Bans')):'')+'</div></div><div class="playerSwitch"><button aria-pressed="true" disabled>'+t('Overview')+'</button><button disabled title="'+missing+'">'+t('Inventory')+'</button></div></div>'
+ const vitals=offline?'':'<div class="personVitals">'+meter('Health',p.health,p.maxHealth,'life')+meter('Armour',p.armour,p.maxArmour,'armour')+'</div>'
+ const fields=fieldRow('Username',p.name)+fieldRow('Citizen ID',null)+fieldRow('Birthday',null)+fieldRow('Current job',null)+fieldRow('Current gang',null)+fieldRow('Phone number',null)+(offline?fieldRow('Last activity',when(p.seen)):fieldRow('Observed',duration(Math.max(0,Math.floor((p.clock-p.since)/1000)))))+(p.source?fieldRow('Staff role',p.group+' · '+tr(p.source)):'')+(p.access?fieldRow('Whitelist',tr(p.access)):'')
+ const history=asRows(p.history)
+ const record=(op,title,glyph)=>btn('caseView',title,glyph,'',op).replace('</button>','<small>'+history.filter(h=>h.op===op).length+'</small></button>')
+ const records=(can('warnings')||can('audit')?record('warn','Warnings','Warning'):'')+(can('banView')||can('audit')?record('ban','Bans','Bans'):'')+(can('moderate')||can('audit')?record('note','Staff notes','Server.cfg')+(history.some(h=>h.op==='kick')?record('kick','Kick','Exit'):''):'')+(can('jailView')||can('audit')?record('jail','Admin jail','Lock'):'')+(p.notes?btn('newNote','Add note','Plus'):'')
+ const details='<div class="personInfo"><section><h3>'+t('Character information')+'</h3><dl>'+fields+'</dl></section><section><h3>'+t('Money / Accounts')+'</h3><dl>'+fieldRow('Bank',null)+fieldRow('Cash',null)+fieldRow('Crypto',null)+'</dl><button disabled title="'+missing+'">'+icon('Activity')+t('Transactions')+'</button></section>'+(records?'<section class="personRecords"><h3>'+t('Staff notes')+'</h3>'+records+'</section>':'')+'</div>'
+ const identity=(k,v)=>v?'<div class="personKey"><small>'+esc(k)+'</small><code>'+esc(v)+'</code>'+btn('copyProfile','Copy','Copy','',v)+'</div>':''
+ const ids=identity(tr('License'),p.license)+identity('ACE',p.license?'identifier.'+p.license:'')+identity('Discord',p.discord)
+ const tools=game&&!offline&&String(p.id)!==String(state.selfId)?state.tools||{}:{}
+ const moderation=(offline?(p.banRef?btn('pastRevoke','Revoke ban','Bans'):btn('pastBan','Ban','Bans','danger')):(can('moderate')?btn('message','Message','Messages')+btn('warn','Warn','Warning')+btn('kick','Kick','Exit','danger'):'')+(can('ban')?btn('ban','Ban','Bans','danger'):'')+(can('jail')&&!p.sentence?btn('jail','Admin jail','Lock'):''))+(can('jailRelease')&&p.sentence?btn('jailRelease','Release player','Lock','',p.sentence):'')
+ const move=(tools.teleport?btn('teleport','Go to','Pin'):'')+(tools.bring?btn('bring','Bring','Players'):'')+(tools.passenger?btn('passenger','Join vehicle','Car'):'')+(p.coords?btn('copyProfile','Copy coordinates','Copy','',p.coords):'')
+ const access=offline?'':(can('manualAccess')?btn('accessAdd','Whitelist','Staff'):'')+(can('staff')&&live.member&&canAssign(live)?btn('memberEdit','Staff group','Players'):'')
+ return header+vitals+details+group('Identifiers',ids)+group('Moderation',moderation)+group('Movement',move)+group('Health',tools.revivePlayer?btn('revivePlayer','Revive','Activity'):'')+group('Access',access)
+}
+function personClick(op,key){
+ const r=personRoster,p=r?.data
+ if(op==='peopleLive'||op==='peoplePast')return rosterMode(op==='peoplePast')
+ if(op==='peopleNext'||op==='peoplePrev')return readPeople(Math.max(0,r.offset+(op==='peopleNext'?40:-40)))
+ if(op==='selectPerson'){
+  if(r.selected===key&&r.data)return
+  r.selected=key;r.seq++;r.data=null;r.busy=false;drawRoster();return
+ }
+ if(!p)return
+ if(op==='newNote')return modal(tr('Add note')+' · '+p.name,area(tr('Private staff note'),'text').replace('<textarea','<textarea maxlength="240" required'),tr('Save note'),f=>({op:'playerNote',ref:p.ref,offlineKey:p.offlineKey,text:f.text}))
+ if(op==='pastBan')return modal(tr('Ban')+' · '+p.name,area(tr('Reason'),'text')+field('Hours · 0 for permanent','hours','','0'),tr('Ban'),f=>({op:'offlineBan',key:p.offlineKey,...f}))
+ if(op==='pastRevoke')return modal(tr('Revoke ban')+' · '+p.name,'<p>'+esc(p.banText)+'</p>',tr('Confirm'),()=>({op:'offlineRevoke',ref:p.banRef}))
+ const title={warn:'Warnings',ban:'Bans',note:'Staff notes',jail:'Admin jail',kick:'Kick'}[key]
+ const rows=asRows(p.history).filter(h=>h.op===key)
+ modal(tr(title)+' · '+p.name,'<div class="caseRows">'+(rows.map(h=>'<article><small>'+esc(when(h.time))+' · '+esc(h.who)+'</small><p>'+esc(h.text)+'</p></article>').join('')||empty(tr('No entries yet.')))+'</div>','',()=>null)
+ $('#modal footer .primary').remove();$('#modal [data-op=cancel]').textContent=tr('Close')
 }
 async function copyPosition(text){
  try{
@@ -1348,18 +1492,13 @@ if(game){
  dialog.onclose=()=>nui('coordinateFocus',{on:false})
 }
 
-function playerActions(p,s){
- const tools={teleport:tr("Go to"),bring:tr("Bring"),passenger:tr("Join vehicle"),revivePlayer:tr("Revive")}
- const movement=game&&String(p.id)!==String(s.selfId)?Object.entries(tools).filter(([op])=>s.tools?.[op]).map(([op,label])=>button(op,label,'',p.ref)).join(''):''
- const controls=movement+(can('jail')?button('jail','Admin jail','',p.ref):'')+(can('manualAccess')?button('accessAdd','Whitelist','',p.ref):'')+(can('moderate')?['Message','Warn','Kick'].map(k=>button(k.toLowerCase(),k,k==='Kick'?'danger':'',p.ref)).join(''):'')+(can('ban')?button('ban',tr("Ban"),'danger',p.ref):'')+(can('staff')&&p.member&&p.member!==s.staff?.actor&&canAssign(p)?button('memberEdit',tr("Staff group"),'',p.ref):'')
- return controls
-}
 function playerRow(p,s){
 
  const details=(p.ping==null?tr("Connected"):p.ping+' ms')+(p.since?tr(" · observed ")+duration(Math.max(0,Math.floor((s.clock-p.since)/1000))):'')
  return '<div class="item playerEntry"><div><b>'+esc('#'+p.id+' · '+p.name)+'</b><p>'+esc(details)+'</p></div><div class="row">'+button('profile','View player','',p.ref)+'</div></div>'
 }
 function update(){
+ if(page==='Players'&&$('#inspector'))return drawRoster()
  if($("#deskForm"))return deskRender()
  if($("#timeline"))return timeline(state)
  const s=state,feed=$('#feed'),list=$('#list')
@@ -1407,12 +1546,12 @@ function update(){
  }
  if(!list)return
  let rows=[]
- if(['Players','Overview'].includes(page))rows=s.players.filter(p=>match(p.name,p.id)).map(p=>playerRow(p,s))
+ if(page==='Overview')rows=s.players.filter(p=>match(p.name,p.id)).map(p=>playerRow(p,s))
  if(page==='Resources'){
   const check=$('[data-op=check]')
   if(check){
-   check.disabled=checkingResources||s.busy
-   check.textContent=tr(checkingResources?'Checking…':'Refresh')
+   check.title=tr('Refresh local resources')
+   gitButton(check,'resources',checkingResources?'Checking…':'Refresh',checkingResources||s.busy)
   }
   rows=resourceRows(s,match)
  }
@@ -1451,6 +1590,7 @@ $('#modal').onsubmit=async e=>{
   if(!request)return
   if(request.op==='apply')e.target.inert=true
   const result=await api(request)
+  if(page==='Players'&&personRoster){personRoster.loaded=0;personRoster.seq++;personRoster.busy=false;drawRoster()}
   if(b.isConnected)$('dialog').close()
   if(request.op==='fleetInstall'){
    $('#panelBuild').textContent=result
@@ -1486,7 +1626,7 @@ $('#modal').onsubmit=async e=>{
 }
 let checkingBuild=false,checkingResources=false
 async function run(a){
- try{const r=await api(a);toast(r);poll();return true}catch(e){toast(e.message);return false}
+ try{const r=await api(a);toast(tr(r));poll();return true}catch(e){toast(e.message);return false}
 }
 $('#announce').onclick=()=>modal(tr("Server announcement"),area(tr("Message for all connected players"),'text'),tr("Broadcast"),f=>({op:'announce',...f}))
 document.addEventListener('click',async e=>{
@@ -1509,7 +1649,7 @@ document.addEventListener('click',async e=>{
   update();return
  }
  if(op==='staffOnline'){
-  modal(tr('Staff online'),state.players.filter(p=>p.onStaff).map(p=>item(p.name,'#'+p.id,'')).join('')||empty('—'),'',()=>null)
+  modal(tr('Staff online'),asRows(state.onlineStaff).map(p=>item(p.name||p.role,[p.name&&p.role,p.game?'#'+p.id+' · '+tr('In game'):'',p.web?tr('Web panel'):''].filter(Boolean).join(' · '),'')).join('')||empty('—'),'',()=>null)
   $('#modal footer .primary').remove();$('#modal [data-op=cancel]').textContent=tr('Close');return
  }
  if(op==='onlyStopped'){stoppedOnly=!stoppedOnly;b.textContent=tr(stoppedOnly?'Show all':'Show stopped only');b.setAttribute('aria-pressed',stoppedOnly);update();return}
@@ -1566,10 +1706,11 @@ document.addEventListener('click',async e=>{
   if(!areas.length)return toast(tr('Configure a jail location first'))
   return modal(tr('Admin jail'),'<label>'+tr('Jail locations')+'<select name="area">'+areas.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+'</option>').join('')+'</select></label>'+field('Minutes','minutes','','10')+area(tr('Reason'),'text'),tr('Admin jail'),f=>({op,ref:key,...f}))
  }
+ if(['peopleLive','peoplePast','peopleNext','peoplePrev','selectPerson','newNote','pastBan','pastRevoke','caseView'].includes(op))return personClick(op,key)
  if(op==='profile')return openProfile(key)
  if(op==='copyProfile'){
   try{await navigator.clipboard.writeText(key);toast(tr("Copied"))}
-  catch{const range=document.createRange();range.selectNodeContents(b.previousElementSibling);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);toast(tr("Press Ctrl+C to copy"))}
+  catch{const range=document.createRange();if(!b.previousElementSibling){modal(tr('Copy coordinates'),'<code>'+esc(key)+'</code>','',()=>null);$('#modal footer .primary').remove();return}range.selectNodeContents(b.previousElementSibling);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);toast(tr("Press Ctrl+C to copy"))}
   return
  }
  if(op==='worldEdit')return worldEdit()
@@ -1673,7 +1814,7 @@ document.addEventListener('click',async e=>{
  if(op==='check'){
   if(checkingResources||state.busy)return
   checkingResources=true;update()
-  try{return await run({op})}finally{checkingResources=false;if(state&&page==='Resources')update()}
+  try{const ok=await run({op});if(ok&&gitInfo)gitInfo.resources=gitClock()+5000;nextPoll=Date.now()+1500;return ok}finally{checkingResources=false;if(state&&page==='Resources')update()}
  }
  if(['refresh','start'].includes(op))return run({op})
  if(['message','warn','kick','ban'].includes(op)){
@@ -1727,14 +1868,18 @@ async function libOpen(refresh){
  $('#title').textContent=tr('Find New Resources')
  $('#content').innerHTML=card('Find New Resources',`<div class="libTop"><div class="libBar"><input type="search" id="libSearch" placeholder="${esc(tr('Search resources'))}" aria-label="${esc(tr('Search resources'))}"><select id="libFilter" aria-label="${esc(tr('Source'))}"><option value="">${esc(tr('All sources'))}</option><option value="Approved">${esc(tr('Approved'))}</option><option value="Official">${esc(tr('Official'))}</option><option value="Community">${esc(tr('Community'))}</option><option value="Installed">${esc(tr('Installed'))}</option></select>${can('owner')?button('libGit','From GitHub')+button('libZip','Upload ZIP'):''}</div><div class="libOptions"><label><input type="checkbox" id="hideInstalled" checked> ${esc(tr('Hide installed'))}</label></div>${libOptions()}<small id="libNotice">${esc(tr('Checking installed resources…'))}</small></div>`,'<div class="row">'+button('libBack','← '+tr('Resources'))+button('libRefresh','Refresh')+'</div>')+'<div id="libCards"></div>'
  const grid=$('#libCards')
+ if(gitInfo)$('#content .bar').insertAdjacentHTML('afterend','<div class="gitQuota"></div>')
+ $('[data-op=libRefresh]').disabled=true;paintQuota()
  try{
   const data=await api({op:'libList',refresh})
   if(!grid.isConnected)return
+  readQuota(data.github)
+  gitButton($('[data-op=libRefresh]'),'catalog','Refresh')
   libraryData=data
   $('#hideInstalled').onchange=$('#libSearch').oninput=libRender
   $('#libFilter').onchange=()=>{if($('#libFilter').value==='Installed')$('#hideInstalled').checked=false;libRender()}
   libRender()
- }catch(e){if(grid.isConnected)$('#libNotice').textContent=e.message}
+ }catch(e){if(grid.isConnected){$('#libNotice').textContent=e.message;gitButton($('[data-op=libRefresh]'),'catalog','Refresh')}}
 }
 function libRender(){
  if(!$('#libCards')||!libraryData)return

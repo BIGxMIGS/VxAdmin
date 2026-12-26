@@ -480,6 +480,24 @@ local function execute(j)
     if j.op=='kick' or j.op=='ban' then DropPlayer(id,formatNotice(j.op,GetPlayerName(id),j.actor,j.text,expires))
     elseif j.op=='warn' or j.op=='message' then TriggerClientEvent('VxAdmin:notice',tonumber(id),j.op=='warn' and 'Staff warning' or 'Staff message',formatNotice(j.op,GetPlayerName(id),j.actor,j.text),nil,cfg.locale,false) end
 end
+-- Optional server natives vary by VI:MP build. Missing readings stay unknown.
+local function reading(fn,id)
+    if type(fn)~='function' then return nil end
+    local ok,value=pcall(fn,id)
+    if ok and type(value)=='number' and value>=0 and value<1000000 then return value end
+end
+local function samplePlayer(row,id)
+    row.bucket=reading(GetPlayerRoutingBucket,id)
+    local ped=GetPlayerPed(id)
+    if not ped or ped==0 then return end
+    row.health=reading(GetEntityHealth,ped)
+    row.maxHealth=reading(GetEntityMaxHealth,ped)
+    row.armour=reading(GetPedArmour,ped)
+    row.maxArmour=reading(GetPlayerMaxArmour,id)
+    local pos=GetEntityCoords(ped)
+    if pos then row.coords=('%.3f, %.3f, %.3f'):format(pos.x,pos.y,pos.z) end
+end
+
 local function sync()
     if not cfg and not reloadPair() then return end
     prune()
@@ -496,6 +514,7 @@ local function sync()
         end
         discord[ref(id)]=discordOf(id)
         players[#players+1]={id=id,aceStaff=IsPlayerAceAllowed(tonumber(id),res..'.open'),reportStaff=IsPlayerAceAllowed(tonumber(id),res..'.open') and IsPlayerAceAllowed(tonumber(id),res..'.reports'),name=GetPlayerName(id),ping=GetPlayerPing and GetPlayerPing(id) or nil,ref=ref(id)}
+        pcall(samplePlayer,players[#players],tonumber(id))
     end
     for i,b in ipairs(bans) do public[i]={ref=b.ref,name=b.name,text=b.text,expires=b.expires} end
     local done=false

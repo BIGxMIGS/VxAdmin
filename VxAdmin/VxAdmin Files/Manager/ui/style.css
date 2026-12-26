@@ -584,3 +584,11 @@ main:has(.staffConversation){display:flex;flex-direction:column;height:100dvh;mi
 .fileReview span{color:#adc1d8;font-size:12px}
 .fileReview select{width:auto;padding:6px 10px}
 dialog:has(.fileReview){width:min(780px,93vw)}
+.gitQuota{display:flex;align-items:center;gap:5px 16px;flex-wrap:wrap;color:var(--dim);font:12px/1.5 "Segoe UI",sans-serif;padding:8px 16px;border-bottom:1px solid var(--line);flex:none;font-variant-numeric:tabular-nums}
+.gitQuota strong{font-weight:600;color:var(--mint)}
+.gitQuota[data-level=paused] strong{color:var(--bad,#ff8e92)}
+.gitQuota[data-level=low] strong{color:#ffd080}
+.gitQuota span:last-child{margin-left:auto}
+.stack.settings>.gitQuota{border:1px solid var(--line);border-radius:6px;background:var(--card)}
+#fleetBuild .gitQuota{padding:6px 0 0;gap:3px 8px;border:0;font-size:11px}
+#fleetStats .gitQuota span:last-child{display:none}

@@ -55,14 +55,14 @@ public static partial class BM {
   var user=O("license","license:testing");
   string key=PlayerKey(user.S("license")),discord="123456789012345678";
   var joined=O("licenses",O("a",user.S("license")),"players",new L{O("ref","a","name","Sample")},"discord",O("a","discord:"+discord));
-  TrackPlayers(new D(),joined,Now());Snap=joined;
+  TrackPlayers(new D(),joined,Now());Snap=joined;Manager="fixture";Identity="running";Ping=Now();
   var request=O("op","offlineBan","key",key,"hours","1","text","Reason");
   Reject(()=>ActionFor("Mod",mod,O("op","offlineSearch"),false));
   Reject(()=>ActionFor("Admin",admin,request,false));
   Reject(()=>ActionFor("Head",head,request,false));
   Community.Set("allowed",new L{"12"}).Set("roles",new L{O("name","Member","id","12")}).Set("guild","guild");
   DiscordCache[discord]=O("roles",new L{"12"},"until",Now()+90000);
-  TrackPlayers(joined,new D(),Now());Snap=new D();State=Read(StateFile);
+  TrackPlayers(joined,new D(),Now());Snap=new D();Manager=Identity="";Ping=0;State=Read(StateFile);
   Must(AccessRoster().OfType<D>().Single().S("roles")=="@Member");
   Must(!File.ReadAllText(StateFile).Contains(user.S("license")));
   ActionFor("Head",head,request,false);LoadCommunity();

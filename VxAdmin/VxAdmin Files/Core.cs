@@ -23,7 +23,7 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.3.9", Repo="BIGxMIGS/VxAdmin";
+ const string Version="0.3.10", Repo="BIGxMIGS/VxAdmin";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();
@@ -649,12 +649,13 @@ static string ExistingData(string input){
  }
  // One-time overlay from the published 0.3.2 ZIP. Only replace known, unedited files.
  static void Upgrade032(){
-  if(LegacyLayout||Version!="0.3.9")return;
+  if(LegacyLayout||Version!="0.3.10")return;
   var manifest=Safe(P(Target,"fxmanifest.lua"));
   if(!File.Exists(manifest)||!File.ReadAllText(manifest,U).Contains("version '0.3.2'"))return;
   CheckExistingStopped();
   Must(Read(Safe(P(Target,"bridge.json"))).S("key")==Key,"Check VxAdmin pairing before upgrading.");
   var prior=new Map{
+   {"server.lua","00542726ec69acdbfd209ea07dcb70750107ff0d1adcd1059be71f8266f1b771"},
    {"client.lua","46f9a2674d4f7167798af7773b7266c43f926db7e01e71b88bd00ae8613fd01c"},
    {"ui/index.html","03ff3392adde9c76cd6960d277087fd15e093d12da82ac9e3bc8ab755e92f03f"},
    {"ui/style.css","bc2144ab1327b29475c18510e0196344a6a3d96186ef11b840d0ea76f5659912"},

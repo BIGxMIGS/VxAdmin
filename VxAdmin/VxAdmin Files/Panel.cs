@@ -226,11 +226,11 @@ public static partial class BM {
   lock(Gate){
    string op=a.S("op"),key=a.S("key");
    var active=Community.Rows("offlineBans").Where(ActiveBan).ToList();
-   var online=new HashSet<string>(Snap.Rows("players").Select(p=>MemberId(p.S("ref"))));
+   var online=new HashSet<string>(Snap.Rows("players").Where(x=>Live()).Select(p=>MemberId(p.S("ref"))));
    if(op=="offlineSearch"){
     string q=Cut(a.S("query").Trim(),80);
     return State.Rows("directory").Where(p=>!online.Contains(p.S("key"))&&(p.S("name").IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0||p.S("key").StartsWith(q,StringComparison.OrdinalIgnoreCase)))
-     .OrderByDescending(p=>p.N("seen")).Take(40).Select(p=>O("key",p.S("key"),"name",p.S("name"),"seen",p.N("seen"),"joined",p.B("joined"),"banned",active.Any(b=>b.S("key")==p.S("key")))).ToArray();
+     .OrderByDescending(p=>p.N("seen")).Skip((int)Math.Max(0,Math.Min(10000,a.N("offset")))).Take(40).Select(p=>O("key",p.S("key"),"name",p.S("name"),"seen",p.N("seen"),"joined",p.B("joined"),"banned",active.Any(b=>b.S("key")==p.S("key")))).ToArray();
    }
    Must(!Busy&&!Pending,"Wait for maintenance to finish.");
    string detail;
@@ -363,7 +363,7 @@ public static partial class BM {
  }
 
  static D Capabilities=O("staffOnline","Staff online","jailView","Jail history","jail","Admin jail","jailEdit","Edit locations","jailRelease","Release player","banView","View bans","warnings","View warnings","serverBuild","Manage VI:MP updates",
-  "resourceBrowse","Find new resources","resourceCheck","Refresh and check updates","resourceSetup","Edit resource settings",
+  "resourceBrowse","Find new resources","resourceCheck","Refresh local resources","resourceSetup","Edit resource settings",
   "resourceFolder","Open Local Resource Folder","resourceUpdates","Manage resource links and updates",
   "resourceStart","Start script","resourceRestart","Restart script","resourceStop","Stop script","installResources","Install approved resources","noReload","No reload","steadyCam","Reduce camera shake","giveWeapon","Give weapons to self","refill","Refill current weapon","world","Change server time and weather","god","God mode","stamina","Unlimited stamina","ammo","Unlimited ammo","wash","Wash vehicle","spawnCar","Spawn vehicles","joinHistory","View join attempts","manualAccess","Grant or block manual access","offlineBan","Search and ban offline players","reports","Manage reports","staffChat","Staff chat","whitelist","Manage whitelist rules","messages","Customize messages","players","View players","monitor","View server history","resourceView","View resources","staff","Manage staff and web logins","power","Start and stop server","scheduleView","Show restart schedule","schedule","Show and edit restart schedule","audit","View staff logs","updates","Manage updates and server folders","cfg","Edit server.cfg on the web","open","Open staff menu","logs","Read live console","console","Type and run console commands","restart","Restart server and manage countdowns","announce","Announcements","moderate","Message, warn and kick","ban","Ban and unban","licenses","View player licenses","noclip","Noclip","reviveSelf","Revive self","revivePlayer","Revive others","teleport","Go to player","bring","Bring player","passenger","Join vehicle","heal","Heal self","repair","Repair vehicle","flip","Flip vehicle");
  static string License(string id){string license=Snap.Obj("licenses").S(id);return Regex.IsMatch(license,@"^license:[a-zA-Z0-9]{1,120}$")?license:"";}
@@ -876,6 +876,30 @@ public static partial class BM {
   }
   return O("data",ActionFor("F11 "+Valid(a.S("who"),100),rights,a.Obj("request"),true,a.S("actorRef")));
  }
+ // Count distinct accounts and linked game identities, never expose a login or session ID.
+ static long FleetSeen=0;
+ static L OnlineStaff(L players){
+  var found=new Dictionary<string,D>(StringComparer.OrdinalIgnoreCase);
+  foreach(var p in players.OfType<D>().Where(p=>p.B("onStaff"))){
+   string key=MemberId(p.S("ref"));
+   found[key!=""?key:"game:"+p.S("ref")]=O("name",p.S("name"),"id",p.Get("id"),"game",true);
+  }
+  long cutoff=Now()-60000;
+  var accounts=Sessions.Where(x=>x.N("panelSeen")>=cutoff&&Active(x)).Select(x=>x.S("name")).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+  if(FleetSeen>=cutoff)accounts.Add("Fleet owner");
+  foreach(string account in accounts){
+   var u=User(account);if(u==null)continue;
+   var g=Group(u.S("role"));if(g==null)continue;
+   var member=u.S("member");string key=member!=""?member:"web:"+account;
+   D row;
+   if(!found.TryGetValue(key,out row)){
+    var link=member==""?null:Staff.Rows("members").FirstOrDefault(x=>x.S("id")==member);
+    row=O("name",link==null?"":link.S("name"));found[key]=row;
+   }
+   row.Set("web",true).Set("role",g.S("name"));
+  }
+  return found.Values.Cast<object>().ToList();
+ }
  static D Status(string who,string[] rights,D a,bool game,string actorRef=""){
   lock(Gate){
    Func<string,bool> can=r=>rights.Contains(r);bool live=Live();string page=a.S("page");long cursor=a.S("instance")!=""&&a.S("instance")!=Instance?0:a.N("cursor");
@@ -907,6 +931,8 @@ public static partial class BM {
     "events",Events.Cast<D>().Where(x=>can("monitor")&&(x.S("kind")!="player"||can("players"))).Where(x=>x.S("kind")!="resource"||can("resourceView")).Take(page!=""&&page!="Monitor"&&page!="Activity"?4:game?30:150).ToArray(),
     "peak",Peak,"bridgeAge",Ping==0?null:(object)(Now()-Ping),"countdown",Due==0?null:(object)Due,
     "samples",!can("monitor")||page!=""&&page!="Monitor"?new D[0]:Samples.Cast<D>().Skip(game?Math.Max(0,Samples.Count-30):0).Select(x=>O("time",x.Get("time"),"players",x.Get("players"),"running",can("resourceView")?x.Get("running"):null,"memory",x.Get("memory"))).ToArray());
+   if(can("updates")||can("serverBuild")||can("resourceCheck")||can("resourceBrowse"))state["github"]=GitStatus();
+   if(can("staffOnline"))state["onlineStaff"]=OnlineStaff(players);
    if(can("jailView")){
     state["areas"]=State.A("areas");
     if(page=="Jail")state["jails"]=State.Rows("jails").Select(j=>O("id",j.S("id"),"name",j.S("name"),"area",j.Obj("area").S("name"),"reason",j.S("reason"),"who",j.S("who"),"until",j.N("until"),"time",j.N("time"))).ToArray();
@@ -972,23 +998,43 @@ static void RecordPlayer(string id,string who,string op,string text){
   lock(Gate){
    Func<string,bool> can=k=>rights.Contains(k);
    Must(can("players"));string id=a.S("ref");
-   var p=Snap.Rows("players").FirstOrDefault(x=>x.S("ref")==id);
-   Must(Live()&&p!=null,"Player left");
-   string hash=MemberId(id),discord=DiscordId(Snap.Obj("discord").S(id));
+   bool offline=a.S("offlineKey")!="";
+   if(offline)Must(can("offlineBan")&&can("ban")&&id=="");
+   var p=offline?Known(a.S("offlineKey")):Snap.Rows("players").FirstOrDefault(x=>x.S("ref")==id);
+   Must(p!=null&&(offline||Live()),"Player left");
+   string hash=offline?p.S("key"):MemberId(id);
+   if(offline)Must(!Live()||!Snap.Rows("players").Any(x=>MemberId(x.S("ref"))==hash),"Player online. Refresh Players.");
    if(a.S("op")=="playerNote"){
     Must(can("moderate"));Must(hash!="","License unavailable");
     var note=Valid(a.S("text"),240);
-    RecordPlayer(id,who,"note",note);
+    if(offline){
+     var list=State.A("playerHistory");State["playerHistory"]=list;
+     list.Insert(0,O("name",p.S("name"),"member",hash,"time",Now(),"who",who,"op","note","text",note));
+     if(list.Count>2000)list.RemoveAt(list.Count-1);
+    }else RecordPlayer(id,who,"note",note);
     try{Audit(who,"Added player note · "+p.S("name"));}catch{State.A("playerHistory").RemoveAt(0);throw;}
     return "Note saved";
    }
    var d=O("name",p.S("name"),"id",p.Get("id"),"ref",id,"ping",p.Get("ping"),"since",p.N("since"),"clock",Now(),
       "notes",hash!=""&&can("moderate"));
-   if(can("licenses"))d.Set("license",License(id)).Set("discord",discord);
+   if(offline){
+    d.Set("offlineKey",hash).Set("seen",p.N("seen")).Set("joined",p.B("joined"));
+    var ban=Community.Rows("offlineBans").FirstOrDefault(x=>ActiveBan(x)&&x.S("key")==hash);
+    if(ban!=null)d.Set("banRef",ban.S("ref")).Set("banText",ban.S("text"));
+   }else{
+    if(can("licenses"))d.Set("license",License(id)).Set("discord",DiscordId(Snap.Obj("discord").S(id)));
+    foreach(var k in new[]{"bucket","health","maxHealth","armour","maxArmour"})d[k]=p.Get(k);
+    if(can("teleport"))d["coords"]=p.S("coords");
+   }
    if(can("staff")){
     var m=Staff.Rows("members").FirstOrDefault(x=>x.S("id")==hash);
-    var g=Group(m==null?DiscordGroup(id):m.S("group"));
-    d.Set("group",g==null?"ACE":g.S("name")).Set("source",g==null?"Server":m==null?"Discord":"Manual");
+    var g=Group(m==null?(offline?"":DiscordGroup(id)):m.S("group"));
+    if(g!=null)d.Set("group",g.S("name")).Set("source",m==null?"Discord":"Manual");
+    else if(!offline&&p.B("aceStaff"))d.Set("group","ACE").Set("source","Server");
+   }
+   if(hash!=""&&can("jailView")){
+    var jail=State.Rows("jails").FirstOrDefault(x=>x.S("member")==hash&&x.N("until")>Now());
+    if(jail!=null)d.Set("sentence",jail.S("id")).Set("until",jail.N("until"));
    }
    if(can("whitelist")||can("manualAccess")){
     var entry=Community.Rows("entries").FirstOrDefault(x=>x.S("hash")==hash);
@@ -996,7 +1042,7 @@ static void RecordPlayer(string id,string who,string op,string text){
    }
    if(hash!=""&&(can("moderate")||can("audit")||can("banView")||can("jailView")||can("warnings"))){
     d["history"]=State.Rows("playerHistory").Where(x=>x.S("member")==hash&&(can("audit")||can(x.S("op")=="ban"?"banView":x.S("op")=="jail"?"jailView":x.S("op")=="warn"?"warnings":"moderate")))
-      .Take(15).Select(x=>O("time",x.N("time"),"who",x.S("who"),"op",x.S("op"),"text",x.S("text"))).ToArray();
+      .Take(60).Select(x=>O("time",x.N("time"),"who",x.S("who"),"op",x.S("op"),"text",x.S("text"))).ToArray();
    }
    return d;
   }

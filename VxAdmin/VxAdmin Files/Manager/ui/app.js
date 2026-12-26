@@ -15,6 +15,48 @@ function tr(s){
  const k=s.trim(),row=dictionary[k]
  return Array.isArray(row)?s.replace(k,()=>row[languages.indexOf(lang)-1]||k):s
 }
+let gitInfo,gitStart
+function readQuota(q){
+ if(!q){gitInfo=null;return}
+ if(gitInfo&&q.clock<gitInfo.clock)return
+ gitInfo=q;gitStart=performance.now()
+ paintQuota()
+}
+function gitClock(){return gitInfo?gitInfo.clock+performance.now()-gitStart:Date.now()}
+function gitButton(el,scope,label,busy=false){
+ if(!el)return
+ const resume=['resources','catalog'].includes(scope)?0:gitInfo?.retry||0
+ const wait=Math.ceil((Math.max(gitInfo?.[scope]||0,resume)-gitClock())/1000)
+ el.dataset.gitScope=scope;el.dataset.gitLabel=label
+ el.dataset.gitWait=wait>0&&!busy?'1':''
+ el.disabled=!!busy||wait>0
+ const text=tr(label)+(wait>0&&!busy?' · '+(wait>60?Math.ceil(wait/60)+' min':wait+'s'):'')
+ if(el.textContent!==text)el.textContent=text
+}
+function paintQuota(){
+ const q=gitInfo
+ if(!q)return
+ const clock=gitClock(),known=q.limit&&q.reset>clock,paused=q.retry>clock
+ const time=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})
+ const summary='GitHub API · '+(known?q.remaining+' / '+q.limit+' '+tr('remaining'):'—')
+ const reset=[known&&(!paused||q.reset!==q.retry)?tr('Resets')+' '+time(q.reset):'',paused?tr('Paused until')+' '+time(q.retry):known?'':tr('Awaiting next check')].filter(Boolean).join(' · ')
+ const counts=tr('Since launch')+' · API '+q.api+' · '+tr('Repository list')+' '+q.publishers+' · library.json '+q.library
+ for(const el of document.querySelectorAll('.gitQuota')){
+  el.dataset.level=paused?'paused':known&&q.remaining<=5?'low':'ok'
+  const usage=tr('Last hour')+' · VxAdmin '+q.hour+' / '+q.budget
+  el.title=usage+' · '+counts
+  const schedule=el.closest('#content[data-page="Resources"]')&&!$('#libCards')?'<span>'+esc(tr('Automatic checks every 5 min'))+'</span>':''
+  setMarkup(el,'<strong>'+esc(summary)+'</strong><span>'+esc(reset)+'</span><span>'+esc(usage)+'</span>'+schedule+'<span>'+esc(counts)+'</span>')
+ }
+}
+
+setInterval(()=>{
+ if(!gitInfo||document.hidden||!active||!$('.gitQuota'))return
+ paintQuota()
+ for(const el of document.querySelectorAll('[data-git-wait]')){
+  if(el.dataset.gitWait)gitButton(el,el.dataset.gitScope,el.dataset.gitLabel,false)
+ }
+},1000)
 function systemMessage(s){
  if(typeof s!=='string'||lang==='en'||!s)return s
  const restart=s.match(/^Server restarting in (\d+) (min|seconds)\.$/)
@@ -99,8 +141,9 @@ function paintBuild(){
  const label={pending:'Restart panel',checking:'Checking releases…',unknown:'Check unavailable',update:'Update available',current:'Up to date'}[kind]
  box.dataset.kind=kind
  setMarkup(box,'<small>VxAdmin</small><div class="buildVersion" role="status"><b>'+esc(vsVersion?'v'+vsVersion:release?.current||'—')+'</b><span>'+esc(tr(label))+'</span></div>'+
-  '<div class="buildActions">'+button('fleetCheckBuild','Check for updates')+button('fleetManager','Update','primary')+'</div>')
- box.querySelector('[data-op=fleetCheckBuild]').disabled=!!(busy||installed)
+  '<div class="buildActions">'+button('fleetCheckBuild','Check for updates')+button('fleetManager','Update','primary')+'</div><div class="gitQuota"></div>')
+ paintQuota()
+ gitButton(box.querySelector('[data-op=fleetCheckBuild]'),'panel','Check for updates',busy||installed)
  box.querySelector('[data-op=fleetManager]').disabled=!!(busy||installed||!release?.newer)
 }
 async function checkBuild(manual=false){
@@ -108,13 +151,14 @@ async function checkBuild(manual=false){
  if(b.busy||b.installed||!manual&&Date.now()<b.next)return paintBuild()
  b.busy=true;paintBuild()
  try{
-  const r=await api({op:'fleetUpdates',id:'',channel:fleetPolicy.channel})
+  const r=await api({op:'fleetUpdates',id:'',manual,channel:fleetPolicy.channel})
   if(typeof r?.newer!=='boolean'||!r.tag)throw Error(tr('Check unavailable'))
   b.release=r
  }catch(err){
   b.release=null
   if(manual&&b===buildState)toast(err.message)
  }finally{
+  if(manual&&gitInfo)gitInfo.panel=gitClock()+60000
   b.busy=false;b.next=Date.now()+(b.release?21600000:300000)
   if(b===buildState)paintBuild()
  }
@@ -130,16 +174,18 @@ function updateDialog(){
  }
  go.disabled=true
  if(buildState.release)preview(buildState.release)
- channel.onchange=()=>{ready=null;go.disabled=true;result.textContent=''}
+ const drawCheck=()=>gitButton(check,channel.value===fleetPolicy.channel?'panel':'beta','Check for updates')
+ drawCheck()
+ channel.onchange=()=>{ready=null;go.disabled=true;result.textContent='';drawCheck()}
  check.onclick=async()=>{
   go.disabled=true;ready=null;check.disabled=channel.disabled=true
   result.textContent='Checking GitHub…'
   try{
-   const r=await api({op:'fleetUpdates',id,channel:channel.value})
+   const r=await api({op:'fleetUpdates',id,manual:true,channel:channel.value})
    if(channel.value===fleetPolicy.channel){buildState.release=r;buildState.next=Date.now()+21600000;paintBuild()}
    preview(r)
   }catch(err){result.textContent=err.message.includes('404')?'No public release found for this channel.':err.message}
-  finally{check.disabled=channel.disabled=false}
+  finally{channel.disabled=false;if(gitInfo)gitInfo[channel.value===fleetPolicy.channel?'panel':'beta']=gitClock()+60000;drawCheck()}
  }
 }
 async function locationDialog(n){
@@ -191,6 +237,8 @@ function nodeBuild(n){
   status.dataset.kind=n.build?.kind||'unknown'
   status.textContent='v'+(n.version||'—')+' · '+tr(n.build?.label||'Check unavailable')+' '+(n.build?.latest||'')
   go.disabled=!n.build?.latest||n.busy
+  if(gitInfo)gitInfo.node=n.serverCheck||0
+  gitButton(check,'node','Check for updates',n.busy)
  }
  async function request(data){
   for(const el of box.querySelectorAll('button,input,select'))el.disabled=true
@@ -241,6 +289,7 @@ async function fleetRefresh(force=false){
  try{
   const r=await api({op:'fleetList'})
   if(!grid.isConnected)return
+  readQuota(r.github)
   fleetItems=asRows(r.items);vsVersion=r.controller;fleetPolicy=r.panelPolicy||fleetPolicy
   fleetTime=Date.now()+(r.job?900:4000)
   status.textContent=r.job||r.result||tr('Choose New server to install VI:MP.')
@@ -554,6 +603,7 @@ function toast(s){
  toastTimer=setTimeout(()=>$('#toast').hidden=true,4500)
 }
 function reset(){
+ gitInfo=null
  resetBuild()
  $('#languages').close()
  cfgDraft=null
@@ -705,6 +755,7 @@ function render(s,first){
  }
  for(const k of ['players','resources','bans','rights','times','logs','links','audit','broadcasts','events','samples'])if(!Array.isArray(s[k]))s[k]=[]
  state=s
+ readQuota(s.github)
  $('#login').hidden=true;$('#app').hidden=false
  if(!game&&s.sessionExpires){
   $('#expiry').hidden=false
@@ -1269,12 +1320,15 @@ function show(){
    card(tr("Update protection"),("<p class=\"pad\">"+esc(tr("VI:MP updates replace only vimp-server.exe and record the previous build in server-updates. Your server.cfg, resources, database and keys stay in place. VxAdmin backups are stored in private/self-backups."))+"</p>"))+'</div>'
  }else{
   const offline=['Players','Bans'].includes(page)&&can('offlineBan')&&can('ban')
-  const controls=page==='Resources'?(!game&&state.folderAccess?folderButtons():'')+(can('updates')?button('check','Check updates'):'')+(can('resources')?button('refresh','Refresh'):''):''
+  const controls=page==='Resources'?(!game&&state.folderAccess?folderButtons():'')+(can('updates')?button('check','Refresh'):can('resources')?button('refresh','Refresh'):''):''
   const filter=tr('Filter '+page.toLowerCase())
   html=card(page,'<div id="list"></div>','<div class="row listTools">'+(page==='Bans'?button('refreshBans','Refresh'):'')+
    '<input id="search" type="search" placeholder="'+esc(filter)+'" aria-label="'+esc(filter)+'">'+(offline?button('offlineSearch','Offline players'):'')+controls+'</div>')
  }
  $('#content').innerHTML=html
+ if(gitInfo&&page==='Resources')$('#list').insertAdjacentHTML('beforebegin','<div class="gitQuota"></div>')
+ if(gitInfo&&$('#versions'))$('#versions').insertAdjacentHTML('beforebegin','<div class="gitQuota"></div>')
+ paintQuota()
  gamePickers($('#content'))
  if($('#sourceFilter'))for(const id of ['#sourceFilter','#logQuery','#severity'])$(id).oninput=()=>{
   const feed=$('#feed')
@@ -1421,7 +1475,7 @@ function update(){
   if(!selector.dataset.pending)selector.value=m.channel
   selector.disabled=!!selector.dataset.pending||m.checking||s.busy||m.installed
   $('[data-op=serverUpdate]').disabled=!m.serverTag||selector.disabled
-  $('[data-op=versions]').disabled=m.checking||s.busy||m.installed
+  gitButton($('[data-op=versions]'),'server','Check now',m.checking||s.busy||m.installed)
  }
  const match=(...fields)=>fields.join(' ').toLowerCase().includes(query)
  if(feed&&!frozen&&feed.dataset.last!==String(cursor))refreshFeed(feed)
@@ -1436,7 +1490,10 @@ function update(){
  if(!list)return
  let rows=[]
  if(['Players','Overview'].includes(page))rows=s.players.filter(p=>match(p.name,p.id)).map(p=>playerRow(p,s))
- if(page==='Resources')rows=resourceRows(s,match)
+ if(page==='Resources'){
+  gitButton($('[data-op=check]'),'resources','Refresh',s.busy)
+  rows=resourceRows(s,match)
+ }
  if(page==='Bans')rows=s.bans.filter(b=>match(b.name,b.text)).map(b=>item(b.name,b.text+' · '+(b.expires?new Date(b.expires).toLocaleString(lang):tr("Permanent")),button('unban',tr("Revoke"),'',b.ref)))
  if(page==='Bans'&&can('offlineBan'))rows=asRows(s.offlineBans).filter(b=>match(b.name,b.text,b.staff)).map(b=>item(b.name+' · Offline ban',b.text+' · '+b.staff+' · '+(b.expires?when(b.expires):tr('Permanent')),button('offlineRevoke','Revoke','',b.ref))).concat(rows)
  const html=rows.join('')||empty(!s.live&&page!=='Activity'?tr("Waiting for the game bridge."):tr("No matching entries."))
@@ -1640,7 +1697,7 @@ document.addEventListener('click',async e=>{
  }
  if(op==='countdown')return modal(tr("Restart with warning"),("<p>"+esc(tr("Players receive an announcement now and reminders before the restart. You can cancel from the dashboard."))+"</p><label>"+esc(tr("Delay"))+"<select name=\"minutes\">")+[1,5,10,15,30,60].map(n=>'<option '+(n===5?tr("selected "):'')+'value="'+n+'">'+n+' min</option>').join('')+'</select></label>',tr("Start countdown"),f=>({op,minutes:Number(f.minutes)}))
  if(op==='cancelCountdown')return run({op})
- if(op==='versions')return run({op})
+ if(op==='versions')return run({op,target:'server'})
  if(op==='serverUpdate'){
   const tag=state.maintenance.serverTag,cycle=Boolean(state.uptime)
   return modal(tr("Update VI:MP to ")+tag+'?',("<p>"+esc(tr("Download and verify the official Windows release, back up the current executable and replace it."))+"")+(cycle?tr(" All players will disconnect when the server restarts."):tr(" The server will stay offline."))+(""+esc(tr(" If installation fails after stopping, check the backup before starting."))+"</p>"),tr("Update now"),()=>({op,tag,cycle}))

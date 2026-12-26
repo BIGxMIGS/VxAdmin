@@ -10,7 +10,15 @@ Only grant **Install approved resources** to trusted staff. It permits installat
 
 Edit [library.json](library.json) on the main branch of BIGxMIGS/VxAdmin. Copy one object and change the folder name, repository, title, description in summary and optional raw.githubusercontent.com cover URL. Use a unique name. For a nested script add a relative folder such as `resources/example`. List required resource names in a `dependencies` array. Use a public repository whose latest stable release contains runnable source and a manifest. Test the release on a separate server first.
 
-VxAdmin reads the list when the library opens and caches it for five minutes. Refresh can check again after 30 seconds. If the list cannot be downloaded, the bundled pick is shown. VI:MP official and community listings come directly from resources.vimp.app.
+VxAdmin reads the list when the library opens and caches it for five minutes. The library's Refresh button can check again after one minute. If the list cannot be downloaded, the bundled pick is shown. VI:MP official and community listings come directly from resources.vimp.app.
+
+## Checking installed scripts
+
+**Resources → Refresh** rescans local files and uses no GitHub requests. Allow five seconds between clicks. VxAdmin checks for new resource releases at startup and every five minutes when idle. Checks rotate through batches of up to 24 distinct GitHub repositories per server. Large lists can take several rounds. These checks do not install updates.
+
+Servers managed by one VxAdmin installation share cached public responses and a rolling budget of **48 GitHub API requests per hour**. Background resource scans can use up to three API requests per five minutes. A public release page or a cached result often avoids an API request entirely. The repository list counter counts API pages, while downloading `library.json` uses the separate raw file service.
+
+The quota bar shows the last known allowance for the public IP, local reset or pause time, and this installation's usage. Other applications and separate installations can also use that IP's allowance. VxAdmin pauses API requests when GitHub reports five or fewer left. After a reset, the next API response supplies the new count.
 
 GitHub and VI:MP installs link automatically to their source. For a single-resource ZIP up to 25 MB, supply an optional GitHub repository or use **Add Link** afterwards. Review local differences before updating.
 

@@ -357,6 +357,7 @@ const int PanelPort=40120;
  static void LoadSessions(){
   SessionFile=Safe(P(Priv,"sessions.json"));
   if(File.Exists(SessionFile))Sessions=((L)Parse(File.ReadAllText(SessionFile))).OfType<D>().Where(Active).ToList();
+  foreach(var session in Sessions)session.Remove("panelSeen");
  }
  static partial void VerifyPrevious(D account,string password,ref bool ok);
  static string Login(D a,string ip,string previous){
@@ -545,6 +546,7 @@ const int PanelPort=40120;
    if(op=="logout"){Sessions.Remove(session);Save(SessionFile,Sessions);extra="Set-Cookie: "+cookie+"="+flags+"; Max-Age=0\r\n";return O("data",true);}
    user=User(session.S("name"));expires=session.N("issued")+86400000;
    granted=WebRights(user);
+   if(op=="state")session["panelSeen"]=Now();
    if(op=="serverManager")return O("data",PlanManager(user,a));
    if(op=="myLanguage")return PersonalLanguage(user,a);
    if(new[]{"discordMap","groupSave","groupDelete","memberAssign","memberRemove","webCreate","webRole","webRemove"}.Contains(op))

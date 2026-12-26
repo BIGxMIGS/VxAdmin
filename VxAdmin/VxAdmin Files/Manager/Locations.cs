@@ -126,6 +126,7 @@ if($d.ShowDialog() -eq 'OK'){[Convert]::ToBase64String([Text.Encoding]::UTF8.Get
   if(op=="fleetBrowse"){Must(local&&!manager&&n.B("native"),"Use the local Windows desktop");return PickDirectory();}
   if(op=="fleetUpdates"||op=="fleetInstall")Must(manager,"Update VxAdmin from the main panel.");
   if(op=="fleetUpdates"){
+   if(a.B("manual"))GitCheck(channel==PanelChannel()?"panel":"beta");
    if(channel==PanelChannel())lock(ReleaseLock){Must(!ReleaseChecking,"Checking releases…");ReleaseChecking=true;}
    var rel=channel==PanelChannel()?CheckSharedRelease():LatestBuild(channel);
    var current="v"+Version;

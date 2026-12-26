@@ -1,80 +1,54 @@
-## VxAdmin for VI:MP
+# VxAdmin for VI:MP
 
-[Download VxAdmin.zip for Windows](https://github.com/BIGxMIGS/VxAdmin/releases/latest/download/VxAdmin.zip)
+Run a VI:MP server from a Windows PC or VPS. VxAdmin includes a browser panel, an F11 staff menu and an optional manager for multiple servers.
 
-Open **Resources → Find New Resources** to browse VI:MP and approved GitHub releases. Owners can import a ZIP or GitHub release. Only install trusted code. [Library guide](https://github.com/BIGxMIGS/VxAdmin/blob/main/RESOURCE_LIBRARY.md)
+**[Download VxAdmin.zip](https://github.com/BIGxMIGS/VxAdmin/releases/latest/download/VxAdmin.zip)** · [Release notes](https://github.com/BIGxMIGS/VxAdmin/releases/latest) · [Setup in nine languages](VxAdmin/README.md)
 
-### Admin jail
+## Installation
 
-Open **Moderation → Admin jail** as owner. Add a safe location using XYZ coordinates, radius in metres and an exit point. Use **View player → Admin jail** or type **/adminjail ID minutes reason** in game to use the first location. Sentences use real time, continue offline and require the VxAdmin bridge for enforcement. Grant jail, release and location editing separately.
+1. Download **VxAdmin.zip** under Assets. GitHub’s source archives are for developers.
+2. Extract into Documents outside cloud sync. Open `Documents\VxAdmin\Start VxAdmin.bat`.
+3. Pick your language, then choose a setup below. Follow the prompts to confirm the server address and Windows Firewall rules.
+4. Save the generated owner login in a password manager before signing in. If Notepad doesn’t open, check `VxAdmin Files\private\first-login.txt`. The file is removed after the owner signs in.
+5. Wait for **Online** and connect in VI:MP using the game port shown. Keep the launcher open. Type `/exit` to shut down and run the same BAT next time.
 
-**Server.cfg → Categories → New in recent releases** compares official examples for your build and the two releases before it. The comparison uses your installed build, including a beta, and the two preceding stable releases. Labels show the first appearance in these examples.
+| Setup | What to do |
+| --- | --- |
+| **1 · Single server** | Enter a server name and choose whether to list it publicly. The panel opens directly. |
+| **2 · Multiple servers** | In VxServer Manager, choose **New server**. Use **Server panel** to manage each one. |
+| **3 · Existing server** | Back up and stop VI:MP first. Choose a layout and paste the folder containing `vimp-server.exe` or its `server\resources` folder. Check the paths before confirming. |
 
-### Verify and repair
+[Full installation guide](INSTALLATION.md) · [Staff access and HTTPS](INSTALLATION.md#staff-access-and-https) · [Updating](INSTALLATION.md#updating)
 
-In the web panel, open **Settings → VI:MP server → Verify server files**. In the manager, use **VI:MP Server Config** on the selected server. Verification checks the exact installed Windows release and does not stop the game. **Repair server files** restores missing files. Use **Update now** for a newer build.
+## Compatibility
 
-- Review changes first. **Keep** is the default for local edits. Select **Replace** only for files you want restored. A modified core file can block an upgrade. Automated updates wait for review if there are conflicts.
-- Updates preserve server.cfg, private data, protected paths and files outside the package. Extra files are never cleaned up. Close other editors and back up first.
-- Applying changes can disconnect players. Replaced files are backed up under **server-updates/backup-…**. Failed writes trigger rollback. Check the log and backup before restarting after a failure. Game client files are separate.
+| Environment | Support |
+| --- | --- |
+| 64-bit Windows desktop or Windows Server, including a Windows VPS | Included BAT installer with Windows PowerShell and .NET Framework. No separate Node.js or Java installation. |
+| New or existing VI:MP Windows servers | Single and multi-server setups. Each server has its own staff access, game build and resource folder. |
+| Remote staff | Use a modern browser over HTTPS. The in-game menu needs a connected VI:MP client and staff permissions. |
+| Linux, macOS and third-party hosting panels | No native installer in this Windows release. |
 
-### Updates
+## What you can manage
 
-Choose Stable or Beta separately for each Windows VI:MP server in **Settings** or **VI:MP Server Config**. Switching channels checks for a newer version and never downgrades. Automatic installation is off by default. Instant game updates can disconnect players. For a scheduled change choose **On next server restart**.
+- View the console, schedule restarts, send announcements and control time and weather.
+- Search online and offline players, review notes, handle reports and manage moderation.
+- Assign staff roles, link web accounts and configure Discord whitelist rules.
+- Browse [approved resources](RESOURCE_LIBRARY.md), review local edits and update scripts.
+- Edit server.cfg and verify or repair the official VI:MP package.
 
-VxAdmin updates are shared across the installation, including enabled resources. Stop all managed games before installing a panel update and reopen the BAT afterwards.
+## Contribute
 
-### Server access in v0.3.9
+Anyone can [open a pull request](https://github.com/BIGxMIGS/VxAdmin/compare) for a fix, feature, translation or compatibility improvement. See [CONTRIBUTING.md](CONTRIBUTING.md) for the steps and what to test.
 
-- **1** opens VxAdmin directly. **2** opens the server manager. **3** lets you choose either layout for an existing server.
-- On a standalone install, the owner can select **Settings → Enable Server Manager**. Back up first. You can cancel before restarting. Type **/exit** and reopen **Start VxAdmin.bat** to switch.
-- The manager owner can manage every server. Use **Manage → Staff** for each server and give staff that server’s **Staff URL**. After switching, share the new link. Logins, permissions and sessions are separate per server.
-- To update from v0.3.9, stop the games, use **Settings → Software updates** or the VxAdmin card on **Servers**, then reopen the BAT.
+## Licence
 
-### Updating from v0.3.3
+The [VxAdmin Community Licence](LICENSE.md) allows private edits and use on monetised servers. Keep the author credit and licence. Share the official download link. Redistribution requires permission, with an exception for GitHub forks used to submit pull requests.
 
-Back up your installation and stop all managed games. In **Settings**, select **Check now** under Software updates, then **Update VxAdmin**. For multiple servers, use **Servers → VxAdmin updates → Check for updates → Install update**. Type **/exit** and reopen **Start VxAdmin.bat** after installation.
+## Support development
 
-From v0.3.5 onward, use **Settings → Software updates** or the **VxAdmin** card on **Servers**. The updater checks direct startup commands in each managed server’s **server.cfg**. Use **ensure VxAdmin** to enable the resource. The last matching start, ensure, restart or stop command takes precedence. Settings loaded through other CFG files are not scanned.
+VxAdmin is free to use. If you’d like to support continued development, you can donate through PayPal. Thank you for helping keep the project going.
 
-### Upgrading from v0.3.2
+[![Donate with PayPal](https://www.paypalobjects.com/en_US/i/btn/btn_donateCC_LG.gif)](https://www.paypal.com/donate/?hosted_button_id=T3364ASND6CKJ)
 
-**Use the ZIP once, especially for multiple servers.** The old multi-server updater expects a package that has been retired.
-
-1. Stop every managed game. Type **/exit** in the launcher and wait for it to close.
-2. Back up your entire installation, including any game folders stored elsewhere.
-3. Download [VxAdmin.zip](https://github.com/BIGxMIGS/VxAdmin/releases/download/v0.3.9/VxAdmin.zip) under **Assets** and extract it to a temporary folder.
-4. Open the extracted **VxAdmin** folder. Copy its **contents** into your current installation beside **Start VxAdmin.bat**. Merge folders and replace matching files. Do not create a second VxAdmin folder inside the first.
-5. Keep **VxAdmin Files/private**, including its **versions** cache. Also keep the **servers** and **VI-MP** folders. Leave the old game resources in place for migration.
-6. Run **Start VxAdmin.bat** from the original location. If it asks for first-time setup, close it and check the folder and private files. In multi-server mode, start each game from **Servers** after migration.
-
-Check the panel and the VxAdmin resource both show **0.3.9**. If migration reports local edits, save a copy of those edits before restoring the original v0.3.2 files. Keep your backup until you have verified each server.
-
-### New installation
-
-1. Extract **VxAdmin.zip** directly into Documents.
-2. Open **VxAdmin → Start VxAdmin.bat** and pick your language.
-3. Choose **1** for a new server, **2** for multiple servers or **3** to use an existing Windows VI:MP server.
-4. Follow the prompts, save your owner login and keep the launcher open. Use the same BAT every time.
-
-### What’s included
-
-- Closing the launcher releases its panel and bridge sockets. Use **/exit** for a planned shutdown.
-- Automatic VI:MP setup with public listing options and Windows Firewall prompts.
-- Server console, player management, moderation, reports, staff roles and resource updates.
-- Personal staff language settings and setup guides in nine languages.
-- HTTPS fingerprint checks with **/verify** in the launcher. Read the included guide before accepting a certificate warning.
-
-### Already have a VI:MP server?
-
-Stop it first. In a fresh VxAdmin folder, choose **3** and paste the folder containing `vimp-server.exe` or its `server\resources` folder. Check the paths before confirming. VxAdmin backs up `server.cfg` in `VxAdmin Files\private` and appends its bridge settings. It keeps your game port, resources and listing. Only the panel requests a firewall rule for HTTPS on TCP 40120.
-
-Use **Start VxAdmin.bat** from now on. Custom arguments from other launchers are not imported. Assign staff access through the panel.
-
-### Updating VxAdmin
-
-Stop the game first. For multiple servers, stop every managed game and use **Servers → VxAdmin**. For a single or existing server, use **Settings → Update VxAdmin**. Reopen **Start VxAdmin.bat** when prompted.
-
-One download updates the launcher, setup, web panel and in-game resource on every enabled managed server. Your game builds, other resources, server settings, accounts and data stay in place.
-
-Use **VxAdmin.zip** under Assets. GitHub’s source archives are for developers.
+Made by **BIG MIGS** · [Official repository](https://github.com/BIGxMIGS/VxAdmin)

@@ -778,3 +778,75 @@ dialog:has(.fileReview){width:min(780px,93vw)}
 #cfgOptions article>div:first-child small.releaseTag{color:var(--mint)}
 .cfgTools.recentOptions:has(#cfgCategory){grid-template-columns:minmax(0,1fr) minmax(120px,38%) 105px}
 .recentOptions #cfgCategory{width:100%}
+
+/* Player inspector and independent roster */
+#content[data-page="Players"]{overflow:hidden}
+.playerSpace{display:grid;height:100%;grid-template-columns:minmax(0,1fr) clamp(235px,22%,350px);gap:14px}
+.playerSpace svg{width:16px;height:16px;flex:none}
+.playerSpace .card{min-height:0;margin:0}
+#inspector,#rosterList{overflow:auto;overscroll-behavior:contain;scrollbar-color:#355065 transparent;scrollbar-width:thin}
+#inspector{padding:clamp(16px,1.65vw,34px);container-type:inline-size}
+.playerHero,.personBadges,.personKey,.playerSpace button,.personLine>div,.personLine{display:flex;align-items:center;gap:8px}
+.playerSpace button{justify-content:center;font-size:13px;padding:7px 12px;min-height:34px;border-radius:6px;font-weight:500}
+.playerHero{gap:16px;align-items:flex-start}
+.playerHero h2{margin:0;font-size:26px;line-height:1.15;overflow-wrap:anywhere}
+.playerHero p{color:var(--dim);margin:4px 0 8px;font-size:13px}
+.personAvatar{display:grid;place-items:center;flex:none;background:#1b3036;color:var(--mint);font:600 14px "Segoe UI";width:35px;height:35px;border-radius:9px}
+.playerHero .personAvatar{height:82px;width:82px;font-size:26px;border-radius:14px;background:linear-gradient(140deg,#204b48,#142d33)}
+.personBadges{flex-wrap:wrap;gap:5px}
+.personBadges span{font-size:12px;font-weight:600;background:#1f2b39;color:#bccee5;border-radius:5px;padding:2px 8px}
+.personBadges span:first-child{color:var(--mint);background:#153731}
+.playerSwitch{display:flex;background:#0b111a;padding:3px;border:1px solid var(--line);border-radius:8px;margin-left:auto}
+.playerSwitch button{background:transparent;color:var(--dim);border:0;flex:1;min-height:30px;padding:5px 13px}
+.playerSwitch button[aria-pressed=true]{background:#163832;color:var(--mint);opacity:1}
+.personVitals,.personInfo{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin:23px 0}
+.playerMeter>div,.personInfo dl div{display:flex;justify-content:space-between;color:var(--dim);gap:10px}
+.playerMeter b,.personInfo dd{color:#e6edf6;font-weight:500}
+.playerMeter progress{display:block;width:100%;height:6px;margin-top:9px;border:0;appearance:none;border-radius:6px;overflow:hidden}
+.playerMeter progress::-webkit-progress-bar{background:#253140}
+.playerMeter progress::-webkit-progress-value{background:var(--mint);border-radius:6px}
+.armour progress::-webkit-progress-value{background:#85b6fa}
+.personInfo{grid-template-columns:1.15fr 1fr 1fr;gap:0;font-size:13px}
+.personInfo>section{min-width:0;padding-right:22px}
+.personInfo>section+section{border-left:1px solid var(--line);padding-left:22px}
+.personInfo>section:last-child{padding-right:0}
+.playerSpace h3{font-size:14px;font-weight:600;margin:0 0 10px;color:#d7e2ef}
+.personInfo dl,.personInfo dd{margin:0}
+.personInfo dl div{padding:5px 0}
+.personInfo dd{text-align:right;overflow-wrap:anywhere}
+.personInfo dd span{color:#8092a7;font-weight:400}
+.personInfo button{background:none;justify-content:flex-start;border:0;width:100%;padding:7px 6px;color:#c3d2e3;gap:10px}
+.personInfo button:enabled:hover,#rosterList>button:hover{background:#1b2837;color:white}
+.personRecords small{margin-left:auto;font:13px var(--mono);color:var(--dim)}
+.personRecords button:last-child[data-op=newNote]{color:var(--mint)}
+.personLine{border-top:1px solid var(--line);padding:12px 0}
+.personLine h3{margin:0;width:118px;flex:none;color:var(--dim);font-size:13px}
+.personLine>div{flex-wrap:wrap;min-width:0}
+.personKey{flex-wrap:wrap;min-width:0;background:#0b121c;padding:3px 6px 3px 10px;border-radius:6px}
+.personKey code{font:13px var(--mono);overflow-wrap:anywhere}
+.personKey button{font-size:0;gap:0;padding:4px;min-height:26px;border:0;background:none;color:var(--dim)}
+.rosterPane{display:flex;flex-direction:column;background:#0e151f}
+.rosterHead{padding:16px 16px 10px}
+.playerSearch{position:relative;margin-bottom:12px}
+.playerSearch svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--dim)}
+#playerFind{width:100%;padding-left:36px;border-radius:7px}
+#peopleCount{display:block;margin-top:18px;color:var(--dim)}
+#rosterList{padding:0 10px 10px}
+#rosterList>button{width:100%;background:none;justify-content:flex-start;border:1px solid transparent;padding:9px;gap:11px;font-size:14px;margin-bottom:3px;text-align:left}
+#rosterList>button[aria-pressed=true]{background:#162c2e;border-color:#2d6963}
+#rosterList>button span:nth-child(2){margin-right:auto;overflow-wrap:anywhere}
+#rosterList svg{color:var(--mint)}
+#rosterList small{font:13px var(--mono);color:var(--dim)}
+.caseRows article{padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.caseRows p{margin:4px 0}
+@container (max-width:730px){.personInfo{grid-template-columns:1fr 1fr}.personInfo>section:last-child{border:0;padding:14px 0 0;grid-column:1/-1}.playerHero{flex-wrap:wrap}.personLine{align-items:flex-start;flex-direction:column}.personInfo>section:nth-child(2){padding-right:0}}
+@container (max-width:470px){.personInfo,.personVitals{grid-template-columns:1fr}.personInfo>section+section{border:0;padding:12px 0}.playerHero .personAvatar{display:none}}
+@media(max-width:790px){.playerSpace{grid-template-columns:1fr;grid-template-rows:minmax(170px,33%) 1fr}.rosterPane{grid-row:1}.rosterHead{padding:8px}.rosterHead .playerSearch{margin-bottom:4px}#peopleCount{margin:4px 0 0}}
+.gitQuota{display:flex;align-items:center;gap:5px 16px;flex-wrap:wrap;color:var(--dim);font:12px/1.5 "Segoe UI",sans-serif;padding:8px 16px;border-bottom:1px solid var(--line);flex:none;font-variant-numeric:tabular-nums}
+.gitQuota strong{font-weight:600;color:var(--mint)}
+.gitQuota[data-level=paused] strong{color:var(--bad,#ff8e92)}
+.gitQuota[data-level=low] strong{color:#ffd080}
+.gitQuota span:last-child{margin-left:auto}
+.stack.settings>.gitQuota{border:1px solid var(--line);border-radius:6px;background:var(--card)}
+#fleetBuild .gitQuota{padding:6px 0 0;gap:3px 8px;border:0;font-size:11px}
+#fleetStats .gitQuota span:last-child{display:none}

@@ -222,7 +222,7 @@ public static partial class BM {
     }
    }
   }
-  if(now>=NextCheck&&!Busy&&!Pending&&now-Started>2200){NextCheck=now+21600000;Background(AutoCheck);}
+  ScheduleChecks(now);
  }
 
 }

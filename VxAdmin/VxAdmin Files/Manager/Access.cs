@@ -578,7 +578,7 @@ const int PanelPort=40120;
   }
   if(op.StartsWith("fleet",StringComparison.Ordinal))return O("data",FleetAction(a,user.S("name"),LocalExplorer(ip)));
   if(DockerOnly){
-   Must(op=="state");return O("data",O("myLanguage",user.S("language"),"fleet",true,"origin",Origin,"localExplorer",LocalExplorer(ip),"nativeHost",NativeHost,"dockerOnly",true,"who",user.S("name"),"rights",new L{"owner"},"locale",Locale,"sessionExpires",expires,"clock",Now(),"instance",Instance,"phase","Controller"));
+   Must(op=="state");return O("data",O("myLanguage",user.S("language"),"fleet",true,"github",GitStatus(),"origin",Origin,"localExplorer",LocalExplorer(ip),"nativeHost",NativeHost,"dockerOnly",true,"who",user.S("name"),"rights",new L{"owner"},"locale",Locale,"sessionExpires",expires,"clock",Now(),"instance",Instance,"phase","Controller"));
   }
   var result=ActionFor(user.S("name"),granted,a,false);
   if(op=="state"&&Controller(user))((D)result).Set("fleet",true).Set("nativeHost",NativeHost);
