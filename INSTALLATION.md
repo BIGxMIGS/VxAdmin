@@ -28,6 +28,22 @@ For multiple servers, choose **Server panel → Staff** on the right server and 
 
 Each staff member can choose their own language in **Settings → Language**.
 
+**Trusted HTTPS for a public IPv4 address**
+
+1. Start **Start VxAdmin.bat**. On a supported 64-bit Windows host using a self-signed public IPv4 address, the launcher asks once. Choose **Y** to accept the Let’s Encrypt terms or press Enter to keep your current certificate. Owners can change this later in **Settings → Trusted HTTPS**.
+2. Approve the Windows Firewall prompt on the server PC. Allow inbound TCP **80** through your hosting firewall or router for validation and renewals. Port 80 must be free. The panel stays on **40120**. Keep the launcher open.
+3. Wait for **Trusted certificate**. Use the exact public IP shown in Settings. Localhost and private addresses are outside the certificate. The IP appears in public certificate logs.
+
+VxAdmin downloads a verified copy of lego on demand and checks for renewal while running. If validation fails, the current certificate stays in place. Fix the IP or firewall and allow an hour for retry. Disabling renewal restores the original certificate at the next launch.
+
+**Optional usage reporting**
+
+Sharing is off by default. **Start VxAdmin.bat** asks once for each new or existing server. On an empty manager the first choice applies only to the first server you create. For later servers, use their Settings or answer on the next launch.
+
+- **Y** shares usage and the detected server name. **N** or **Enter** keeps sharing off. Single servers use the same prompt without needing Server Manager.
+- Every five minutes while online, VxAdmin sends a random per-server ID, VxAdmin version, player count and optional name over HTTPS to BIG MIGS for adoption statistics. The collector sees the connection IP and keeps usage history for 30 days. Reports exclude player identities, credentials and resource lists.
+- In **Settings → Usage reporting**, clear the name to share counts without a name, or stop sharing entirely. Keep VxAdmin open while removal is pending. This requests deletion of that server’s shared history.
+
 **HTTPS warning before login**
 Only for the expected self-signed certificate at the correct address. Open the browser’s certificate details and copy the certificate’s SHA-256 fingerprint. In the server window type **/verify** followed by a space and the fingerprint. Remote staff should confirm the match with the owner separately. Only if it matches and the sole warning is an unknown issuer, choose **Advanced → Proceed to …** if offered. Otherwise stop. A trusted certificate for the exact address prevents this warning.
 

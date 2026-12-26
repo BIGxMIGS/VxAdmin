@@ -434,6 +434,32 @@ public static partial class BM {
   }catch{}
   return "Windows Firewall not verified. Allow TCP and UDP "+port+" on this server and at your provider.";
  }
+ static string PendingUsage(){return Safe(P(Priv,"first-usage.json"));}
+ static void OfferFleetUsage(string mode){
+  if(mode!="desktop"||Console.IsInputRedirected||!FleetEnabled)return;
+  try{
+   var nodes=NodeFiles();
+   if(nodes.Length==0)AskUsage(Priv,PendingUsage(),"",true);
+   foreach(var path in nodes){
+    var node=Read(path);
+    if(node.S("id")!=Path.GetFileName(Path.GetDirectoryName(path)))continue;
+    var folder=Folder(P(Path.GetDirectoryName(path),"private"));
+    AskUsage(Priv,Safe(P(folder,"usage-choice.json")),node.S("name"),false);
+   }
+  }catch{Console.WriteLine("  Usage setup skipped. Check Settings in the server panel.");}
+ }
+ static void ApplyFirstUsage(string dir,string name){
+  try{
+   var pending=PendingUsage();
+   if(!File.Exists(pending))return;
+   var choice=Read(pending);
+   if(choice.ContainsKey("applied"))return;
+   Save(pending,O("applied",true));
+   var file=Safe(P(Folder(P(dir,"private")),"usage-choice.json"));
+   if(!File.Exists(file)&&choice.S("origin")==ReportingOrigin(Priv))
+    Save(file,NewUsageChoice(choice.S("origin"),name,choice.S("answer")));
+  }catch{Console.WriteLine("  Usage sharing skipped. Check Settings in the server panel.");}
+ }
  static void ProvisionServer(string name,int port,int cpu,int ram,bool publish,bool firewall){
   bool native=NativeHost!="";string arch=native?(Environment.GetEnvironmentVariable("VX_ARCH")=="arm64"?"arm64":"x64"):Engine(),version;
   string id=Id(),baseDir=Folder(P(FleetRoot(),id)),root=Safe(P(ServerDirectory(),name.TrimEnd(' ','.')+" - "+id.Substring(0,8))),data=P(root,"server");
@@ -465,6 +491,7 @@ public static partial class BM {
   Must(HexId(cid,64),"Docker returned an invalid ID");
   Save(P(baseDir,"node.json"),node.Set("cid",cid).Set("image",image));
   }
+  ApplyFirstUsage(baseDir,name);
   StartWorker(node);
   lock(FleetLock){Must(!Closing,"Panel is closing");CallNode(id,O("action","power","op","start"));}
   FleetResult=name+" created on port "+port;

@@ -566,6 +566,7 @@ const int PanelPort=40120;
    user=User(session.S("name"));expires=session.N("issued")+86400000;
    granted=WebRights(user);
    if(op=="myLanguage")return PersonalLanguage(user,a);
+   if(op=="trustedHttps"){Must(Controller(user)&&node=="");return O("data",ChangeHttps(a));}
    if(node!=""||op.StartsWith("fleet",StringComparison.Ordinal)||DockerOnly)Must(Controller(user),"Fleet owner access required.");
    if(!DockerOnly&&node==""&&StaffOps.Contains(op))
     return O("data",StaffWrite(id,user,a));
@@ -573,15 +574,15 @@ const int PanelPort=40120;
   if(op=="resourceFolder")return O("data",ResourceLocation(ip,user,a,node));
   if(node!=""){
    var routed=(D)ForwardWeb(node,true,id,ip,h,a,ref extra);
-   if(op=="state")routed.Obj("data").Set("myLanguage",user.S("language")).Set("sessionExpires",expires).Set("folderAccess",true).Set("localExplorer",LocalExplorer(ip));
+   if(op=="state")routed.Obj("data").Set("trustedHttps",HttpsStatus()).Set("myLanguage",user.S("language")).Set("sessionExpires",expires).Set("folderAccess",true).Set("localExplorer",LocalExplorer(ip));
    return routed;
   }
   if(op.StartsWith("fleet",StringComparison.Ordinal))return O("data",FleetAction(a,user.S("name"),LocalExplorer(ip)));
   if(DockerOnly){
-   Must(op=="state");return O("data",O("myLanguage",user.S("language"),"fleet",true,"github",GitStatus(),"origin",Origin,"localExplorer",LocalExplorer(ip),"nativeHost",NativeHost,"dockerOnly",true,"who",user.S("name"),"rights",new L{"owner"},"locale",Locale,"sessionExpires",expires,"clock",Now(),"instance",Instance,"phase","Controller"));
+   Must(op=="state");return O("data",O("trustedHttps",HttpsStatus(),"myLanguage",user.S("language"),"fleet",true,"github",GitStatus(),"origin",Origin,"localExplorer",LocalExplorer(ip),"nativeHost",NativeHost,"dockerOnly",true,"who",user.S("name"),"rights",new L{"owner"},"locale",Locale,"sessionExpires",expires,"clock",Now(),"instance",Instance,"phase","Controller"));
   }
   var result=ActionFor(user.S("name"),granted,a,false);
-  if(op=="state"&&Controller(user))((D)result).Set("fleet",true).Set("nativeHost",NativeHost);
+  if(op=="state"&&Controller(user))((D)result).Set("trustedHttps",HttpsStatus()).Set("fleet",true).Set("nativeHost",NativeHost);
   if(op=="state")((D)result).Set("sessionExpires",expires).Set("folderAccess",!DockerNode&&user.S("role")=="owner").Set("localExplorer",!DockerNode&&user.S("role")=="owner"&&LocalExplorer(ip));
   return O("data",result);
  }

@@ -769,7 +769,7 @@ async function saveStaff(request){
  throw Error(tr("Could not confirm this save. Reconnect using the address in VxAdmin, then check Staff before trying again. If a login exists without a password, revoke it and grant access again."))
 }
 async function api(request){
- if(managed&&!(fleetOwner&&['fleetInstall','fleetPanelPolicy'].includes(request.op)))request={...request,node:route[2],nodeAdmin:fleetOwner}
+ if(managed&&!(fleetOwner&&['fleetInstall','fleetPanelPolicy','trustedHttps'].includes(request.op)))request={...request,node:route[2],nodeAdmin:fleetOwner}
  let result
  if(game){
   result=await new Promise((resolve,reject)=>{
@@ -1452,6 +1452,14 @@ function drawBuild(s){
  }
 }
 
+function usageChoice(choice){
+ if(!choice||game||!can('owner')||(!choice.origin&&!choice.enabled&&!choice.removing))return ''
+ const enabled=choice.enabled
+ return card('Usage reporting','<div class="pad">'+
+ '<p>Optional · While online, send a random server ID, player count and VxAdmin version every five minutes to BIG MIGS at <strong>'+esc(choice.origin)+'</strong>. The collector sees the connection IP. Reports expire after 30 days.</p>'+
+ '<label>Server name to share (optional)<input id="reportName" '+(choice.removing?'disabled':'')+' maxlength="64" placeholder="Leave blank to omit your server name" value="'+esc(choice.name)+'"></label>'+
+ '<div class="row">'+(choice.removing?'Off · Removal pending':button('usageEnable',enabled?'Save reporting settings':'Enable reporting','primary')+(enabled?button('usageDisable','Stop sharing and remove history','danger'):''))+'</div></div>')
+}
 function languageSettings(){return card(tr('Language'),item(languageNames[languages.indexOf(lang)],'',button('myLanguage','Language')))}
 function show(){
  if(page!=='Players')personRoster=null
@@ -1490,6 +1498,7 @@ function show(){
   const access=remote?item(staffAddress(),'TCP '+(new URL(state.origin).port||443)+tr(" · Use separate staff accounts. Check provider and router rules if access fails."),button('staffUrl',tr("Copy staff URL"))):item(staffAddress(),tr("Local only. To enable staff HTTPS, stop the game and panel, then run \"Start VxAdmin.bat\" setup. Opening a firewall port alone will not work."))
   html='<div class="stack settings"><div class="settingsTop">'+languageSettings()+(can('updates')?card('Web access',access):'')+card('Update protection','<p class="pad">'+esc(tr('Local changes need review'))+'</p>')+'</div>'+
    '<div class="gitQuota"></div><div class="buildGrid" id="versions">'+buildCard('server')+buildCard('panel')+'</div>'+
+   '<div id="usageChoice">'+usageChoice(state.usageChoice)+'</div>'+
    (state.managerChoice?card('VxServer Manager',item(tr(state.managerChoice==='scheduled'?'Restart panel':'Multiple servers'),tr(state.managerChoice==='scheduled'?'Type /exit, then reopen Start VxAdmin.bat.':'Keep this server and add more later.'),button('serverManager',state.managerChoice==='scheduled'?'Cancel':'Enable Server Manager'))):'')+
    (!managed&&can("updates")?card(tr("Server folders"),'<form class="pad" id="paths"><div id="diagnostics"></div><p>'+hints+'</p>'+field(tr("Server folder · vimp-server.exe"),'root','',m.root)+field(tr("Data folder · server.cfg"),'data','',m.data)+field(tr("Resources folder"),'resources','',m.resources)+(m.locked?'':("<button class=\"primary\">"+esc(tr("Save paths"))+"</button>"))+'</form>'):'')+'</div>'
  }else{
@@ -1503,6 +1512,7 @@ function show(){
  if(mainPage(page)==='Whitelist')html=tabs(accessTabs(),page)+html
  if(mainPage(page)==='Bans')html=tabs(modTabs(),page)+html
  $('#content').innerHTML=html
+ if(page==='Settings'&&!game&&state.trustedHttps){const box=document.createElement('div');box.id='trustedBox';const parent=$('#content .settings')||$('#content');parent.prepend(box)}
  if(page==='Resources'&&gitInfo)$('#list').insertAdjacentHTML('beforebegin','<div class="gitQuota"></div>')
  paintQuota()
  if(page==='Players')wireRoster()
@@ -1696,7 +1706,30 @@ function playerRow(p,s){
  const details=(p.ping==null?tr("Connected"):p.ping+' ms')+(p.since?tr(" · observed ")+duration(Math.max(0,Math.floor((s.clock-p.since)/1000))):'')
  return '<div class="item playerEntry"><div><b>'+esc('#'+p.id+' · '+p.name)+'</b><p>'+esc(details)+'</p></div><div class="row">'+button('profile','View player','',p.ref)+'</div></div>'
 }
+function paintTrusted(){
+ const box=$('#trustedBox'),h=state?.trustedHttps
+ if(!box)return
+ if(!h||game||(!h.available&&!h.trusted)){box.hidden=true;return}
+ box.hidden=false
+ const label=h.busy?'Checking certificate…':h.trusted?'Trusted certificate':'Self-signed certificate'
+ const detail=h.problem||(h.trusted?'Valid until '+h.expires+(h.enabled?' · Automatic renewal':''):'Remove browser warnings at your public address.')
+ const action=h.busy||!h.available?'':h.enabled?button('stopTrusted','Disable renewal')+(h.problem?button('enableTrusted','Retry'):''):button('enableTrusted','Enable trusted HTTPS','primary')
+ setMarkup(box,card('Trusted HTTPS',item(label,detail,action),'<small>'+esc(h.origin)+'</small>'))
+}
+function trustedDialog(enable){
+ const h=state.trustedHttps
+ if(!h?.available||game)return
+ const terms='<p>Use Let’s Encrypt for <strong>'+esc(h.origin)+'</strong>. This applies to the entire panel. Your public IP will appear in certificate transparency logs.</p>'+
+ '<p>VxAdmin downloads the verified lego client and requests a Windows Firewall rule for TCP 80. Approve the prompt on the server PC and allow incoming TCP 80 at your provider. Keep VxAdmin running for renewals.</p>'+
+ '<p>By enabling you accept the <a target="_blank" rel="noopener noreferrer" href="https://letsencrypt.org/repository/">Let’s Encrypt subscriber agreement</a>.</p>'
+ modal('Trusted HTTPS',enable?terms:'<p>The current certificate stays active until you reopen VxAdmin. The launcher will then use the original certificate.</p>',enable?'Agree and enable':'Disable renewal',()=>({op:'trustedHttps',origin:h.origin,confirmed:true,enabled:enable}))
+}
 function update(){
+ if(page==='Settings')paintTrusted()
+ const reportBox=$('#usageChoice')
+ if(reportBox&&state.usageChoice&&(!reportBox.children.length||!$('#reportName')||$('#reportName').disabled)&&!reportBox.contains(document.activeElement)){
+  reportBox.innerHTML=usageChoice(state.usageChoice)
+ }
  if(page==='Players'&&$('#inspector'))return drawRoster()
  if($("#deskForm"))return deskRender()
  if($("#timeline"))return timeline(state)
@@ -1789,6 +1822,7 @@ $('#modal').onsubmit=async e=>{
   if(!request)return
   if(request.op==='apply')e.target.inert=true
   const result=await api(request)
+  if(request.op==='trustedHttps'){state.trustedHttps=result;$('dialog').close();paintTrusted();return}
   if(page==='Players'&&personRoster){personRoster.loaded=0;personRoster.seq++;personRoster.busy=false;drawRoster()}
   if(b.isConnected)$('dialog').close()
   if(request.op==='fleetInstall'){
@@ -1838,7 +1872,18 @@ document.addEventListener('click',async e=>{
   show();poll();return
  }
  const {op,key}=b.dataset
+ if(op==='enableTrusted'||op==='stopTrusted')return trustedDialog(op==='enableTrusted')
  if(!op)return
+ if(op==='usageEnable'||op==='usageDisable'){
+   const el=$('#usageChoice')
+   if(!el||game||!can('owner'))return
+   try{
+    b.disabled=true
+    const choice=await api({op:'usageSave',enabled:op==='usageEnable',origin:state.usageChoice.origin,name:$('#reportName').value})
+    if(el.isConnected){state.usageChoice=choice;el.innerHTML=usageChoice(choice);toast(tr('Done'))}
+   }catch(e){toast(e.message)}finally{b.disabled=false}
+   return
+  }
  if(op==='resourceCommands')return resourceCommands(key)
  if(op.startsWith('lib')){libraryClick(op,key,b).catch(err=>{if($('dialog').open&&$('#problem'))$('#problem').textContent=err.message;else toast(err.message)});return}
  if(fleetOwner&&op==='vxBack'){location.href='/';return}

@@ -955,6 +955,7 @@ public static partial class BM {
     "events",Events.Cast<D>().Where(x=>can("monitor")&&(x.S("kind")!="player"||can("players"))).Where(x=>x.S("kind")!="resource"||can("resourceView")).Take(page!=""&&page!="Monitor"&&page!="Activity"?4:game?30:150).ToArray(),
     "peak",Peak,"bridgeAge",Ping==0?null:(object)(Now()-Ping),"countdown",Due==0?null:(object)Due,
     "samples",!can("monitor")||page!=""&&page!="Monitor"?new D[0]:Samples.Cast<D>().Skip(game?Math.Max(0,Samples.Count-30):0).Select(x=>O("time",x.Get("time"),"players",x.Get("players"),"running",can("resourceView")?x.Get("running"):null,"memory",x.Get("memory"))).ToArray());
+   if(page=="Settings"&&!game&&can("owner"))state["usageChoice"]=ReportChoice();
    if(page=="Resources"&&can("resourceView"))IncludeCommands(state);
    if(can("updates")||can("serverBuild")||can("resourceCheck")||can("resourceBrowse"))state["github"]=GitStatus();
    if(can("staffOnline"))state["onlineStaff"]=OnlineStaff(players);
@@ -1098,6 +1099,7 @@ static void RecordPlayer(string id,string who,string op,string text){
    lock(Gate)return TicketChange(a,StaffIdentity(who,actorRef),who,true,rights.Contains("owner"));
   }
   if(op=="profile"||op=="playerNote")return Profile(who,rights,a);
+  if(op=="usageSave"){Must(!game);need("owner");return SaveReport(a);}
   if(op=="resourceCommands"){need("resourceView");return ResourceCommands(a.S("name"));}
   if(op=="state")return Status(who,rights,a,game,actorRef);
   if(new[]{"discordConnect","discordRefresh","discordRemove","saveWhitelist","accessAdd","accessRemove","saveMessages"}.Contains(op))return CommunityAction(who,rights,a,game);

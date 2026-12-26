@@ -1326,6 +1326,7 @@ function show(){
    '<input id="search" type="search" placeholder="'+esc(filter)+'" aria-label="'+esc(filter)+'">'+(offline?button('offlineSearch','Offline players'):'')+controls+'</div>')
  }
  $('#content').innerHTML=html
+ if(page==='Settings'&&!game&&state.trustedHttps){const box=document.createElement('div');box.id='trustedBox';const parent=$('#content .settings')||$('#content');parent.prepend(box)}
  if(gitInfo&&page==='Resources')$('#list').insertAdjacentHTML('beforebegin','<div class="gitQuota"></div>')
  if(gitInfo&&$('#versions'))$('#versions').insertAdjacentHTML('beforebegin','<div class="gitQuota"></div>')
  paintQuota()
@@ -1431,7 +1432,26 @@ function playerRow(p,s){
  const details=(p.ping==null?tr("Connected"):p.ping+' ms')+(p.since?tr(" · observed ")+duration(Math.max(0,Math.floor((s.clock-p.since)/1000))):'')
  return '<div class="item playerEntry"><div><b>'+esc('#'+p.id+' · '+p.name)+'</b><p>'+esc(details)+'</p></div><div class="row">'+button('profile','View player','',p.ref)+controls+'</div></div>'
 }
+function paintTrusted(){
+ const box=$('#trustedBox'),h=state?.trustedHttps
+ if(!box)return
+ if(!h||game||(!h.available&&!h.trusted)){box.hidden=true;return}
+ box.hidden=false
+ const label=h.busy?'Checking certificate…':h.trusted?'Trusted certificate':'Self-signed certificate'
+ const detail=h.problem||(h.trusted?'Valid until '+h.expires+(h.enabled?' · Automatic renewal':''):'Remove browser warnings at your public address.')
+ const action=h.busy||!h.available?'':h.enabled?button('stopTrusted','Disable renewal')+(h.problem?button('enableTrusted','Retry'):''):button('enableTrusted','Enable trusted HTTPS','primary')
+ setMarkup(box,card('Trusted HTTPS',item(label,detail,action),'<small>'+esc(h.origin)+'</small>'))
+}
+function trustedDialog(enable){
+ const h=state.trustedHttps
+ if(!h?.available||game)return
+ const terms='<p>Use Let’s Encrypt for <strong>'+esc(h.origin)+'</strong>. This applies to the entire panel. Your public IP will appear in certificate transparency logs.</p>'+
+ '<p>VxAdmin downloads the verified lego client and requests a Windows Firewall rule for TCP 80. Approve the prompt on the server PC and allow incoming TCP 80 at your provider. Keep VxAdmin running for renewals.</p>'+
+ '<p>By enabling you accept the <a target="_blank" rel="noopener noreferrer" href="https://letsencrypt.org/repository/">Let’s Encrypt subscriber agreement</a>.</p>'
+ modal('Trusted HTTPS',enable?terms:'<p>The current certificate stays active until you reopen VxAdmin. The launcher will then use the original certificate.</p>',enable?'Agree and enable':'Disable renewal',()=>({op:'trustedHttps',origin:h.origin,confirmed:true,enabled:enable}))
+}
 function update(){
+ if(page==='Settings')paintTrusted()
  if($('#fleetGrid'))return fleetRefresh()
  if($('#fleetBuild'))checkBuild()
  if($("#deskForm"))return deskRender()
@@ -1524,6 +1544,7 @@ $('#modal').onsubmit=async e=>{
   if(!request)return
   if(request.op==='apply')e.target.inert=true
   const result=await api(request)
+  if(request.op==='trustedHttps'){state.trustedHttps=result;$('dialog').close();paintTrusted();return}
   if(b.isConnected)$('dialog').close()
   if(request.op==='fleetInstall'){buildState={installed:true};paintBuild()}
   if(request.op.startsWith('fleet')){typingUntil=0;toast(request.op==='fleetServerBuild'?tr('Done'):result);fleetTime=0;fleetRefresh(true);return}
@@ -1564,6 +1585,7 @@ document.addEventListener('click',async e=>{
  if(!b)return
  if(b.dataset.page){if(!game&&location.hash==='#servers'&&b.dataset.page!=='Servers')history.replaceState(null,'',location.pathname);page=b.dataset.page;show();poll();return}
  const {op,key}=b.dataset
+ if(op==='enableTrusted'||op==='stopTrusted')return trustedDialog(op==='enableTrusted')
  if(op==="myLanguage")return document.querySelector(".languageButton").click()
  if(!op||op==="vsPick"||op==="vsCopy")return
  if((op==='openPath'||op==='serverFolder')&&!game&&state.localExplorer){

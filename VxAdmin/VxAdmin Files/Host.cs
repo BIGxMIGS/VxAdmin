@@ -191,9 +191,70 @@ public static partial class BM {
   Job("announce",O("text",text,"system",system,"sound",restart?"restart":"announce"),"scheduler");Audit("scheduler",text);
  }
  static string Clock(long t){return DateTimeOffset.FromUnixTimeMilliseconds(t).UtcDateTime.ToString("HH:mm",CultureInfo.InvariantCulture);}
+ static long NextReport;
+ static int ReportBusy;
+ static string ReportPath(){return Safe(P(Priv,"usage-choice.json"));}
+ static string UsageOrigin(){return ReportingOrigin(P(Home,"private"));}
+ static D ReadReport(){
+  var file=ReportPath();
+  return File.Exists(file)?Read(file):new D();
+ }
+ static D ReportChoice(){
+  var row=ReadReport();
+  return O("origin",UsageOrigin(),"enabled",row.B("enabled"),"name",row.S("name"),"removing",row.B("remove"));
+ }
+ static D SaveReport(D request){
+  lock(Gate){
+   var origin=UsageOrigin();var row=ReadReport();
+   if(request.B("enabled")){
+    Must(origin!=""&&origin==request.S("origin")&&!row.B("remove"));
+    string name=request.S("name").Trim();
+    Must(name.Length<=64&&!Regex.IsMatch(name,@"[\p{C}]"),"Check the server name");
+    Must(row.S("origin")==""||row.S("origin")==origin,"Disable the previous report first.");
+    if(row.S("key")=="")row["key"]=Token();
+    row.Set("origin",origin).Set("enabled",true).Set("name",name);
+   }else if(row.S("key")!="")row.Set("enabled",false).Set("name","").Set("remove",true);
+   Save(ReportPath(),row);Interlocked.Exchange(ref NextReport,0);
+   return ReportChoice();
+  }
+ }
+ static void UsageTick(long now){
+  if(now<Interlocked.Read(ref NextReport)||Interlocked.CompareExchange(ref ReportBusy,1,0)!=0)return;
+  Interlocked.Exchange(ref NextReport,now+30000);
+  if(!File.Exists(P(Priv,"usage-choice.json"))){Interlocked.Exchange(ref ReportBusy,0);return;}
+  Background(()=>{
+   try{
+    D row;int players;
+    lock(Gate){
+     row=ReadReport();
+     if(!row.B("remove")&&(!row.B("enabled")||!Live()))return;
+     players=Snap.A("players").Count;
+    }
+    var origin=row.S("origin");
+    if(origin==""||origin!=UsageOrigin())return;
+    Interlocked.Exchange(ref NextReport,now+300000);
+    var report=row.B("remove")?O("key",row.S("key"),"remove",true):O("key",row.S("key"),"name",row.S("name"),"players",players,"version",Version);
+    using(var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false,UseProxy=false})){
+     client.DefaultRequestHeaders.ExpectContinue=false;
+     client.Timeout=TimeSpan.FromSeconds(8);client.MaxResponseContentBufferSize=2048;
+     using(var content=new StringContent(Json(report),Encoding.UTF8,"application/json"))
+     using(var response=client.PostAsync(origin+"/usage/v1",content).GetAwaiter().GetResult()){
+      if(!response.IsSuccessStatusCode||!((D)Parse(response.Content.ReadAsStringAsync().GetAwaiter().GetResult())).B("ok"))return;
+     }
+    }
+    lock(Gate){
+     if(Json(ReadReport())!=Json(row)){Interlocked.Exchange(ref NextReport,0);return;}
+     if(row.B("remove"))Save(ReportPath(),O("enabled",false));
+     Interlocked.Exchange(ref NextReport,Now()+300000);
+    }
+   }catch(Exception){Interlocked.Exchange(ref NextReport,Now()+300000);}
+   finally{Interlocked.Exchange(ref ReportBusy,0);}
+  });
+ }
  static void Tick(){
   ExpireReceipts();RefreshDiscord();
   long now=Now();
+  UsageTick(now);
   if(Manager!=""&&!Stopping&&now>=ManagerCheck){
    ManagerCheck=now+2000;try{MonitorManager();}catch{Identity="";Ping=0;}
   }

@@ -52,6 +52,214 @@ public static partial class BM {
   string label=issue!=""?issue:pending?(Manager==""?"Start server":"Restart panel"):CheckingVersions?"Checking…":latest!=""?"Update available":kind=="current"?"Up to date":version==""?"Version unknown":"Check unavailable";
   return O("kind",kind,"label",label,"version",version,"latest",latest);
  }
+ // Windows IP certificates. The original panel certificate remains available for recovery.
+ const string LegoZipHash="05a5433f6d64b1d8998e9cea2a18c78cbae1741a08ff3e2be4c34d33d88883d3";
+ const string LegoExeHash="73029398d87a666f6a3f1632d033a6ba720ff6a540e40e5950294ed24a9c9eb9";
+ static readonly object HttpsLock=new object();
+ static volatile bool AutoTls,AcmeBusy,Issued;
+ static string HttpsProblem="";
+ static long RetryHttps;
+ static string HttpsDir(){return Folder(P(Priv,"acme",Url.Host));}
+ static string HttpsChoice(){return Safe(P(HttpsDir(),"preference.json"));}
+ static bool IpEligible(){
+  if(WorkerMode()||Environment.OSVersion.Platform!=PlatformID.Win32NT||!Environment.Is64BitOperatingSystem||Url==null||Url.Scheme!="https"||!C.B("localCertificate")||!Address(Url.Host)||PrivateIp(Url.Host))return false;
+  return !Regex.IsMatch(Url.Host,@"^(169\.254|192\.0\.(0|2)|192\.88\.99|198\.(18|19)|198\.51\.100|203\.0\.113)\.");
+ }
+ static D HttpsStatus(){
+  lock(HttpsLock){
+   return O("available",IpEligible(),"origin",Origin,"enabled",AutoTls,"busy",AcmeBusy,"trusted",Tls!=null&&(!C.B("localCertificate")||Issued)&&Tls.NotAfter>DateTime.Now,
+    "expires",Tls==null?"":Tls.NotAfter.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'"),"problem",HttpsProblem);
+  }
+ }
+ static void StoreHttpsChoice(bool enable){
+  Save(HttpsChoice(),O("enabled",enable,"origin",Origin));
+  AutoTls=enable;
+ }
+ static D ChangeHttps(D a){
+  lock(HttpsLock){
+   Must(IpEligible()&&a.B("confirmed")&&a.S("origin")==Origin,"Confirm the current public HTTPS address.");
+   Must(!AcmeBusy,"Certificate check in progress.");
+   if(!a.B("enabled")){
+    StoreHttpsChoice(false);HttpsProblem="";
+   }else{
+    Must(Now()>=RetryHttps,"Wait before retrying validation.");
+    StoreHttpsChoice(true);CheckHttps();
+   }
+   return HttpsStatus();
+  }
+ }
+ static void BeginHttps(string mode){
+  if(!IpEligible())return;
+  try{
+   var path=HttpsChoice();
+   if(File.Exists(path)){
+    var pref=Read(path);AutoTls=pref.B("enabled")&&pref.S("origin")==Origin;
+   }else if(mode=="desktop"&&!Console.IsInputRedirected){
+    Console.WriteLine("\n  Trusted HTTPS  |  "+Origin);
+    Console.WriteLine("  Use Let's Encrypt to remove the warning at this public IP. Free, no domain required.");
+    Console.WriteLine("  Downloads lego, allows its TCP 80 validation traffic and renews while VxAdmin runs.");
+    Console.WriteLine("  Allow TCP 80 at your provider. The public IP appears in certificate transparency logs.");
+    Console.WriteLine("  By enabling, you agree to the subscriber terms at https://letsencrypt.org/repository/");
+    Console.WriteLine("  Press Enter to keep your current certificate. You can enable it later in Settings.");
+    StoreHttpsChoice(Answer("Enable trusted HTTPS?")=="y");
+   }
+   var delay=Safe(P(HttpsDir(),"retry.json"));
+   if(File.Exists(delay))RetryHttps=Math.Min(Now()+3600000,Read(delay).N("after"));
+   if(AutoTls){
+    try{UseIssued();}catch(Exception){/* A missing or stale certificate is renewed below. */}
+    if(!Issued&&RetryHttps>Now())HttpsProblem="Validation pending. Retrying automatically within an hour.";
+    CheckHttps();
+   }
+   Background(()=>{while(!Closing){Thread.Sleep(30000);if(!Closing)CheckHttps();}});
+  }catch{HttpsProblem="Check the private certificate folder and restart the launcher.";Console.WriteLine("  "+HttpsProblem);}
+ }
+ static void CheckHttps(){
+  lock(HttpsLock){
+   if(!AutoTls||AcmeBusy||Closing||Now()<RetryHttps||Issued&&Tls.NotAfter>DateTime.Now.AddHours(72))return;
+   AcmeBusy=true;HttpsProblem="";
+   Background(()=>{
+    string issue="Could not download or verify the certificate helper. Check GitHub access.";
+    try{
+     var exe=EnsureLego();
+     issue="Port 80 is busy. Free it on this PC and retry.";
+     var probe=new TcpListener(IPAddress.Any,80);
+     try{probe.ExclusiveAddressUse=true;probe.Start();}finally{probe.Stop();}
+     issue="Approve Windows Firewall access for the certificate helper on the server PC.";
+     AcmeFirewall(exe);
+     issue="Validation failed. Check the public IP and inbound TCP 80 at your provider or router.";
+     Save(P(HttpsDir(),"retry.json"),O("after",Now()+3600000));
+     RunLego(exe);
+     issue="Windows could not verify the issued certificate. Check the server clock and root certificates.";
+     UseIssued();issue="";
+     Save(P(HttpsDir(),"retry.json"),O("after",0));
+     Console.WriteLine("  Trusted HTTPS ready  "+Origin+"/");
+    }catch(Exception){Console.WriteLine("  HTTPS: "+issue+" Keeping the current certificate.");}
+    finally{lock(HttpsLock){
+     HttpsProblem=issue;AcmeBusy=false;RetryHttps=Now()+(issue==""?60000:3600000);
+    }}
+   });
+  }
+ }
+ static string EnsureLego(){
+  var exe=Safe(P(HttpsDir(),"lego.exe"));
+  if(!File.Exists(exe)){
+   var bytes=Download("https://github.com/go-acme/lego/releases/download/v5.10.3/lego_v5.10.3_windows_amd64.zip",100000000);
+   Must(Hash(bytes)==LegoZipHash);
+   using(var archive=new ZipArchive(new MemoryStream(bytes),ZipArchiveMode.Read)){
+    var bin=Entry(archive,"lego.exe",220000000);
+    Must(Hash(bin)==LegoExeHash);
+    Write(exe,bin);
+   }
+  }
+  Must(Hash(File.ReadAllBytes(exe))==LegoExeHash);
+  return exe;
+ }
+ static void AcmeFirewall(string exe){
+  var marker=Safe(P(HttpsDir(),"rule-"+Hash(exe).Substring(0,16)+".txt"));
+  if(File.Exists(marker)&&File.GetLastWriteTimeUtc(marker)>DateTime.UtcNow.AddDays(-30))return;
+  var script="$ErrorActionPreference='Stop';$exe='"+exe.Replace("'","''")+"';$id='VxAdmin-ACME-"+Hash(exe).Substring(0,16)+"';"+
+   "if(!(Get-NetFirewallRule -Name $id -ErrorAction SilentlyContinue)){New-NetFirewallRule -Name $id -DisplayName 'VxAdmin HTTPS validation (lego only)' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 80 -Program $exe -Profile Any|Out-Null};"+
+   "$r=Get-NetFirewallRule -Name $id -PolicyStore ActiveStore;$p=$r|Get-NetFirewallPortFilter;"+
+   "if($r.Enabled -ne 'True' -or $r.Action -ne 'Allow' -or $r.Direction -ne 'Inbound' -or ($r|Get-NetFirewallApplicationFilter).Program -ne $exe -or $p.Protocol -ne 'TCP' -or $p.LocalPort -ne '80'){exit 1};exit 0";
+  var info=new ProcessStartInfo(P(Environment.GetFolderPath(Environment.SpecialFolder.System),"WindowsPowerShell","v1.0","powershell.exe"),"-NoProfile -NonInteractive -EncodedCommand "+Convert.ToBase64String(Encoding.Unicode.GetBytes(script))){UseShellExecute=true,Verb="runas",WindowStyle=ProcessWindowStyle.Hidden};
+  using(var proc=Process.Start(info)){Must(proc.WaitForExit(60000)&&proc.ExitCode==0);}
+  Write(marker,U.GetBytes("TCP 80"));
+ }
+ static string PfxPassword(){
+  string path=Safe(P(HttpsDir(),"secret.bin"));
+  if(!File.Exists(path))Write(path,ProtectedData.Protect(U.GetBytes(Token()),U.GetBytes(Url.Host),DataProtectionScope.CurrentUser));
+  return U.GetString(ProtectedData.Unprotect(File.ReadAllBytes(path),U.GetBytes(Url.Host),DataProtectionScope.CurrentUser));
+ }
+ static void RunLego(string exe){
+  var info=new ProcessStartInfo(exe,"run --server letsencrypt --path . --account-id vxadmin --domains "+Url.Host+
+   " --http --profile shortlived --key-type RSA3072 --accept-tos --pfx --pfx.format SHA256 --no-random-sleep --renew-days 3"){
+    WorkingDirectory=HttpsDir(),UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,RedirectStandardInput=true};
+  foreach(string key in info.EnvironmentVariables.Keys.Cast<string>().Where(k=>k.StartsWith("LEGO_",StringComparison.OrdinalIgnoreCase)).ToArray())info.EnvironmentVariables.Remove(key);
+  info.EnvironmentVariables["LEGO_PFX_PASSWORD"]=PfxPassword();
+  using(var proc=Process.Start(info)){
+   proc.StandardInput.Close();proc.BeginOutputReadLine();proc.BeginErrorReadLine();
+   if(!proc.WaitForExit(180000)){proc.Kill();throw new Notice("Validation timed out");}
+   Must(proc.ExitCode==0);
+  }
+ }
+ static void UseIssued(){
+  var file=Safe(P(HttpsDir(),"certificates",Url.Host+".pfx"));
+  if(!File.Exists(file))throw new Notice("No certificate");
+  var cert=new X509Certificate2(file,PfxPassword(),X509KeyStorageFlags.UserKeySet);
+  try{
+   using(var chain=new X509Chain()){
+    chain.ChainPolicy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.1"));
+    chain.ChainPolicy.UrlRetrievalTimeout=TimeSpan.FromSeconds(8);
+    var bundle=new X509Certificate2Collection();
+    bundle.Import(file,PfxPassword(),X509KeyStorageFlags.UserKeySet);
+    try{
+     chain.ChainPolicy.ExtraStore.AddRange(bundle);
+     Must(cert.HasPrivateKey&&MatchesHost(cert,Url.Host)&&cert.NotBefore<=DateTime.Now&&cert.NotAfter>DateTime.Now&&chain.Build(cert));
+    }finally{foreach(var entry in bundle)entry.Dispose();}
+   }
+   lock(HttpsLock){
+    Must(!Issued||cert.NotAfter>=Tls.NotAfter);
+    Interlocked.Exchange(ref Tls,cert);Issued=true;
+   }
+  }catch{cert.Dispose();throw;}
+ }
+ // Reporting is optional and scoped to one game server, never to the whole fleet.
+ const string DefaultUsageOrigin="https://82.21.58.55:40120";
+ static string ReportingOrigin(string root){
+  var file=Safe(P(root,"usage-origin.txt"));
+  string url=File.Exists(file)?File.ReadAllText(file,U).Trim().TrimEnd('/'):DefaultUsageOrigin;
+  Uri uri;
+  return Uri.TryCreate(url,UriKind.Absolute,out uri)&&uri.Scheme=="https"&&uri.UserInfo==""&&uri.GetLeftPart(UriPartial.Authority)==url?url:"";
+ }
+ static string ReportName(string value){
+  var name=Regex.Replace(value??"",@"[\p{C}]","").Trim();
+  return name.Length<=64?name:"";
+ }
+ static string ConfigReportName(string data){
+  var file=Safe(P(data,"server.cfg"));
+  if(!File.Exists(file))return "";
+  string result="";
+  foreach(var line in File.ReadLines(file,U).Take(10000)){
+   var m=Regex.Match(line,@"(?i)^\s*(?:set[rs]?\s+)?sv_hostname\s+(?:""([^""]+)""|([^\s#]+))\s*(?:#.*)?$");
+   if(m.Success)result=ReportName(m.Groups[1].Value+m.Groups[2].Value);
+  }
+  return result;
+ }
+ static D NewUsageChoice(string origin,string name,string answer){
+  bool enabled=answer=="y";
+  if(!enabled)return O("enabled",false);
+  return O("origin",origin,"key",Token(),"enabled",true,"name",ReportName(name));
+ }
+ static void AskUsage(string root,string file,string name,bool first){
+  if(File.Exists(file))return;
+  string origin=ReportingOrigin(root);
+  if(origin=="")return;
+  name=ReportName(name);
+  var text=UsageWords().Split('|');
+  Console.WriteLine("\n  VxAdmin  /  "+text[0]+"  ·  "+(first?text[1]:name==""?"VxAdmin":name));
+  Console.WriteLine("  "+text[2]+"\n  "+origin+"\n  "+text[3]);
+  string answer;
+  do{
+   Console.Write("  "+text[4]+" [y/N] > ");
+   answer=Console.ReadLine();
+   if(answer==null)return;
+   answer=answer.Trim().ToLowerInvariant();
+  }while(answer!=""&&answer!="n"&&answer!="y");
+  Save(file,first?O("origin",origin,"answer",answer):NewUsageChoice(origin,name,answer));
+ }
+ static string UsageWords(){
+  switch(Locale){
+   case "es":return "Estadísticas opcionales|Primer servidor|Cada 5 min en línea, BIG MIGS recibe un ID aleatorio, la versión y el número de jugadores.|Se ve la IP de conexión. Historial de 30 días. Cambia la opción en Ajustes.|¿Compartir el nombre de tu servidor y las estadísticas de uso con BIG MIGS para ayudarle a saber cómo le va al script?";
+   case "de":return "Freiwillige Statistik|Erster Server|Alle 5 Min. online erhält BIG MIGS eine zufällige ID, Version und Spielerzahl.|Die IP ist sichtbar. 30 Tage Verlauf. In Einstellungen änderbar.|Servernamen und Nutzungsstatistiken mit BIG MIGS teilen, damit er sehen kann, wie gut das Skript ankommt?";
+   case "ru":return "Статистика по желанию|Первый сервер|Каждые 5 минут онлайн BIG MIGS получает случайный ID, версию и число игроков.|IP виден при подключении. История за 30 дней. Изменить в настройках.|Поделиться названием сервера и статистикой использования с BIG MIGS, чтобы он мог оценить популярность скрипта?";
+   case "fr":return "Statistiques facultatives|Premier serveur|Toutes les 5 min en ligne, BIG MIGS reçoit un ID aléatoire, la version et le nombre de joueurs.|IP de connexion visible. Historique de 30 jours. Choix modifiable dans Paramètres.|Partager le nom de votre serveur et les statistiques d’utilisation avec BIG MIGS pour l’aider à suivre le succès du script ?";
+   case "pt":return "Estatísticas opcionais|Primeiro servidor|A cada 5 min online, BIG MIGS recebe um ID aleatório, a versão e o número de jogadores.|IP de conexão visível. Histórico de 30 dias. Altere nas configurações.|Compartilhar o nome do servidor e as estatísticas de uso com BIG MIGS para ajudá-lo a acompanhar o sucesso do script?";
+   case "it":return "Statistiche facoltative|Primo server|Ogni 5 min online BIG MIGS riceve un ID casuale, la versione e il numero di giocatori.|IP di connessione visibile. Cronologia di 30 giorni. Scelta modificabile in Impostazioni.|Condividere il nome del server e le statistiche di utilizzo con BIG MIGS per aiutarlo a capire quanto è apprezzato lo script?";
+   case "pl":return "Opcjonalne statystyki|Pierwszy serwer|Co 5 minut online BIG MIGS otrzymuje losowy ID, wersję i liczbę graczy.|Adres IP połączenia jest widoczny. Historia 30 dni. Zmień w ustawieniach.|Udostępnić nazwę serwera i statystyki użytkowania BIG MIGS, aby mógł śledzić popularność skryptu?";
+   case "nl":return "Optionele statistieken|Eerste server|Elke 5 min online ontvangt BIG MIGS een willekeurige ID, versie en spelersaantal.|IP-adres zichtbaar. Geschiedenis van 30 dagen. Wijzig dit in Instellingen.|Je servernaam en gebruiksstatistieken delen met BIG MIGS zodat hij kan zien hoe goed het script het doet?";
+   default:return "Optional usage statistics|First server you create|If enabled, send a random server ID, VxAdmin version and player count every 5 minutes online.|Connection IP visible. 30 days of history. Change this in Settings → Usage reporting.|Share your server name and usage stats with BIG MIGS to help him keep track of how well the script is doing?";
+  }
+ }
  static bool WorkerMode(){return false;}
  static string PanelChannel(){return State.S("panelChannel")=="beta"?"beta":"stable";}
  static D UpdatePolicy(string target){

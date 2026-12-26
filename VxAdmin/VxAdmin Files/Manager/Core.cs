@@ -23,7 +23,7 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.3.14", Repo="BIGxMIGS/VxAdmin";
+ const string Version="0.3.15", Repo="BIGxMIGS/VxAdmin";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();
@@ -351,7 +351,7 @@ static bool PrivateIp(string ip){
   return local.OrderBy(PrivateIp).FirstOrDefault()??"";
  }
  static string LocalOrigin(){
-  if(Tls!=null&&C.B("localCertificate")&&!LocalAddresses().Contains(Url.Host))return "https://127.0.0.1:"+Url.Port;
+  if(Tls!=null&&!Issued&&C.B("localCertificate")&&!LocalAddresses().Contains(Url.Host))return "https://127.0.0.1:"+Url.Port;
   return Origin;
  }
  static string Answer(string title){
@@ -528,26 +528,33 @@ exit 0
       }
      }
     }
-    SelectController(mode=="docker"||NewNative||NativeHost!=""&&!File.Exists(P(Priv,"docker.enabled")));Listen(resume);
+    SelectController(mode=="docker"||NewNative||NativeHost!=""&&!File.Exists(P(Priv,"docker.enabled")));
+    OfferFleetUsage(mode);
+    Listen(resume);
     if(C.S("startAttached")!=""&&mode=="desktop"){
      string id=C.S("startAttached");
      C.Remove("startAttached");Save(Config,C);
      try{CallNode(id,O("action","power","op","start"));}
      catch(Exception e){Console.WriteLine("  "+e.Message);}
     }
+    BeginHttps(mode);
     Console.ForegroundColor=ConsoleColor.Magenta;Console.WriteLine("\n  VxAdmin     "+Origin+"/\n");Console.ResetColor();
     if(Tls==null)Console.WriteLine(T("  Local only. Do not send this address to remote staff."));
     else{
      Console.WriteLine(T("  Staff HTTPS address: ")+Origin+"/");
      Console.WriteLine(C.B("managedFirewall")?T("  Windows staff rule configured for TCP ")+Url.Port+T(". Check provider and router rules separately."):T("  Limit TCP ")+Url.Port+T(" to staff IPs in your firewall."));
-     if(C.B("localCertificate"))PrintTrust(Tls);
+     if(C.B("localCertificate")&&!Issued)PrintTrust(Tls);
     }
     Console.WriteLine(DockerOnly?T("Servers")+" → "+T("Manage")+" → "+T("Staff"):T("  Create staff logins in the web panel under Staff > Grant access."));
     var login=P(Priv,"first-login.txt");
     if(File.Exists(login))Console.WriteLine(T("  Your first login is in ")+login);
     if(NativeHost!="")Console.WriteLine(T("Choose New server to install VI:MP."));
     Console.WriteLine(T("Keep this window open. Restart with Start VxAdmin.bat."));
-    if(mode=="desktop"){Open();ShowLogin(login);}
+    if(mode=="desktop"){
+     if(AcmeBusy&&!Issued)Background(()=>{while(AcmeBusy&&!Closing)Thread.Sleep(250);if(!Closing)Open();});
+     else Open();
+     ShowLogin(login);
+    }
     Console.CancelKeyPress+=(s,e)=>{e.Cancel=true;Closing=true;};
     Background(Input);
     if(!DockerOnly){

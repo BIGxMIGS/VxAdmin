@@ -547,6 +547,7 @@ const int PanelPort=40120;
    user=User(session.S("name"));expires=session.N("issued")+86400000;
    granted=WebRights(user);
    if(op=="state")session["panelSeen"]=Now();
+   if(op=="trustedHttps"){Must(!WorkerMode()&&user.S("role")=="owner");return O("data",ChangeHttps(a));}
    if(op=="serverManager")return O("data",PlanManager(user,a));
    if(op=="myLanguage")return PersonalLanguage(user,a);
    if(new[]{"discordMap","groupSave","groupDelete","memberAssign","memberRemove","webCreate","webRole","webRemove"}.Contains(op))
@@ -563,6 +564,7 @@ const int PanelPort=40120;
   }
   var result=ActionFor(user.S("name"),granted,a,false);
   if(op=="state"){
+   if(!WorkerMode()&&user.S("role")=="owner")((D)result)["trustedHttps"]=HttpsStatus();
    ((D)result)["localOwner"]=ownerLocal;
    ((D)result)["folderAccess"]=ownerLocal;
    if(CanEnableManager(user))((D)result)["managerChoice"]=C.S("enableOwner")==""?"available":"scheduled";

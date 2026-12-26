@@ -23,7 +23,7 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.3.14", Repo="BIGxMIGS/VxAdmin";
+ const string Version="0.3.15", Repo="BIGxMIGS/VxAdmin";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();
@@ -357,7 +357,7 @@ static bool PrivateIp(string ip){
   return local.OrderBy(PrivateIp).FirstOrDefault()??"";
  }
  static string LocalOrigin(){
-  if(Tls!=null&&C.B("localCertificate")&&!LocalAddresses().Contains(Url.Host))return "https://127.0.0.1:"+Url.Port;
+  if(Tls!=null&&!Issued&&C.B("localCertificate")&&!LocalAddresses().Contains(Url.Host))return "https://127.0.0.1:"+Url.Port;
   return Origin;
  }
  static string Answer(string title){
@@ -577,7 +577,7 @@ static string ExistingData(string input){
    Must(User("Fleet owner")==null,"Reserved account name");
    foreach(var u in C.Rows("accounts"))game.A("accounts").Add(u);
    foreach(var k in new[]{"staff","console","channel","recover","args","detectedVersion"})if(C.ContainsKey(k))game[k]=C[k];
-   foreach(var name in new[]{"state.json","support.json","community.json"}){
+   foreach(var name in new[]{"state.json","support.json","community.json","usage-choice.json"}){
     string path=Safe(P(Priv,name));
     if(File.Exists(path))Write(P(worker,name),File.ReadAllBytes(path));
    }
@@ -657,6 +657,8 @@ static void SyncPairedResource(){
   var prior=dest.Select(p=>File.ReadAllBytes(p)).ToArray();
   if(prior[0].SequenceEqual(source[0]))return;
   var history=new[]{
+   "a1789e9122caf7e83dd46571743bb665cd00becb6075472d84a4908106a59529,1a122cda44d580b4bcea289be9aaa11fabc1aa6b348b76ae976782f0a69d8eb0,e38407ded25e78a0b271d6a1dee3287065aceb71892662d7596061ce8235082f,93aacba4e57ce6adfaade98422e0bf509c4fab510b8ac13332211b7637a8646a,c507870749c75ad1f635a2858b570093206d70a4a1cfd4ae130316e7edc74aae,c13be55c5c133a696939dcae77ea82090c9c77d93450b1879c15af072a7b3bfb",
+   "a1789e9122caf7e83dd46571743bb665cd00becb6075472d84a4908106a59529,1a122cda44d580b4bcea289be9aaa11fabc1aa6b348b76ae976782f0a69d8eb0,1f560e079aba17c19096c22979ecb9fa0a0d77755f05374ae3557a54806f0e6d,93aacba4e57ce6adfaade98422e0bf509c4fab510b8ac13332211b7637a8646a,c507870749c75ad1f635a2858b570093206d70a4a1cfd4ae130316e7edc74aae,c13be55c5c133a696939dcae77ea82090c9c77d93450b1879c15af072a7b3bfb",
    "6b7a52ac2055a3a1004774cea4de471afc16e3e5af3cd302d6fc340ff091b00b,6ae04697a6de71a77c07aad1511e60fd62e9da09b74d0066c413a88bd34e0362,e38407ded25e78a0b271d6a1dee3287065aceb71892662d7596061ce8235082f,93aacba4e57ce6adfaade98422e0bf509c4fab510b8ac13332211b7637a8646a,931f368d206e7409726e7ca96f0f1fc16ff296cc1892962ad33e1ecb0d156ca4,c3792119cdec6379d04c33f44755d879ec6f07f9821d7c17169550ea6e38f6bc",
    "6b7a52ac2055a3a1004774cea4de471afc16e3e5af3cd302d6fc340ff091b00b,6ae04697a6de71a77c07aad1511e60fd62e9da09b74d0066c413a88bd34e0362,1f560e079aba17c19096c22979ecb9fa0a0d77755f05374ae3557a54806f0e6d,93aacba4e57ce6adfaade98422e0bf509c4fab510b8ac13332211b7637a8646a,931f368d206e7409726e7ca96f0f1fc16ff296cc1892962ad33e1ecb0d156ca4,c3792119cdec6379d04c33f44755d879ec6f07f9821d7c17169550ea6e38f6bc",
    "0bcdb5d810f77c3a7fd60677e2fd861297f0af1ba43378f7223258a58339b56a,7719799ca224a3a5e525e278c64eecc90b3c4f701c5a70f3d2628fe6f490b2cc,e699bc7cea355db90631d37cd2e439ba8871ded3f099e334aefeb5ada724e06e,e2ee413fb3438510fe7ca721699f8afdc683b7845b3f593022c67a368589c228,2b883faca48ad7c0974d76ae57bcba2a66404a7e256c8661ded1ce120bb88402,386799a15196897eee08a1449e318a5b9ecc348696afa448fa9ec671916e9e2d",
@@ -698,7 +700,7 @@ static void SyncPairedResource(){
  }
 
  static void Upgrade032(){
-  if(LegacyLayout||Version!="0.3.14")return;
+  if(LegacyLayout||Version!="0.3.15")return;
   var manifest=Safe(P(Target,"fxmanifest.lua"));
   if(!File.Exists(manifest)||!File.ReadAllText(manifest,U).Contains("version '0.3.2'"))return;
   CheckExistingStopped();
@@ -835,13 +837,18 @@ static void SyncPairedResource(){
       }
      }
     }
+    if(mode=="desktop"&&!Console.IsInputRedirected){
+     try{AskUsage(Priv,ReportPath(),ConfigReportName(Data),false);}
+     catch{Console.WriteLine("  Usage setup skipped. Check Settings in the server panel.");}
+    }
     Listen(resume);
+    BeginHttps(mode);
     Console.ForegroundColor=ConsoleColor.Magenta;Console.WriteLine("\n  VxAdmin     "+Origin+"/\n");Console.ResetColor();
     if(Tls==null)Console.WriteLine(T("  Local only. Do not send this address to remote staff."));
     else{
      Console.WriteLine(T("  Staff HTTPS address: ")+Origin+"/");
      Console.WriteLine(C.B("managedFirewall")?T("  Windows staff rule configured for TCP ")+Url.Port+T(". Check provider and router rules separately."):T("  Limit TCP ")+Url.Port+T(" to staff IPs in your firewall."));
-     if(C.B("localCertificate"))PrintTrust(Tls);
+     if(C.B("localCertificate")&&!Issued)PrintTrust(Tls);
     }
     Console.WriteLine(T("  Create staff logins in the web panel under Staff > Grant access."));
     var login=P(Priv,"first-login.txt");
@@ -850,7 +857,11 @@ static void SyncPairedResource(){
     Console.CancelKeyPress+=(s,e)=>{e.Cancel=true;Closing=true;};
     Background(Input);
     if(Manager==""){if(Desktop||mode=="start"||C.B("autoStart"))Start();}else MonitorManager();
-    if(mode=="desktop"){Open();ShowLogin(login);}
+    if(mode=="desktop"){
+     if(AcmeBusy&&!Issued)Background(()=>{while(AcmeBusy&&!Closing)Thread.Sleep(250);if(!Closing)Open();});
+     else Open();
+     ShowLogin(login);
+    }
     while(!Closing){try{Tick();}catch(Exception e){Log(e.Message);}for(int step=0;step<10&&!Closing;step++)Thread.Sleep(50);}
     if(Manager==""&&Running())Stop(false,false);
    }
