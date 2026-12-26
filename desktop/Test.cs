@@ -148,7 +148,7 @@ public static partial class BM{
     string id=Attach(name,root);Must(File.ReadAllText(P(data,"server.cfg")).StartsWith(before));
     Must(File.Exists(P(data,"resources","VxAdmin","ui","app.js")));
     f.Dashboard();Shot(f,"manager");
-    lock(DesktopLock){var savedRelease=desktopRelease;var priorCheck=desktopChecking;desktopChecking=false;desktopRelease=O("tag","v0.4.1");f.Dashboard();Shot(f,"offered");desktopRelease=savedRelease;desktopChecking=priorCheck;}
+    lock(DesktopLock){var savedRelease=desktopRelease;var priorCheck=desktopChecking;desktopChecking=false;desktopRelease=O("tag","v0.4.2");f.Dashboard();Shot(f,"offered");desktopRelease=savedRelease;desktopChecking=priorCheck;}
     Must(System.Threading.SpinWait.SpinUntil(()=>!CallNode(id,O("action","summary")).B("busy"),90000),"start busy");
     CallNode(id,O("action","power","op","start"));
     Must(CallNode(id,O("action","summary")).B("running"),"start");
@@ -156,8 +156,8 @@ public static partial class BM{
     CallNode(id,O("action","power","op","stop"));
     Must(!CallNode(id,O("action","summary")).B("running"),"stop");
     string pass=Secret(id);
-    Must(ReadDesktopRelease(new System.Collections.Generic.List<object>{O("tag_name","v0.4.1","assets",new System.Collections.Generic.List<object>{O("name","VxAdmin.zip")})})==null,"reject BAT ZIP");
-    Must(ReadDesktopRelease(new System.Collections.Generic.List<object>{O("tag_name","v0.4.1","assets",new System.Collections.Generic.List<object>{O("name","Start-VxAdmin.exe","digest","sha256:"+new string('a',64))})}).S("tag")=="v0.4.1","desktop release");
+    Must(ReadDesktopRelease(new System.Collections.Generic.List<object>{O("tag_name","v0.4.2","assets",new System.Collections.Generic.List<object>{O("name","VxAdmin.zip")})})==null,"reject BAT ZIP");
+    Must(ReadDesktopRelease(new System.Collections.Generic.List<object>{O("tag_name","v0.4.2","assets",new System.Collections.Generic.List<object>{O("name","Start-VxAdmin.exe","digest","sha256:"+new string('a',64))})}).S("tag")=="v0.4.2","desktop release");
     Must(!Multiple()&&Landing()=="/manage/"+id+"/","single");
     Post(true,O("op","fleetList"),400);
     AddShortcut(Application.ExecutablePath,Priv);Must(File.Exists(P(Priv,"Start VxAdmin.lnk")));
@@ -218,8 +218,10 @@ public static partial class BM{
     Must(System.Threading.SpinWait.SpinUntil(()=>!CallNode(id,O("action","summary")).B("busy"),90000),"busy for 90s");
     var staff=Post(true,O("op","webCreate","role","headAdmin","name","helper","instance",s.S("instance"),"saveId",Id(),"node",id));
     Must(staff.S("password")!=""&&staff.S("staffUrl")==Origin+"/server/"+id+"/","missing or incorrect staff invite");
-    Must(!s.Obj("staff").Obj("capabilities").ContainsKey("console"),"host-only permission");
-    Post(true,O("op","groupSave","group","","name","Invalid","rights",new System.Collections.Generic.List<object>{"console"},"instance",s.S("instance"),"saveId",Id(),"node",id),400);
+    Must(s.Obj("staff").Obj("capabilities").ContainsKey("console"),"owner can assign F11 console");
+    Post(true,O("op","groupSave","group","","name","Invalid","rights",new System.Collections.Generic.List<object>{"unknownPermission"},"instance",s.S("instance"),"saveId",Id(),"node",id),400);
+    Post(true,O("op","groupSave","group","","name","Game console","rights",new System.Collections.Generic.List<object>{"console"},"instance",s.S("instance"),"saveId",Id(),"node",id));
+    Must(Post(true,O("op","state","node",id,"page","Staff")).Obj("staff").Rows("groups").Any(g=>g.S("name")=="Game console"&&g.A("rights").Contains("console")),"saved F11 role");
     Post(false,login,400,false);
     Post(false,login,401);
     cookie="__Host-vxadmin-"+id+"="+token;

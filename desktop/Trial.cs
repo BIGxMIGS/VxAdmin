@@ -26,7 +26,7 @@ public static partial class BM{
     }
     File.WriteAllText(P(root,"initial"),Digest(P(AppResource(),"ui","app.js")));
     byte[] bytes=File.ReadAllBytes(P(root,"candidate","Start VxAdmin.exe"));
-    desktopRelease=O("tag","v0.4.1","digest",Hash(bytes),"name","Start-VxAdmin.exe");
+    desktopRelease=O("tag","v0.4.2","digest",Hash(bytes),"name","Start-VxAdmin.exe");
     Must(DesktopStatus().B("newer"));
     bool refused=false;try{StartHandoff(new byte[]{1},desktopRelease);}catch(Notice){refused=true;}Must(refused);
     StartHandoff(bytes,desktopRelease);return 0;

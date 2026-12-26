@@ -114,15 +114,12 @@ for worker in (True,False):
     s=replace(s,'(Origin.StartsWith("https://")?"; Secure":"")','(!HostSession?"; Secure":"")')
     s=replace(s,'if(op=="serverManager")return O("data",PlanManager(user,a));','if(op=="serverManager")throw new Notice("Desktop only");')
    if n=='Panel':
-    s=replace(s,'rights=ace.Concat(new[]{"view","players","monitor"}).Distinct().ToArray();','rights=StaffLimit(ace.Concat(new[]{"view","players","monitor"}).ToArray());')
+    # Only web sessions use StaffLimit. Preserve the game role and ACE paths and role editor.
     s=replace(s,'if(page=="Settings"&&!game&&can("owner"))state["usageChoice"]=ReportChoice();','')
     s=replace(s,'static string[] WebRights(D user){return Rights(Group(user.S("role")));}', '''static string[] StaffLimit(string[] rights){
    if(rights==null)return null;return rights.Intersect("view players monitor reports staffChat staffOnline warnings banView ban offlineBan moderate announce healPlayer armourPlayer revivePlayer teleport bring passenger jailView jail jailTime jailRelease world resourceView scheduleView open noclip reviveSelf heal god ammo noReload steadyCam stamina repair wash flip spawnCar giveWeapon refill coords".Split(' ')).ToArray();
   }
   static string[] WebRights(D user){var r=Rights(Group(user.S("role")));return user.S("role")=="owner"?r:StaffLimit(r);}''')
-    s=replace(s,'Capabilities.Where(k=>k.Key!="open"', 'Capabilities.Where(k=>StaffLimit(new[]{k.Key}).Length>0&&k.Key!="open"')
-    s=replace(s,'"rights",g.A("rights"),','"rights",StaffLimit(g.A("rights").OfType<string>().ToArray()),')
-    s=replace(s,'static string[] Assigned(string id){','static string[] Assigned(string id){return StaffLimit(GameRights(id));}\n static string[] GameRights(string id){')
   else:
    if n=='Access':
     original=s[s.index(' static object Web'):]
@@ -196,7 +193,6 @@ for worker in (True,False):
   if not worker:s=s.replace('ExpireReceipts();ManagerAuto();','ExpireReceipts();')
   if worker and n=='Panel':
    s=replace(s,'"role",g.S("name"),"origin",Origin','"role",g.S("name"),"localOwner",role=="owner","origin",Origin')
-   s=replace(s,'r.All(k=>k is string&&Capabilities.ContainsKey((string)k))','r.All(k=>k is string&&Capabilities.ContainsKey((string)k)&&StaffLimit(new[]{(string)k}).Length==1)')
   if not worker and n=='Locations':s=replace(s,'Must(Directory.Exists(data)&&File.Exists(Safe(P(data,"server.cfg")))', '''Must(Directory.Exists(Safe(P(data,"resources")))&&File.Exists(Safe(P(data,"resources","VxAdmin","bridge.json")))&&Equal(Read(Safe(P(data,"resources","VxAdmin","bridge.json"))).S("key"),Pair(n)),"Select this server's paired resources folder.");
     Must(Directory.Exists(data)&&File.Exists(Safe(P(data,"server.cfg")))''')
   if not worker and n=='Locations':

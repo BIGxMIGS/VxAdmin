@@ -10,7 +10,7 @@ for fail in [False,True]:
   files=[]
   for f in Path('gen').glob('test-*.cs'):
    t=path/f.name;s=f.read_text(encoding='utf-8-sig')
-   if path==cand:s=s.replace('0.4.0','0.4.1')
+   if path==cand:s=s.replace('0.4.1','0.4.2')
    t.write_text(s,encoding='utf-8-sig');files.append(str(t))
   assets=path/'assets.zip'
   with zipfile.ZipFile('gen/assets.zip') as src,zipfile.ZipFile(assets,'w',8) as dst:
@@ -25,7 +25,7 @@ for fail in [False,True]:
   if (root/'result').exists():break
   time.sleep(.15)
  version,action,resource=(root/'result').read_text().split()
- assert (version,action)==(('0.4.0','--restored') if fail else ('0.4.1','--confirm'))
+ assert (version,action)==(('0.4.1','--restored') if fail else ('0.4.2','--confirm'))
  assert (resource==(root/'initial').read_text())==fail
  assert exe.read_bytes()==(old if fail else (cand/exe.name).read_bytes())
  assert next(root.rglob('previous.exe')).read_bytes()==old
