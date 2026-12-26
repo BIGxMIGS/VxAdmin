@@ -184,7 +184,7 @@ function policyValue(box){
  return {channel:box.querySelector('[name=channel]').value,timing:box.querySelector('[name=timing]').value,auto:box.querySelector('[name=auto]').checked}
 }
 function nodeBuild(n){
- modal('VI:MP Server Config','<p>'+esc(n.name)+'</p>'+policyControls(n.policy)+'<div class="nodeBuild" id="gameStatus"></div><p>'+esc(tr('Instant updates restart a running server.'))+'</p>'+button('nodeCheck','Check for updates'),tr('Update now'),()=>null)
+ modal('VI:MP Server Config','<p>'+esc(n.name)+'</p>'+policyControls(n.policy)+'<div class="nodeBuild" id="gameStatus"></div><p>'+esc(tr('Instant updates restart a running server.'))+'</p>'+button('nodeCheck','Check for updates')+' '+button('nodeVerify','Verify server files'),tr('Update now'),()=>null)
  $('#modal [data-op=cancel]').textContent=tr('Close')
  const box=$('#modal'),status=$('#gameStatus'),go=box.querySelector('footer .primary'),check=box.querySelector('[data-op=nodeCheck]')
  function draw(){
@@ -209,9 +209,10 @@ function nodeBuild(n){
   request({op:'serverPolicy',...input})
  }
  check.onclick=e=>{e.stopPropagation();request({op:'versions',target:'server'})}
+ box.querySelector('[data-op=nodeVerify]').onclick=e=>{e.stopPropagation();reviewServerFiles(true,'',n)}
  go.onclick=e=>{
   e.preventDefault();e.stopPropagation()
-  if(confirm(n.name+' · '+n.build.latest+' · '+tr(n.running?'All players will disconnect.':'Update now')))request({op:'serverUpdate',tag:n.build.latest,cycle:!!n.running})
+  reviewServerFiles(false,n.build.latest,n)
  }
 }
 
@@ -1468,7 +1469,7 @@ $('#modal').onsubmit=async e=>{
   const result=await api(request)
   if(b.isConnected)$('dialog').close()
   if(request.op==='fleetInstall'){buildState={installed:true};paintBuild()}
-  if(request.op.startsWith('fleet')){typingUntil=0;toast(result);fleetTime=0;fleetRefresh(true);return}
+  if(request.op.startsWith('fleet')){typingUntil=0;toast(request.op==='fleetServerBuild'?tr('Done'):result);fleetTime=0;fleetRefresh(true);return}
   if(request.op==='desk'||request.op==='removeMessage'){typingUntil=0;nextPoll=0;setTimeout(()=>poll(),350);return}
   if(request.op==='inbox'&&b.isConnected){
    ticket=Number(result);deskFilter='Active';typingUntil=0;toast('Report #'+ticket+' submitted');nextPoll=0;setTimeout(()=>poll(),350);return
@@ -2008,4 +2009,37 @@ async function playAlert(volume,file,finished){
    if(e.name==='NotAllowedError')blockedAlert={volume:level,file,until:Date.now()+4000}
   }
  }
+}
+
+async function reviewServerFiles(repair,tag,node){
+ const request=data=>node?{op:'fleetServerBuild',id:node.id,request:data}:data
+ const title=tr('Verify server files')+(node?' · '+node.name:'')
+ modal(title,'<p>'+esc(tr('Checking…'))+'</p>','',()=>null)
+ const wait=$('#modal footer .primary')
+ wait.hidden=true
+ try{
+  const plan=await api(request({op:'serverVerify',repair,tag}))
+  if(!wait.isConnected||!$('dialog').open)return
+  const files=plan.changes,locked=plan.protected
+  const labels={local:'Local changes',removed:'Removed locally',update:'Update',missing:'Missing'}
+  const conflict=f=>['local','removed'].includes(f.status)
+  const changes=files.map((f,i)=>'<label><code>'+esc(f.file)+'</code><span>'+esc(tr(labels[f.status]))+'</span>'+(conflict(f)?'<select name="file'+i+'"><option value="">'+esc(tr('Keep'))+'</option><option value="replace">'+esc(tr('Replace'))+'</option></select>':'')+'</label>').join('')
+  const info='<p>'+esc(plan.tag)+' · '+plan.same+' '+esc(tr('Verified'))+' · '+files.length+' '+esc(tr('Changes'))+'</p>'
+  const protectedList='<details class="desc"><summary>'+esc(tr('Protected'))+' · '+locked.length+'</summary>'+locked.map(x=>'<code>'+esc(x)+'</code>').join('<br>')+'</details>'
+  const warning=files.length&&plan.cycle?'<p class="bad">'+esc(tr('All players will disconnect.'))+'</p>':''
+  modal(title,info+warning+'<div class="fileReview">'+changes+protectedList+'</div>',tr(repair?'Repair server files':'Update now'),f=>{
+   const replace=files.filter((row,i)=>conflict(row)&&f['file'+i]==='replace').map(row=>row.file)
+   if(!repair&&files.some(row=>conflict(row)&&/^(cs\/|vimp-server\.exe$)|\.(dll|exe)$/i.test(row.file)&&!replace.includes(row.file)))throw Error(tr('Core files must match. Cancel to keep your build.'))
+   return request({op:'serverUpdate',tag:plan.tag,cycle:plan.cycle,review:plan.review,repair,replace})
+  })
+  const go=$('#modal footer .primary')
+  $('#modal [data-op=cancel]').textContent=tr('Close')
+  if(!files.length)go.remove()
+  else{
+   const choices=[...$('#modal').querySelectorAll('select')]
+   const refresh=()=>go.disabled=files.every(conflict)&&!choices.some(el=>el.value==='replace')
+   for(const el of choices)el.onchange=refresh
+   refresh()
+  }
+ }catch(e){if(wait.isConnected)$('#problem').textContent=systemMessage(e.message)}
 }

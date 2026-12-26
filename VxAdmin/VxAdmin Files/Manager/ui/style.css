@@ -578,3 +578,9 @@ main:has(.staffConversation){display:flex;flex-direction:column;height:100dvh;mi
 .buildBadge[data-kind=update] span,.nodeBuild[data-kind=update] strong{color:#ff777c}
 .buildUnit .row button{flex:1}
 .vsFolders{flex-wrap:wrap}.nodeBuild{padding:12px 16px}.nodeBuild strong{font-size:12px}
+.fileReview{max-height:50vh;overflow:auto;padding:0 8px}
+.fileReview label{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:10px 0;margin:0;border-bottom:1px solid #263549}
+.fileReview code{overflow-wrap:anywhere;font-size:12px;white-space:normal}
+.fileReview span{color:#adc1d8;font-size:12px}
+.fileReview select{width:auto;padding:6px 10px}
+dialog:has(.fileReview){width:min(780px,93vw)}

@@ -84,6 +84,9 @@ public static partial class BM {
   }catch{}
   string f=Safe(P(Root,"server.cfg.example"));
   if(example==""&&File.Exists(f)&&new FileInfo(f).Length<=500000){example=File.ReadAllText(f);source="Local server.cfg.example · version unverified";}
+  GuideExpires=Now()+(url==""?60000:21600000);Guide=O("version",version,"source",source,"url",url,"options",ParseGuide(example));return Guide;
+ }
+ static L ParseGuide(string example){
   var options=new L();string section="General",notes="",prior="";var seen=new HashSet<string>();
   foreach(string raw in example.Split('\n')){
    string line=raw.Trim();var heading=Regex.Match(line,@"^#\s*-{4,}\s*(.+)");
@@ -98,7 +101,42 @@ public static partial class BM {
    string tip=(key=="vimp_world_mode"?"Controls pedestrians, NPCs and traffic. This sets a world mode, not a pedestrian count. ":"")+String.Join(" ",split.Skip(1))+prior;
    notes="";if(cmd.Length<=1000&&seen.Add(cmd))options.Add(O("section",section,"key",key,"cmd",cmd,"tip",String.IsNullOrWhiteSpace(tip)?"Example from VI:MP server configuration.":tip.Trim(),"locked",Sensitive(cmd)));
   }
-  GuideExpires=Now()+(url==""?60000:21600000);Guide=O("version",version,"source",source,"url",url,"options",options);return Guide;
+  return options;
+ }
+ static D Recent;
+ static long RecentUntil;
+ static string OptionKey(D o){
+  var parts=Regex.Split(o.S("cmd"),@"\s+");
+  var verb=parts[0].ToLowerInvariant();
+  if(Regex.IsMatch(verb,@"^set[rs]?$"))return "set "+parts[1].Trim('"');
+  if(verb=="start")verb="ensure";
+  if(Regex.IsMatch(verb,@"^(ensure|stop|exec)$"))return verb+" "+parts[1].Trim('"');
+  if(verb.EndsWith("_ace")||verb.EndsWith("_principal"))return String.Join(" ",parts.Take(3));
+  return verb;
+ }
+ static D RecentGuide(bool refresh){
+  var current=Options(refresh);
+  string tag="v"+current.S("version");
+  Must(current.S("url")!="","Release history unavailable");
+  if(!refresh&&Recent!=null&&Recent.S("tag")==tag&&Now()<RecentUntil)return Recent;
+  // Compare against stable milestones to avoid counting each preview as a release.
+  var tags=GuideTags;
+  Must(tags.Contains(tag),"Release history unavailable");
+  var previous=tags.Where(t=>Number(t)<Number(tag)&&!t.Contains("-")).Distinct().OrderByDescending(t=>Number(t)).Take(3).ToArray();
+  Must(previous.Length==3,"Release history unavailable");
+  var result=new D();
+  var keys=new HashSet<string>(current.Rows("options").Select(OptionKey),StringComparer.OrdinalIgnoreCase);
+  var next=tag;
+  foreach(var prior in previous){
+   var text=U.GetString(Download("https://raw.githubusercontent.com/VI-MP/VI-MP/"+prior+"/packaging/server.cfg.example",500000));
+   var priorKeys=new HashSet<string>(ParseGuide(text).Cast<D>().Select(OptionKey),StringComparer.OrdinalIgnoreCase);
+   Must(priorKeys.Count>0,"Release history unavailable");
+   foreach(var o in current.Rows("options"))if(keys.Contains(OptionKey(o))&&!priorKeys.Contains(OptionKey(o)))result[o.S("cmd")]=next;
+   keys.IntersectWith(priorKeys);next=prior;
+  }
+  RecentUntil=Now()+21600000;
+  Recent=O("tag",tag,"from",previous[1],"added",result);
+  return Recent;
  }
 
 }

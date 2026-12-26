@@ -1021,10 +1021,12 @@ static void RecordPlayer(string id,string who,string op,string text){
   if(new[]{"discordMap","webCreate","webRole","webRemove","groupSave","groupDelete","memberRemove","memberAssign"}.Contains(op)){
    need("staff");return StaffChange(who,rights,a,actorRef);
   }
-  if("serverPolicy panelPolicy versions paths selfUpdate serverUpdate serverChannel cfgRead cfgSave cfgOptions link unlink preview apply rollback check protect compare discover".Split(' ').Contains(op)){
+  if("serverVerify serverPolicy panelPolicy versions paths selfUpdate serverUpdate serverChannel cfgRead cfgSave cfgOptions link unlink preview apply rollback check protect compare discover".Split(' ').Contains(op)){
    if(op.StartsWith("cfg",StringComparison.Ordinal)){
     need("cfg");Must(!game,"Editor only available in web panel");
-   }else if(op=="serverUpdate"||op=="serverChannel"||op=="serverPolicy"||op=="versions"&&a.S("target")=="server")need("serverBuild");
+    if(op=="cfgOptions"&&a.B("history"))lock(OptionsLock)return RecentGuide(a.B("refresh"));
+   }else if(op=="serverVerify"||op=="serverUpdate"){Must(!game,"Web panel only");need("serverBuild");}
+   else if(op=="serverChannel"||op=="serverPolicy"||op=="versions"&&a.S("target")=="server")need("serverBuild");
    else if(op=="panelPolicy"){Must(!game);need("updates");need("owner");}
    else if(op=="check")need("resourceCheck");
    else if("link unlink preview apply rollback protect compare discover".Split(' ').Contains(op)){Must(!game,"Web panel only");need("resourceUpdates");}

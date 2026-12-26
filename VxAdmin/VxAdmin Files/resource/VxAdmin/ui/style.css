@@ -768,3 +768,13 @@ main>header .topActions{justify-self:end}
 #cfgOptions article>div:first-child small{font:500 11px system-ui;text-transform:none;letter-spacing:0;color:#8fa7be}
 #cfgOptions article>code{color:#d2e2f6}
 .cfgGrid .cfgLine input,.cfgGrid .cfgLine span,.cfgGrid .cfgLine del,#cfgOptions article>code{font-size:13px;font-weight:600;line-height:19px}
+.fileReview{max-height:50vh;overflow:auto;padding:0 8px}
+.fileReview label{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:10px 0;margin:0;border-bottom:1px solid #263549}
+.fileReview code{overflow-wrap:anywhere;font-size:12px;white-space:normal}
+.fileReview span{color:#adc1d8;font-size:12px}
+.fileReview select{width:auto;padding:6px 10px}
+dialog:has(.fileReview){width:min(780px,93vw)}
+.historyRange{padding:9px 12px;color:var(--mint);background:#102622;font-size:12px}
+#cfgOptions article>div:first-child small.releaseTag{color:var(--mint)}
+.cfgTools.recentOptions:has(#cfgCategory){grid-template-columns:minmax(0,1fr) minmax(120px,38%) 105px}
+.recentOptions #cfgCategory{width:100%}

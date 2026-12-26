@@ -8,18 +8,28 @@ Open **Resources → Find New Resources** to browse VI:MP and approved GitHub re
 
 Open **Moderation → Admin jail** as owner. Add a safe location using XYZ coordinates, radius in metres and an exit point. Use **View player → Admin jail** or type **/adminjail ID minutes reason** in game to use the first location. Sentences use real time, continue offline and require the VxAdmin bridge for enforcement. Grant jail, release and location editing separately.
 
+**Server.cfg → Categories → New in recent releases** compares official examples for your build and the two releases before it. The comparison uses your installed build, including a beta, and the two preceding stable releases. Labels show the first appearance in these examples.
+
+### Verify and repair
+
+In the web panel, open **Settings → VI:MP server → Verify server files**. In the manager, use **VI:MP Server Config** on the selected server. Verification checks the exact installed Windows release and does not stop the game. **Repair server files** restores missing files. Use **Update now** for a newer build.
+
+- Review changes first. **Keep** is the default for local edits. Select **Replace** only for files you want restored. A modified core file can block an upgrade. Automated updates wait for review if there are conflicts.
+- Updates preserve server.cfg, private data, protected paths and files outside the package. Extra files are never cleaned up. Close other editors and back up first.
+- Applying changes can disconnect players. Replaced files are backed up under **server-updates/backup-…**. Failed writes trigger rollback. Check the log and backup before restarting after a failure. Game client files are separate.
+
 ### Updates
 
 Choose Stable or Beta separately for each Windows VI:MP server in **Settings** or **VI:MP Server Config**. Switching channels checks for a newer version and never downgrades. Automatic installation is off by default. Instant game updates can disconnect players. For a scheduled change choose **On next server restart**.
 
 VxAdmin updates are shared across the installation, including enabled resources. Stop all managed games before installing a panel update and reopen the BAT afterwards.
 
-### Server access in v0.3.8
+### Server access in v0.3.9
 
 - **1** opens VxAdmin directly. **2** opens the server manager. **3** lets you choose either layout for an existing server.
 - On a standalone install, the owner can select **Settings → Enable Server Manager**. Back up first. You can cancel before restarting. Type **/exit** and reopen **Start VxAdmin.bat** to switch.
 - The manager owner can manage every server. Use **Manage → Staff** for each server and give staff that server’s **Staff URL**. After switching, share the new link. Logins, permissions and sessions are separate per server.
-- To update from v0.3.7, stop the games, use **Settings → Software updates** or the VxAdmin card on **Servers**, then reopen the BAT.
+- To update from v0.3.9, stop the games, use **Settings → Software updates** or the VxAdmin card on **Servers**, then reopen the BAT.
 
 ### Updating from v0.3.3
 
@@ -33,12 +43,12 @@ From v0.3.5 onward, use **Settings → Software updates** or the **VxAdmin** car
 
 1. Stop every managed game. Type **/exit** in the launcher and wait for it to close.
 2. Back up your entire installation, including any game folders stored elsewhere.
-3. Download [VxAdmin.zip](https://github.com/BIGxMIGS/VxAdmin/releases/download/v0.3.8/VxAdmin.zip) under **Assets** and extract it to a temporary folder.
+3. Download [VxAdmin.zip](https://github.com/BIGxMIGS/VxAdmin/releases/download/v0.3.9/VxAdmin.zip) under **Assets** and extract it to a temporary folder.
 4. Open the extracted **VxAdmin** folder. Copy its **contents** into your current installation beside **Start VxAdmin.bat**. Merge folders and replace matching files. Do not create a second VxAdmin folder inside the first.
 5. Keep **VxAdmin Files/private**, including its **versions** cache. Also keep the **servers** and **VI-MP** folders. Leave the old game resources in place for migration.
 6. Run **Start VxAdmin.bat** from the original location. If it asks for first-time setup, close it and check the folder and private files. In multi-server mode, start each game from **Servers** after migration.
 
-Check the panel and the VxAdmin resource both show **0.3.8**. If migration reports local edits, save a copy of those edits before restoring the original v0.3.2 files. Keep your backup until you have verified each server.
+Check the panel and the VxAdmin resource both show **0.3.9**. If migration reports local edits, save a copy of those edits before restoring the original v0.3.2 files. Keep your backup until you have verified each server.
 
 ### New installation
 

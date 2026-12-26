@@ -157,8 +157,8 @@ public static partial class BM {
    if(action=="shutdown"){Closing=true;ReleasePorts();if(NativeNode){lock(Power){if(Running())Stop(false);}}return Json(O("ok",true));}
    if(action=="summary")return Json(NodeSummary());
    if(action=="build"){
-    var request=req.Obj("request");Must(NativeNode&&!UnixHost&&(request.S("op")=="serverPolicy"||request.S("op")=="versions"||request.S("op")=="serverUpdate"));
-    ManagedAction("",request);return Json(NodeSummary());
+    var request=req.Obj("request");Must(NativeNode&&!UnixHost&&(request.S("op")=="serverPolicy"||request.S("op")=="versions"||request.S("op")=="serverVerify"||request.S("op")=="serverUpdate"));
+    var outcome=ManagedAction("",request);return Json(request.S("op")=="serverVerify"?outcome:NodeSummary());
    }
    if(action=="power"){
     string op=req.S("op");Must(new[]{"start","stop","restart"}.Contains(op));

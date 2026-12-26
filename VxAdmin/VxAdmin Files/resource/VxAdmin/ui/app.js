@@ -1171,7 +1171,7 @@ function buildCard(target){
  const panel=target==='panel',m=state.maintenance
  const enabled=panel?can('updates')&&(!managed||fleetOwner):can('serverBuild')&&m.nativeWindows
  const settings=enabled&&!game&&(!panel||can('owner'))?policyControls(m[target+'Policy'],panel):''
- const actions=enabled?'<div class="row">'+button(panel?'panelCheck':'versions','Check for updates')+button(panel?'selfUpdate':'serverUpdate','Update now','primary')+'</div>':''
+ const actions=enabled?'<div class="row">'+button(panel?'panelCheck':'versions','Check for updates')+(!panel&&game?'':button(panel?'selfUpdate':'serverUpdate','Update now','primary'))+(!panel&&!game?button('serverVerify','Verify server files'):'')+'</div>':''
  return card(panel?'VxAdmin':'VI:MP server','<div class="buildUnit" data-unit="'+target+'">'+settings+'<div class="buildBadge"></div>'+actions+(settings?'<p>'+esc(tr(panel?'Shared panel updates require all games to stop. Reopen the launcher after installation.':'Instant updates restart a running server.'))+'</p>':'')+'</div>')
 }
 function wireBuild(){
@@ -1241,7 +1241,7 @@ function show(){
   const hints=m.locked?tr("Your JDM launcher pins these folders. Changing them also requires moving the JDM installation."):tr("Stop VI:MP before saving. Select an existing paired installation of this build. The resources folder must belong to the data directory.")
   const remote=state.origin?.startsWith('https:')
   const access=remote?item(staffAddress(),'TCP '+(new URL(state.origin).port||443)+tr(" · Use separate staff accounts. Check provider and router rules if access fails."),button('staffUrl',tr("Copy staff URL"))):item(staffAddress(),tr("Local only. To enable staff HTTPS, stop the game and panel, then run \"Start VxAdmin.bat\" setup. Opening a firewall port alone will not work."))
-  html='<div class="stack settings"><div class="settingsTop">'+languageSettings()+(can('updates')?card('Web access',access):'')+card('Update protection','<p class="pad">'+esc(tr('VI:MP updates back up the executable and C# runtime. Your configuration and resources stay in place.'))+'</p>')+'</div>'+
+  html='<div class="stack settings"><div class="settingsTop">'+languageSettings()+(can('updates')?card('Web access',access):'')+card('Update protection','<p class="pad">'+esc(tr('Local changes need review'))+'</p>')+'</div>'+
    '<div class="buildGrid" id="versions">'+buildCard('server')+buildCard('panel')+'</div>'+
    (state.managerChoice?card('VxServer Manager',item(tr(state.managerChoice==='scheduled'?'Restart panel':'Multiple servers'),tr(state.managerChoice==='scheduled'?'Type /exit, then reopen Start VxAdmin.bat.':'Keep this server and add more later.'),button('serverManager',state.managerChoice==='scheduled'?'Cancel':'Enable Server Manager'))):'')+
    (!managed&&can("updates")?card(tr("Server folders"),'<form class="pad" id="paths"><div id="diagnostics"></div><p>'+hints+'</p>'+field(tr("Server folder · vimp-server.exe"),'root','',m.root)+field(tr("Data folder · server.cfg"),'data','',m.data)+field(tr("Resources folder"),'resources','',m.resources)+(m.locked?'':("<button class=\"primary\">"+esc(tr("Save paths"))+"</button>"))+'</form>'):'')+'</div>'
@@ -1651,10 +1651,7 @@ document.addEventListener('click',async e=>{
   try{await run({op:'versions',target:op==='panelCheck'?'panel':'server'})}finally{checkingBuild=false;poll()}
   return
  }
- if(op==='serverUpdate'){
-  const tag=state.maintenance.serverTag,cycle=!!state.maintenance.running
-  return modal(tr("Update VI:MP to ")+tag+'?',("<p>"+esc(tr("Download and verify the official Windows release, back up the current executable and replace it."))+"")+(cycle?tr(" All players will disconnect when the server restarts."):tr(" The server will stay offline."))+(""+esc(tr(" If installation fails after stopping, check the backup before starting."))+"</p>"),tr("Update now"),()=>({op,tag,cycle}))
- }
+ if(op==='serverUpdate'||op==='serverVerify')return reviewServerFiles(op==='serverVerify',state.maintenance.serverTag)
  if(op==='serverManager'&&state.managerChoice){
   const cancel=state.managerChoice==='scheduled'
   return modal('VxServer Manager','<p>'+esc(tr(cancel?'Cancel the switch to Server Manager?':'After restarting, sign in with this owner account. The game stays in place. Share the new Staff URL with staff.'))+'</p>',tr(cancel?'Confirm':'Enable Server Manager'),()=>({op:'serverManager',confirmed:true,cancel}))
@@ -2182,7 +2179,7 @@ async function showConfig(){
  card(tr("VI:MP options"),("<div class=\"cfgTools\"><input id=\"cfgSearch\" type=\"search\" placeholder=\""+esc(tr("Search options, e.g. ped amounts"))+"\" aria-label=\""+esc(tr("Search VI:MP options"))+"\"><select id=\"cfgCategory\" aria-label=\""+esc(tr("Categories"))+"\"></select><select id=\"cfgFilter\" aria-label=\""+esc(tr("Option status"))+"\"><option value=\"\">"+esc(tr("All"))+"</option><option value=\"Missing\">"+esc(tr("Missing"))+"</option><option value=\"Active\">"+esc(tr("Active"))+"</option><option value=\"Commented\">"+esc(tr("Commented"))+"</option></select></div><p id=\"cfgSource\">"+esc(tr("Checking installed build…"))+"</p><div id=\"cfgOptions\"></div>"),("<button id=\"cfgRefresh\">"+esc(tr("Refresh"))+"</button>"))
  $('#content').innerHTML='<div class="cfgGrid">'+html+("</div><p class=\"cfgNote\">"+esc(tr("Edits stay in this tab until you review and save. Sensitive and panel startup lines are locked. Command-line flags can override settings. Included files are separate. Saving never restarts VI:MP."))+"</p>")
  const list=$('#cfgLines'),catalog=$('#cfgOptions'),source=$('#cfgSource')
- let doc,options=[],timer,sequence=0
+ let doc,options=[],timer,sequence=0,recent=null,loadingHistory=false
  $('#cfgReload').onclick=()=>{
   if(cfgChanges().length&&!confirm(tr("Discard the unsaved draft and read server.cfg from disk?")))return
   cfgDraft=null;showConfig()
@@ -2193,10 +2190,11 @@ async function showConfig(){
   try{
    const data=await api({op:'cfgOptions',refresh})
    if(!list.isConnected||seq!==sequence)return
-   options=data.options
+   options=data.options;recent=null
    source.innerHTML=(data.url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(data.url)+'">'+esc(data.source)+'</a>':esc(data.source))+' · '+options.length+tr(" examples")
    if(!options.length)source.textContent=tr("No matching example available. Check GitHub access and the installed version.")
    if(doc)renderOptions()
+   if($('#cfgCategory').value==='@recent')readHistory(refresh)
   }catch(e){source.textContent=systemMessage(e.message)}
  }
  $('#cfgRefresh').onclick=()=>fetchOptions(true)
@@ -2268,10 +2266,10 @@ async function showConfig(){
   const entries=options.slice()
   if(keys.has('vimp_npc_max')&&!options.some(o=>o.key==='vimp_npc_max'))entries.unshift({section:tr("Local setting"),key:'vimp_npc_max',cmd:'set vimp_npc_max',local:true,tip:tr("Pedestrian / NPC limit in your file. This build’s example does not document it. It may have no effect.")})
   const categories=$('#cfgCategory')
-  setMarkup(categories,'<option value="">'+esc(tr('Categories'))+'</option>'+[...new Set(entries.map(e=>e.section))].map(k=>'<option value="'+esc(k)+'">'+esc(tr(k))+'</option>').join(''))
+  setMarkup(categories,'<option value="">'+esc(tr('Categories'))+'</option><option value="@recent">'+esc(tr('New in recent releases'))+'</option>'+[...new Set(entries.map(e=>e.section))].map(k=>'<option value="'+esc(k)+'">'+esc(tr(k))+'</option>').join(''))
   const html=[]
   for(const [id,o] of entries.entries()){
-   if(categories.value&&o.section!==categories.value)continue
+   if(categories.value==='@recent'?!recent?.added?.[o.cmd]:categories.value&&o.section!==categories.value)continue
    const term=(o.key+' '+o.cmd+' '+tr(o.tip)+' '+o.tip+' '+o.section).toLowerCase()
    if(q&&!term.includes(q)&&!(ped&&/npc|pedestrian|vimp_world_mode|vimp_ped_/.test(term)))continue
    const hits=keys.get(cfgLine(o.cmd).key)||[],live=hits.filter(x=>!x.off)
@@ -2279,17 +2277,28 @@ async function showConfig(){
    if(filter&&filter!==status)continue
    const hit=live[0]||hits[0],locked=o.locked||!!hit&&rows[hit.i].original===null
    const actions=locked?("<small>"+esc(tr("Host edit only"))+"</small>"):hit?control('find',tr("Find"))+control('toggle',hit.off?tr("Enable"):'# Disable')+control('delete',tr("Remove")):control('add',tr("+ Add"))
-   html.push('<article data-option="'+id+'" data-hit="'+(hit?.i??'')+'"><div><b class="cfgStatus '+status+'">'+esc(tr(status))+(live.length>1?' × '+live.length:'')+'</b><small>'+esc(tr(o.section))+'</small></div><code>'+esc(hit&&!locked?rows[hit.i].value.trim():o.cmd)+'</code>'+description(tr(o.tip))+'<div>'+actions+control('copy',tr("Copy"))+'</div></article>')
+   html.push('<article data-option="'+id+'" data-hit="'+(hit?.i??'')+'"><div><b class="cfgStatus '+status+'">'+esc(tr(status))+(live.length>1?' × '+live.length:'')+'</b><small>'+esc(tr(o.section))+'</small>'+(categories.value==='@recent'?'<small class="releaseTag">'+esc(recent.added[o.cmd])+'</small>':'')+'</div><code>'+esc(hit&&!locked?rows[hit.i].value.trim():o.cmd)+'</code>'+description(tr(o.tip))+'<div>'+actions+control('copy',tr("Copy"))+'</div></article>')
   }
   catalog.entriesShown=entries
-  catalog.innerHTML=html.join('')||empty(tr("No matching settings."))
+  const latest=categories.value==='@recent'
+  categories.parentElement.classList.toggle('recentOptions',latest)
+  const heading=latest&&recent?.added?'<div class="historyRange">'+esc(tr('New in recent releases'))+' · '+esc(recent.from)+' → '+esc(recent.tag)+'</div>':''
+  catalog.innerHTML=heading+(html.join('')||empty(tr(latest&&!recent?.added?(loadingHistory?'Checking…':'Release history unavailable'):'No matching settings.')))
  }
  list.replaceChildren()
  rows.forEach((row,i)=>{row.el=null;drawRow(i)})
  updateCount();renderOptions()
  $('#cfgFind').oninput=filterLines
  $('#cfgSearch').oninput=()=>{clearTimeout(timer);timer=setTimeout(renderOptions,120)}
- $('#cfgCategory').onchange=$('#cfgFilter').onchange=renderOptions
+ async function readHistory(refresh=false){
+  if($('#cfgCategory').value!=='@recent'||recent&&!refresh||loadingHistory||!options.length)return renderOptions()
+  loadingHistory=true;renderOptions()
+  try{recent=await api({op:'cfgOptions',history:true,refresh})}
+  catch{recent=null}
+  finally{loadingHistory=false;if(list.isConnected)renderOptions()}
+ }
+ $('#cfgCategory').onchange=()=>readHistory()
+ $('#cfgFilter').onchange=renderOptions
  $('#cfgNew').onclick=()=>append('')
  list.onpointerdown=e=>{
   if(e.button!==0||!e.target.closest('.grip'))return
@@ -2495,3 +2504,36 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
+
+async function reviewServerFiles(repair,tag,node){
+ const request=data=>node?{op:'fleetServerBuild',id:node.id,request:data}:data
+ const title=tr('Verify server files')+(node?' · '+node.name:'')
+ modal(title,'<p>'+esc(tr('Checking…'))+'</p>','',()=>null)
+ const wait=$('#modal footer .primary')
+ wait.hidden=true
+ try{
+  const plan=await api(request({op:'serverVerify',repair,tag}))
+  if(!wait.isConnected||!$('dialog').open)return
+  const files=plan.changes,locked=plan.protected
+  const labels={local:'Local changes',removed:'Removed locally',update:'Update',missing:'Missing'}
+  const conflict=f=>['local','removed'].includes(f.status)
+  const changes=files.map((f,i)=>'<label><code>'+esc(f.file)+'</code><span>'+esc(tr(labels[f.status]))+'</span>'+(conflict(f)?'<select name="file'+i+'"><option value="">'+esc(tr('Keep'))+'</option><option value="replace">'+esc(tr('Replace'))+'</option></select>':'')+'</label>').join('')
+  const info='<p>'+esc(plan.tag)+' · '+plan.same+' '+esc(tr('Verified'))+' · '+files.length+' '+esc(tr('Changes'))+'</p>'
+  const protectedList='<details class="desc"><summary>'+esc(tr('Protected'))+' · '+locked.length+'</summary>'+locked.map(x=>'<code>'+esc(x)+'</code>').join('<br>')+'</details>'
+  const warning=files.length&&plan.cycle?'<p class="bad">'+esc(tr('All players will disconnect.'))+'</p>':''
+  modal(title,info+warning+'<div class="fileReview">'+changes+protectedList+'</div>',tr(repair?'Repair server files':'Update now'),f=>{
+   const replace=files.filter((row,i)=>conflict(row)&&f['file'+i]==='replace').map(row=>row.file)
+   if(!repair&&files.some(row=>conflict(row)&&/^(cs\/|vimp-server\.exe$)|\.(dll|exe)$/i.test(row.file)&&!replace.includes(row.file)))throw Error(tr('Core files must match. Cancel to keep your build.'))
+   return request({op:'serverUpdate',tag:plan.tag,cycle:plan.cycle,review:plan.review,repair,replace})
+  })
+  const go=$('#modal footer .primary')
+  $('#modal [data-op=cancel]').textContent=tr('Close')
+  if(!files.length)go.remove()
+  else{
+   const choices=[...$('#modal').querySelectorAll('select')]
+   const refresh=()=>go.disabled=files.every(conflict)&&!choices.some(el=>el.value==='replace')
+   for(const el of choices)el.onchange=refresh
+   refresh()
+  }
+ }catch(e){if(wait.isConnected)$('#problem').textContent=systemMessage(e.message)}
+}
