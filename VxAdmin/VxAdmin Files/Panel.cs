@@ -282,7 +282,11 @@ public static partial class BM {
   if(page=="Whitelist"){
    view["enabled"]=c.B("enabled");
    if(rights.Contains("whitelist")||rights.Contains("manualAccess"))view.Set("entries",c.A("entries")).Set("roster",AccessRoster());
-   if(rights.Contains("joinHistory"))view["attempts"]=State.Rows("attempts").Where(x=>x.S("kind")=="whitelist"||x.S("kind")=="unlinked"||x.S("kind")=="missing").Take(150).ToArray();
+   if(rights.Contains("joinHistory")){
+    var recent=State.Rows("attempts").Where(x=>!x.B("dismissed")&&x.N("time")>=Now()-172800000L&&(x.S("kind")=="whitelist"||x.S("kind")=="unlinked"||x.S("kind")=="missing")).ToArray();
+    foreach(var row in recent)if(row.S("attemptId")=="")row["attemptId"]=Id();
+    view["attempts"]=recent;
+   }
   }
   if(rights.Contains("owner"))
    view.Set("guild",c.S("guild")).Set("connected",c.S("secret")!="").Set("status",DiscordStatus).Set("checked",c.N("checked"));
@@ -362,7 +366,7 @@ public static partial class BM {
   }
  }
 
- static D Capabilities=O("staffOnline","Staff online","jailView","Jail history","jail","Admin jail","jailEdit","Edit locations","jailRelease","Release player","banView","View bans","warnings","View warnings","serverBuild","Manage VI:MP updates",
+ static D Capabilities=O("jailTime","Adjust jail time","healPlayer","Heal player","armourPlayer","Give armour","coords","Copy coordinates","staffOnline","Staff online","jailView","Jail history","jail","Admin jail","jailEdit","Edit locations","jailRelease","Release player","banView","View bans","warnings","View warnings","serverBuild","Manage VI:MP updates",
   "resourceBrowse","Find new resources","resourceCheck","Refresh local resources","resourceSetup","Edit resource settings",
   "resourceFolder","Open Local Resource Folder","resourceUpdates","Manage resource links and updates",
   "resourceStart","Start script","resourceRestart","Restart script","resourceStop","Stop script","installResources","Install approved resources","noReload","No reload","steadyCam","Reduce camera shake","giveWeapon","Give weapons to self","refill","Refill current weapon","world","Change server time and weather","god","God mode","stamina","Unlimited stamina","ammo","Unlimited ammo","wash","Wash vehicle","spawnCar","Spawn vehicles","joinHistory","View join attempts","manualAccess","Grant or block manual access","offlineBan","Search and ban offline players","reports","Manage reports","staffChat","Staff chat","whitelist","Manage whitelist rules","messages","Customize messages","players","View players","monitor","View server history","resourceView","View resources","staff","Manage staff and web logins","power","Start and stop server","scheduleView","Show restart schedule","schedule","Show and edit restart schedule","audit","View staff logs","updates","Manage updates and server folders","cfg","Edit server.cfg on the web","open","Open staff menu","logs","Read live console","console","Type and run console commands","restart","Restart server and manage countdowns","announce","Announcements","moderate","Message, warn and kick","ban","Ban and unban","licenses","View player licenses","noclip","Noclip","reviveSelf","Revive self","revivePlayer","Revive others","teleport","Go to player","bring","Bring player","passenger","Join vehicle","heal","Heal self","repair","Repair vehicle","flip","Flip vehicle");
@@ -384,7 +388,7 @@ public static partial class BM {
   if(g==null)return new string[0];
   var r=g.S("id")=="owner"?Capabilities.Keys.ToList():g.A("rights").OfType<string>().Where(Capabilities.ContainsKey).ToList();
   if(r.Contains("updates"))r.AddRange(new[]{"resourceUpdates","serverBuild"});
-  if(r.Contains("jail")||r.Contains("jailEdit")||r.Contains("jailRelease"))r.Add("jailView");
+  if(r.Contains("jail")||r.Contains("jailEdit")||r.Contains("jailTime")||r.Contains("jailRelease"))r.Add("jailView");
   if(r.Contains("jail")||r.Contains("staffOnline"))r.Add("players");
   if(r.Contains("ban"))r.Add("banView");
   if(r.Contains("resourceUpdates"))r.Add("resourceCheck");
@@ -392,22 +396,23 @@ public static partial class BM {
   if(r.Any(x=>x.StartsWith("resource",StringComparison.Ordinal)))r.Add("resourceView");
   if(r.Contains("console"))r.Add("logs");
   if(r.Contains("schedule"))r.Add("scheduleView");
-  if(r.Any(x=>new[]{"whitelist","manualAccess","moderate","ban","licenses","teleport","passenger","bring","revivePlayer","staff"}.Contains(x)))r.Add("players");
+  if(r.Any(x=>new[]{"whitelist","manualAccess","moderate","ban","licenses","teleport","passenger","bring","revivePlayer","healPlayer","armourPlayer","staff"}.Contains(x)))r.Add("players");
   if(g.S("id")=="owner")r.Add("owner");
   r.Add("view");return r.Distinct().ToArray();
  }
  static string[] WebRights(D user){return Rights(Group(user.S("role")));}
  static void InitRoles(){
-  // A single atomic config write keeps accounts, membership and permissions together.
+  const string mod="open staffOnline jailView warnings banView players logs monitor moderate announce teleport reports staffChat joinHistory";
+  const string oldAdmin=mod+" jail ban licenses resourceView scheduleView noclip reviveSelf revivePlayer heal bring passenger repair flip wash spawnCar manualAccess audit";
+  const string senior=" jailRelease resourceBrowse resourceCheck resourceStart resourceRestart resourceStop god stamina ammo noReload steadyCam giveWeapon refill world restart schedule console whitelist offlineBan messages";
+  const string admin=oldAdmin+" coords healPlayer armourPlayer";
+  const string head=admin+senior+" jailTime";
   if(C.ContainsKey("staff")){
    Staff=C.Obj("staff");Must(Group("owner")!=null,"Staff configuration incomplete");
   }else{
    Staff=State.Obj("staff");
    foreach(string k in new[]{"members","groups"})if(!Staff.ContainsKey(k))Staff[k]=new L();
    foreach(var g in Staff.Rows("groups"))foreach(string k in new[]{"players","monitor"})if(!g.A("rights").Contains(k))g.A("rights").Add(k);
-   string mod="open staffOnline jailView warnings banView players logs monitor moderate announce teleport reports staffChat joinHistory";
-   string admin=mod+" jail ban licenses resourceView scheduleView noclip reviveSelf revivePlayer heal bring passenger repair flip wash spawnCar manualAccess audit";
-   string head=admin+" jailRelease resourceBrowse resourceCheck resourceStart resourceRestart resourceStop god stamina ammo noReload steadyCam giveWeapon refill world restart schedule console whitelist offlineBan messages";
    AddRole("owner","Owner",String.Join(" ",Capabilities.Keys));
    AddRole("headAdmin","Head Admin",head);
    AddRole("admin","Admin",admin);
@@ -433,6 +438,24 @@ public static partial class BM {
     if(r.Contains("whitelist")&&!r.Contains("manualAccess"))r.Add("manualAccess");
    }
    Staff["directoryVersion"]=true;Backup(Config);Save(Config,C);
+  }
+  if(!Staff.B("defaults311")){
+   foreach(var g in Staff.Rows("groups")){
+    bool seniorRole=g.S("id")=="headAdmin"&&g.S("name")=="Head Admin";
+    if(!seniorRole&&(g.S("id")!="admin"||g.S("name")!="Admin"))continue;
+    var prior=(seniorRole?oldAdmin+senior:oldAdmin).Split(' ');
+    if(new HashSet<string>(prior).SetEquals(g.A("rights").OfType<string>()))
+     g["rights"]=(seniorRole?head:admin).Split(' ').Cast<object>().ToList();
+   }
+   Staff["defaults311"]=true;Backup(Config);Save(Config,C);
+  }
+  if(!State.B("exitMigration")){
+   var exits=State.A("exits");
+   foreach(var p in State.Rows("areas").Where(x=>x.ContainsKey("ex"))){
+    exits.Add(O("id",p.S("id"),"name",p.S("name"),"x",p.Get("ex"),"y",p.Get("ey"),"z",p.Get("ez")));
+   }
+   State.Set("exits",exits).Set("exitMigration",true);
+   Save(StateFile,State);
   }
   bool converted=false;
   foreach(var g in Staff.Rows("groups")){
@@ -856,7 +879,7 @@ public static partial class BM {
      foreach(var p in Snap.Rows("players")){
       var id=p.S("ref");var key=MemberId(id);
       var j=State.Rows("jails").FirstOrDefault(x=>x.N("until")>Now()&&x.S("member")==key);
-      if(j!=null)confined[id]=O("area",j.Obj("area"),"seconds",1+(j.N("until")-Now())/1000,"reason",j.S("reason"));
+      if(j!=null)confined[id]=O("id",j.S("id"),"who",j.S("who"),"area",j.Obj("area"),"seconds",1+(j.N("until")-Now())/1000,"reason",j.S("reason"));
      }
      jobs.Insert(0,O("op","staffSync","jails",confined,"roles",roles,"locale",Locale,"policy",Policy(Community)));
     }
@@ -867,8 +890,9 @@ public static partial class BM {
    Must(!a.B("mapped")||group!=null,"Access changed");
    if(group!=null)rights=group;
    else{
-    var ace="world joinHistory manualAccess offlineBan audit reports staffChat moderate ban announce resources resourceView restart schedule scheduleView licenses logs console".Split(' ').Where(r=>a.A("rights").Contains(r)).ToList();
+    var ace="jail jailTime jailView jailEdit jailRelease coords healPlayer armourPlayer world joinHistory manualAccess offlineBan audit reports staffChat moderate ban announce resources resourceView restart schedule scheduleView licenses logs console".Split(' ').Where(r=>a.A("rights").Contains(r)).ToList();
     if(ace.Contains("resources"))ace.AddRange(new[]{"resourceView","resourceStart","resourceRestart","resourceStop"});
+    if(ace.Any(k=>k.StartsWith("jail")))ace.Add("jailView");
     if(ace.Contains("ban"))ace.Add("banView");
     if(ace.Contains("schedule"))ace.Add("scheduleView");
     rights=ace.Concat(new[]{"view","players","monitor"}).Distinct().ToArray();
@@ -934,8 +958,8 @@ public static partial class BM {
    if(can("updates")||can("serverBuild")||can("resourceCheck")||can("resourceBrowse"))state["github"]=GitStatus();
    if(can("staffOnline"))state["onlineStaff"]=OnlineStaff(players);
    if(can("jailView")){
-    state["areas"]=State.A("areas");
-    if(page=="Jail")state["jails"]=State.Rows("jails").Select(j=>O("id",j.S("id"),"name",j.S("name"),"area",j.Obj("area").S("name"),"reason",j.S("reason"),"who",j.S("who"),"until",j.N("until"),"time",j.N("time"))).ToArray();
+    state["areas"]=State.A("areas");state["exits"]=State.A("exits");
+    if(page=="Jail")state["jails"]=State.Rows("jails").Select(j=>O("id",j.S("id"),"name",j.S("name"),"area",j.Obj("area").S("name"),"exit",j.Obj("area").S("exit"),"changes",j.A("changes"),"reason",j.S("reason"),"who",j.S("who"),"until",j.N("until"),"time",j.N("time"))).ToArray();
    }
    if(page=="Warnings"&&can("warnings"))state["warnings"]=State.Rows("playerHistory").Where(x=>x.S("op")=="warn").Take(300)
     .Select(x=>O("time",x.N("time"),"who",x.S("who"),"text",x.S("text"),"name",x.S("name")!=""?x.S("name"):(Known(x.S("member"))??new D()).S("name"))).ToArray();
@@ -1025,6 +1049,8 @@ static void RecordPlayer(string id,string who,string op,string text){
     if(can("licenses"))d.Set("license",License(id)).Set("discord",DiscordId(Snap.Obj("discord").S(id)));
     foreach(var k in new[]{"bucket","health","maxHealth","armour","maxArmour"})d[k]=p.Get(k);
     if(can("teleport"))d["coords"]=p.S("coords");
+    var member=(User(who)??new D()).S("member");
+    d["canMove"]=member!=""&&hash!=member&&Snap.Rows("players").Any(x=>MemberId(x.S("ref"))==member);
    }
    if(can("staff")){
     var m=Staff.Rows("members").FirstOrDefault(x=>x.S("id")==hash);
@@ -1054,6 +1080,15 @@ static void RecordPlayer(string id,string who,string op,string text){
   if(op=="offlineSearch"||op=="offlineBan"||op=="offlineRevoke"){
    need("ban");need("offlineBan");return OfflineAction(who,a);
   }
+  if(op=="dismissAttempt"){
+   need("manualAccess");need("joinHistory");
+   lock(Gate){
+    var id=Valid(a.S("id"),64);
+    var row=State.Rows("attempts").FirstOrDefault(x=>x.S("attemptId")==id);
+    Must(row!=null,"No matching entries.");
+    row["dismissed"]=true;Save(StateFile,State);Audit(who,"dismissAttempt "+row.S("name"));return "Saved";
+   }
+  }
   if(op=="removeMessage"){
    need("owner");lock(Gate)return RemoveMessage(a,who);
   }
@@ -1079,35 +1114,71 @@ static void RecordPlayer(string id,string who,string op,string text){
    else need("updates");
    return UpdateAction(who,a);
   }
-  if(op=="jailSave"||op=="jail"||op=="jailRelease"){
+  if(new[]{"healPlayer","armourPlayer","teleport","bring","passenger","revivePlayer"}.Contains(op)){
+   need(op);lock(Gate){
+    string target=Valid(a.S("ref"),90);
+    var p=Snap.Rows("players").FirstOrDefault(x=>x.S("ref")==target);
+    Must(Live()&&p!=null,"Player left");
+    if(op=="teleport"||op=="bring"||op=="passenger"){
+     Must(!game);
+     var member=(User(who)??new D()).S("member");
+     var actor=Snap.Rows("players").FirstOrDefault(x=>member!=""&&MemberId(x.S("ref"))==member);
+     Must(actor!=null&&actor.S("ref")!=target,"Player unavailable");
+     actorRef=actor.S("ref");
+    }
+    Job(op,O("ref",target,"actorRef",actorRef),who);
+    Audit(who,op+" "+p.S("name"));return "Request sent";
+   }
+  }
+  if(op=="jailSave"||op=="jail"||op=="jailRelease"||op=="jailTime"){
    lock(Gate){
-    var areas=State.A("areas");var list=State.A("jails");string detailJ;
+    string table=op=="jailSave"&&a.B("exitPoint")?"exits":"areas";var areas=State.A(table);var list=State.A("jails");string detailJ;
     if(op=="jailSave"){
      need("jailEdit");
      var old=areas.OfType<D>().FirstOrDefault(x=>x.S("id")==a.S("id"));
      Must(old!=null||a.S("id")==""&&areas.Count<32,"Invalid location");
      var area=O("name",Valid(a.S("name"),50),"id",old==null?Id():old.S("id"));
-     foreach(string k in "x y z ex ey ez radius".Split(' ')){
+     foreach(string k in (table=="areas"?"x y z radius":"x y z").Split(' ')){
       double v;
       Must(double.TryParse(a.S(k),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out v)&&Math.Abs(v)<=20000&&(k!="radius"||v>=2&&v<=500),"Invalid coordinates or radius");
       area[k]=v;
      }
      if(old!=null)areas[areas.IndexOf(old)]=area;else areas.Add(area);
-     State["areas"]=areas;detailJ=area.S("name");
-    }else if(op=="jailRelease"){
-     need("jailRelease");var j=list.OfType<D>().FirstOrDefault(x=>x.S("id")==a.S("id")&&x.N("until")>Now());
-     Must(j!=null,"Sentence ended");j["until"]=Now();detailJ=j.S("name");
+     State[table]=areas;detailJ=table+" "+area.S("name");
+    }else if(op=="jailRelease"||op=="jailTime"){
+     need(op);var j=list.OfType<D>().FirstOrDefault(x=>x.S("id")==a.S("id")&&x.N("until")>Now());
+     Must(j!=null,"Sentence ended");
+     string reason=Valid(a.S("text"),180);
+     long before=j.N("until"),after=Now();
+     if(op=="jailTime"){
+      int delta;Must(int.TryParse(a.S("minutes"),out delta)&&delta!=0&&delta>=-1440&&delta<=1440,"Invalid adjustment");
+      after=before+delta*60000L;
+      Must(after>Now()&&after<=Now()+1440*60000L,"Invalid adjustment");
+     }
+     var changes=j.A("changes");
+     changes.Insert(0,O("who",who,"reason",reason,"time",Now(),"before",before,"after",after,"release",op=="jailRelease"));
+     j.Set("until",after).Set("changes",changes);
+     detailJ=j.S("name")+" "+j.S("id")+" "+before+" -> "+after+" "+reason;
+     var history=State.A("playerHistory");
+     history.Insert(0,O("member",j.S("member"),"name",j.S("name"),"op","jail","text",op+" "+(op=="jailTime"?a.S("minutes")+" min ":"")+reason,"who",who,"time",Now()));
+     if(history.Count>2000)history.RemoveAt(history.Count-1);State["playerHistory"]=history;
     }else{
      need("jail");var id=a.S("ref");var p=Snap.Rows("players").FirstOrDefault(x=>x.S("ref")==id);
      Must(Live()&&p!=null&&actorRef!=id,"Player unavailable");
      var key=MemberId(id);Must(key!=""&&!list.OfType<D>().Any(x=>x.S("member")==key&&x.N("until")>Now()),"License unavailable or already jailed");
      var area=areas.OfType<D>().FirstOrDefault(x=>a.S("area")==""||x.S("id")==a.S("area"));
      Must(area!=null,"Configure a jail location first");
+     var exit=State.Rows("exits").FirstOrDefault(x=>x.S("id")==a.S("exitId")) ??
+       (a.S("exitId")==""?State.Rows("exits").FirstOrDefault(x=>x.S("id")==area.S("id"))??State.Rows("exits").FirstOrDefault():null);
+     Must(exit!=null,"Configure an exit point first");
+     area=(D)Parse(Json(area));
+     foreach(var k in new[]{"x","y","z"})area["e"+k]=exit.Get(k);
+     area["exit"]=exit.S("name");
      int minutes;Must(int.TryParse(a.S("minutes"),out minutes)&&minutes>=1&&minutes<=1440,"1–1440 minutes");
      var reason=Valid(a.S("text"),180);
      list.Insert(0,O("id",Id(),"member",key,"name",p.S("name"),"area",area,"reason",reason,"who",who,"time",Now(),"until",Now()+minutes*60000L));
      var ended=list.OfType<D>().LastOrDefault(x=>x.N("until")<=Now());if(list.Count>500&&ended!=null)list.Remove(ended);
-     State["jails"]=list;detailJ=p.S("name")+" "+minutes+" min "+reason;RecordPlayer(id,who,op,detailJ);
+     State["jails"]=list;detailJ=p.S("name")+" "+area.S("name")+" -> "+exit.S("name")+" "+minutes+" min "+reason;RecordPlayer(id,who,op,detailJ);
     }
     Save(StateFile,State);Audit(who,op+" "+detailJ);return "Saved";
    }

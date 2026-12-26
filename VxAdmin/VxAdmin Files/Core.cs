@@ -23,7 +23,7 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.3.10", Repo="BIGxMIGS/VxAdmin";
+ const string Version="0.3.11", Repo="BIGxMIGS/VxAdmin";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();
@@ -293,6 +293,7 @@ static readonly string[] Locales={"en","es","de","ru","fr","pt","it","pl","nl"};
   var pair=O("gate",RequireGate(Community),"port",C.N("bridgePort"),"key",Key,"origin",Origin);
   string file=Safe(P(Target,"bridge.json"));
   D old=new D();if(File.Exists(file))try{old=Read(file);}catch{}
+  if(!first&&Key.Length>=32&&old.S("key")==Key&&ResourceEnabled(Data))SyncPairedResource();
   bool repair=old.B("gate")!=RequireGate(Community)||old.S("key")!=Key||old.S("origin")!=Origin||old.N("port")!=C.N("bridgePort");
   if(repair)foreach(var rel in new[]{"fxmanifest.lua","server.lua"}){
    var dest=Safe(P(Target,rel));Must(!File.Exists(dest)||File.ReadAllBytes(dest).SequenceEqual(File.ReadAllBytes(P(Template,rel))),"Verify the bridge resource version before pairing.");
@@ -648,8 +649,50 @@ static string ExistingData(string input){
   Write(P(Priv,"first-login.txt"),U.GetBytes("VxAdmin\r\n"+Origin+"\r\n\r\n"+T("Username:")+" "+name+"\r\n"+T("Password:")+" "+password+"\r\n\r\n"+T("Save these before signing in. This file is removed after the owner signs in.")+"\r\n"));
  }
  // One-time overlay from the published 0.3.2 ZIP. Only replace known, unedited files.
+static void SyncPairedResource(){
+  var names=new[]{"fxmanifest.lua","client.lua","server.lua","ui/index.html","ui/app.js","ui/style.css"};
+  var source=names.Select(n=>File.ReadAllBytes(Safe(P(Template,n)))).ToArray();
+  var dest=names.Select(n=>Safe(P(Target,n))).ToArray();
+  if(dest.Any(p=>!File.Exists(p)))return;
+  var prior=dest.Select(p=>File.ReadAllBytes(p)).ToArray();
+  if(prior[0].SequenceEqual(source[0]))return;
+  var history=new[]{
+   "a971e83f21b36fea6e473a61f290f03d51bbf9bf5987a8e39febc890f8d41cc9,1ed1dfdffd6aa16100cbb65e96cb9a157098135233b686d443a31c5aacd8f062,00542726ec69acdbfd209ea07dcb70750107ff0d1adcd1059be71f8266f1b771,0f6077029e7f74b16686a13b45600c75effc10161b29cf69681a5c0252002c72,2c78fb18da355e747a2a199b45612083df4c3824308e6b2335a141facd20a07e,ff376dcb4ca83f5ebe4afe4cc09ddb6138a9963bbf4aed35b4b58975717b479e",
+   "a971e83f21b36fea6e473a61f290f03d51bbf9bf5987a8e39febc890f8d41cc9,1ed1dfdffd6aa16100cbb65e96cb9a157098135233b686d443a31c5aacd8f062,afb7c61846d7ea3cece03dfde924f29266805629c6621ab30c9a4ad8cda9e544,0f6077029e7f74b16686a13b45600c75effc10161b29cf69681a5c0252002c72,2c78fb18da355e747a2a199b45612083df4c3824308e6b2335a141facd20a07e,ff376dcb4ca83f5ebe4afe4cc09ddb6138a9963bbf4aed35b4b58975717b479e",
+   "10c18940d751acc3e1f6273239434b43e49135d06ce252ad6d87e9800037835a,1ed1dfdffd6aa16100cbb65e96cb9a157098135233b686d443a31c5aacd8f062,00542726ec69acdbfd209ea07dcb70750107ff0d1adcd1059be71f8266f1b771,0f6077029e7f74b16686a13b45600c75effc10161b29cf69681a5c0252002c72,46061606d4d449541004b8e65f7bbadbc5b4de00dde7346c93e97a7522ad8383,ff376dcb4ca83f5ebe4afe4cc09ddb6138a9963bbf4aed35b4b58975717b479e",
+   "10c18940d751acc3e1f6273239434b43e49135d06ce252ad6d87e9800037835a,1ed1dfdffd6aa16100cbb65e96cb9a157098135233b686d443a31c5aacd8f062,afb7c61846d7ea3cece03dfde924f29266805629c6621ab30c9a4ad8cda9e544,0f6077029e7f74b16686a13b45600c75effc10161b29cf69681a5c0252002c72,46061606d4d449541004b8e65f7bbadbc5b4de00dde7346c93e97a7522ad8383,ff376dcb4ca83f5ebe4afe4cc09ddb6138a9963bbf4aed35b4b58975717b479e",
+   "e5539654ee0b40ab116a22ac867a753b37d68dff3241e09066e2795e31ac9c29,1ed1dfdffd6aa16100cbb65e96cb9a157098135233b686d443a31c5aacd8f062,00542726ec69acdbfd209ea07dcb70750107ff0d1adcd1059be71f8266f1b771,eed71d2d97051a36d2a4601d4b1026bdc6257f0efe4275f8b402f0b76b714a9e,e7eb4f30a78a7c258361d6a1a795b7020d70e49af9e49baa97049b031e5ea2a2,a25bb1ae91f8f00a1eca8bf4cf23497b2202a363a1b95fe3879bea09ceb4cf80",
+   "e5539654ee0b40ab116a22ac867a753b37d68dff3241e09066e2795e31ac9c29,1ed1dfdffd6aa16100cbb65e96cb9a157098135233b686d443a31c5aacd8f062,afb7c61846d7ea3cece03dfde924f29266805629c6621ab30c9a4ad8cda9e544,eed71d2d97051a36d2a4601d4b1026bdc6257f0efe4275f8b402f0b76b714a9e,e7eb4f30a78a7c258361d6a1a795b7020d70e49af9e49baa97049b031e5ea2a2,a25bb1ae91f8f00a1eca8bf4cf23497b2202a363a1b95fe3879bea09ceb4cf80",
+   "670eb915093251957171207ce84a626174d14137943f502232d1763f644c7f26,1ed1dfdffd6aa16100cbb65e96cb9a157098135233b686d443a31c5aacd8f062,5fd4c80110d557251cb6293425a800f6092caa086e89007490067ac810f5b163,784f6696eded65f5aa674247de7e6f36a35f0af7695c7be31b6b68d46872f38b,91bc0fe178ccd7b35056219a77e3b71349e0d613dcd403ab30f004c1db404c67,e8b900a37e1a99856f2e5bfd7d20a09f5d0477301c78b7ed8cb93a8c8da63ed1",
+   "670eb915093251957171207ce84a626174d14137943f502232d1763f644c7f26,1ed1dfdffd6aa16100cbb65e96cb9a157098135233b686d443a31c5aacd8f062,571861e216d0b7dcd9f8fa59d402570e10a6168d6cbf8e2be2db95e0271af513,784f6696eded65f5aa674247de7e6f36a35f0af7695c7be31b6b68d46872f38b,91bc0fe178ccd7b35056219a77e3b71349e0d613dcd403ab30f004c1db404c67,e8b900a37e1a99856f2e5bfd7d20a09f5d0477301c78b7ed8cb93a8c8da63ed1",
+   "509dbb05b224f087b391097d096c7e1a2f8799a90b23fdcb3dd6f28edee2c946,1ed1dfdffd6aa16100cbb65e96cb9a157098135233b686d443a31c5aacd8f062,d77b3ff876359130deaa9c1c7896a8672d73da4199c571a8f5977d6f7bcbac0b,c01ebde5eac4495d02353e935c50cf6ac564de5ee5d49a0eba8314d9d81dd6e8,4f7fc515ed1f8699e79890fc64ddcabf3302b8dd9d25e29bcb59fadc9a75ccb0,60de490211de32843cf7f1418de0cd5e67f656e88caf93133de2bedc7ee8572b",
+   "509dbb05b224f087b391097d096c7e1a2f8799a90b23fdcb3dd6f28edee2c946,1ed1dfdffd6aa16100cbb65e96cb9a157098135233b686d443a31c5aacd8f062,45ea83f26c15f05b8d5290227bf864b8f327bf277b457992febdcbfd21e1b2bf,c01ebde5eac4495d02353e935c50cf6ac564de5ee5d49a0eba8314d9d81dd6e8,4f7fc515ed1f8699e79890fc64ddcabf3302b8dd9d25e29bcb59fadc9a75ccb0,60de490211de32843cf7f1418de0cd5e67f656e88caf93133de2bedc7ee8572b",
+   "13e8baa13ff204b3664f54a90b00a1e1a4cff06df6c52c2fae4d632b762bfb13,1ed1dfdffd6aa16100cbb65e96cb9a157098135233b686d443a31c5aacd8f062,d77b3ff876359130deaa9c1c7896a8672d73da4199c571a8f5977d6f7bcbac0b,ee3cdad7fd21375cee60df6c520400ce950863b27b01c3c8d7508023fe20e149,e8b316b8916412005e2b251d427b5b6d9e1aacf43ee6d7ff95dc1e9af01ef8bd,d46d5783e3aabca84877fa597fab172c1869eb3aa65f67fb69166802db512f29",
+   "13e8baa13ff204b3664f54a90b00a1e1a4cff06df6c52c2fae4d632b762bfb13,1ed1dfdffd6aa16100cbb65e96cb9a157098135233b686d443a31c5aacd8f062,45ea83f26c15f05b8d5290227bf864b8f327bf277b457992febdcbfd21e1b2bf,ee3cdad7fd21375cee60df6c520400ce950863b27b01c3c8d7508023fe20e149,e8b316b8916412005e2b251d427b5b6d9e1aacf43ee6d7ff95dc1e9af01ef8bd,d46d5783e3aabca84877fa597fab172c1869eb3aa65f67fb69166802db512f29",
+   "f1d586f2ee98f7ca4c600ad35ce6e8cd6e987ed86dc0390228e31fb76e85340c,1ed1dfdffd6aa16100cbb65e96cb9a157098135233b686d443a31c5aacd8f062,978e27fb7aeb71d417a33aecbca5a5282486fde0a00863c874fd31a2e20b0e9e,e4fca41bdf17751023fe89d3486bb107eec4556fe42ae810daaeff5e1c3f0237,c14bd67b798a14185ba280d789e7d067946ed7371695560ced641be360a564bd,0f861e23d716dfe79744e7792e1a0696dafd2b3c5164e9ba09ed0ca775cd9ce7",
+   "f1d586f2ee98f7ca4c600ad35ce6e8cd6e987ed86dc0390228e31fb76e85340c,1ed1dfdffd6aa16100cbb65e96cb9a157098135233b686d443a31c5aacd8f062,d422f53bb1d7e068e80cdb78f571364cf6a7d9e1c48f6b6e9bab1c3cf8f984b9,e4fca41bdf17751023fe89d3486bb107eec4556fe42ae810daaeff5e1c3f0237,c14bd67b798a14185ba280d789e7d067946ed7371695560ced641be360a564bd,0f861e23d716dfe79744e7792e1a0696dafd2b3c5164e9ba09ed0ca775cd9ce7"
+  };
+  Must(history.Contains(String.Join(",",prior.Select(b=>Hash(b)))),"VxAdmin resource differs from a stock release. Review local changes in "+Target);
+  Must(U.GetString(source[0]).Contains("version '"+Version+"'"),"Incomplete panel update. Check the VxAdmin template.");
+  CheckExistingStopped(); // paired update
+  var dir=Folder(P(Priv,"build-backups",Id()));
+  var index=new D();
+  foreach(var i in Enumerable.Range(0,names.Length)){
+   string k=(i+1).ToString();Write(P(dir,k),prior[i]);index[k]=dest[i];
+  }
+  Save(P(dir,"paths.json"),index);
+  var done=new List<int>();
+  try{
+   for(int i=names.Length-1;i>=0;i--){
+    Must(prior[i].SequenceEqual(File.ReadAllBytes(dest[i])),"VxAdmin resource changed during update");
+    if(!prior[i].SequenceEqual(source[i])){Write(dest[i],source[i]);done.Add(i);}
+   }
+   Console.WriteLine("Updated paired VxAdmin resource to "+Version+" in "+Target);
+  }catch{foreach(int i in done)Write(dest[i],prior[i]);throw;}
+ }
+
  static void Upgrade032(){
-  if(LegacyLayout||Version!="0.3.10")return;
+  if(LegacyLayout||Version!="0.3.11")return;
   var manifest=Safe(P(Target,"fxmanifest.lua"));
   if(!File.Exists(manifest)||!File.ReadAllText(manifest,U).Contains("version '0.3.2'"))return;
   CheckExistingStopped();

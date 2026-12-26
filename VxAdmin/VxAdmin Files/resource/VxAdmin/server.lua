@@ -208,10 +208,11 @@ local function changeWorld(j)
     end
 end
 
-local selfTools={giveWeapon=true,refill=true,wash=true,spawnCar=true,heal=true,repair=true,flip=true}
+local selfTools={coords=true,giveWeapon=true,refill=true,wash=true,spawnCar=true,heal=true,repair=true,flip=true}
 local playerTools={teleport=true,bring=true,passenger=true}
 local function movement(id,op,target)
     local moved=op=='bring' and target or id
+    if confined[refs[moved]] then return false end
     local anchor=op=='bring' and id or target
     local ped=GetPlayerPed(tonumber(anchor))
     if not ped or ped==0 then return false end
@@ -259,6 +260,7 @@ local function handleRequest(id,request,n)
     local ok,encoded=pcall(json.encode,request)
     if not ok or #encoded>20000 then return send({error='Request too large'}) end
     local op=request.op
+    if confined[refs[id]] and (op=='noclip' or op=='spawnCar') then return send({error='Admin jail'}) end
 if switches[op] then
         if not allowed(id,op) then return send({error='Staff access denied'}) end
         powers[id]=powers[id] or {}
@@ -324,7 +326,7 @@ if switches[op] then
         return send({data='Revive sent to #'..target})
     end
     local session,rights=ref(id),{}
-    for _,p in ipairs({'world','manualAccess','offlineBan','joinHistory','audit','reports','staffChat','moderate','ban','announce','resources','resourceView','restart','scheduleView','schedule','licenses','logs','console','teleport'}) do
+    for _,p in ipairs({'jail','jailView','jailTime','jailEdit','jailRelease','healPlayer','armourPlayer','coords','world','manualAccess','offlineBan','joinHistory','audit','reports','staffChat','moderate','ban','announce','resources','resourceView','restart','scheduleView','schedule','licenses','logs','console','teleport'}) do
         if allowed(id,p) then rights[#rights+1]=p end
     end
     if allowed(id,'console') and not allowed(id,'logs') then
@@ -341,7 +343,7 @@ if switches[op] then
             result.data.tools={}
             result.data.effects=powers[id] or {}
             for p in pairs(switches) do result.data.tools[p]=allowed(id,p) end
-            for _,p in ipairs({'noclip','reviveSelf','revivePlayer'}) do result.data.tools[p]=allowed(id,p) end
+            for _,p in ipairs({'noclip','reviveSelf','revivePlayer','healPlayer','armourPlayer'}) do result.data.tools[p]=allowed(id,p) end
             for p in pairs(selfTools) do result.data.tools[p]=allowed(id,p) end
             for p in pairs(playerTools) do result.data.tools[p]=allowed(id,p) end
         end
@@ -355,7 +357,7 @@ end)
 -- Chat commands resolve the current session on the server, then use the menu's permission checks.
 local commands={
     adminjail={'jail','<id> <minutes> <reason>'},tp={'teleport','<id | x,y,z>'},bring={'bring','<id>'},tpcar={'passenger','<id>'},
-    coords={'open',''},noclip={'noclip',''},heal={'heal',''},fix={'repair',''},flip={'flip',''},
+    coords={'coords',''},noclip={'noclip',''},heal={'heal',''},fix={'repair',''},flip={'flip',''},
     revive={'reviveSelf','[id]'},warn={'moderate','<id> <reason>'},dm={'moderate','<id> <message>'},
     announce={'announce','<message>'},vxhelp={'open',''}
 }
@@ -464,6 +466,20 @@ local function execute(j)
     local id
     for k,v in pairs(refs) do if v==j.ref then id=k break end end
     assert(id and GetPlayerName(id),'Player left')
+    if j.op=='healPlayer' or j.op=='armourPlayer' then
+        return TriggerClientEvent('VxAdmin:utility',tonumber(id),j.op=='healPlayer' and 'healthOnly' or 'armour')
+    elseif j.op=='revivePlayer' then
+        assert(GetResourceState('vimp-death')=='started' and exports['vimp-death']:Revive(tonumber(id)),'Revive unavailable')
+        return
+    elseif playerTools[j.op] then
+        for actor,session in pairs(refs) do
+            if session==j.actorRef and GetPlayerName(actor) then
+                assert(movement(actor,j.op,id),'Movement unavailable')
+                return
+            end
+        end
+        error('Staff player left')
+    end
     if j.op=='reportNotify' then
         if j.staff and not (allowed(id,'open') and allowed(id,'reports')) then return end
         TriggerClientEvent('VxAdmin:notice',tonumber(id),'Reports',j.text,nil,cfg.locale,false)
@@ -533,20 +549,20 @@ local function sync()
                 roles=j.roles or {}
                 local current=j.jails or {}
                 for id,key in pairs(refs) do
+                    if not licenses[key] and confined[key] then current[key]=confined[key] end
                     local sentence=current[key]
                     if sentence then
                         local a=sentence.area
+                        local first=not confined[key] or confined[key].id~=sentence.id
+                        if flight[id] then flightState(id,false) end
                         local ped=GetPlayerPed(tonumber(id))
                         local pos=ped and ped~=0 and GetEntityCoords(ped)
-                        if pos and (not confined[key] or (pos.x-a.x)^2+(pos.y-a.y)^2+(pos.z-a.z)^2>a.radius^2) then
-                            TriggerClientEvent('VxAdmin:move',tonumber(id),'coordinates',0,a.x,a.y,a.z)
-                        end
-                        if not confined[key] then
-                            TriggerClientEvent('VxAdmin:notice',tonumber(id),'Admin jail',sentence.reason..' · '..math.ceil(sentence.seconds/60)..' min',nil,cfg.locale,false)
-                        end
+                        local outside=pos and (pos.x-a.x)^2+(pos.y-a.y)^2+(pos.z-a.z)^2>(a.radius or 20)^2
+                        local report=GetResourceState('jdm_admin')=='started' and '/vxreport' or '/report'
+                        TriggerClientEvent('VxAdmin:sentence',tonumber(id),sentence.seconds,sentence.who,j.locale,report,first or outside or false,not first and outside or false,a.x,a.y,a.z)
                     elseif confined[key] then
                         local a=confined[key].area
-                        TriggerClientEvent('VxAdmin:move',tonumber(id),'coordinates',0,a.ex,a.ey,a.ez)
+                        TriggerClientEvent('VxAdmin:sentence',tonumber(id),0,'',j.locale,'',true,false,a.ex,a.ey,a.ez)
                     end
                 end
                 confined=current

@@ -69,6 +69,5 @@
    "file": "Maintenance.cs",
    "match": "static bool WorkerMode(){return false;}",
    "replacement": "static bool WorkerMode(){return true;}"
-  }
- ]
+  },{"file":"Core.cs","match":"CheckExistingStopped(); // paired update","replacement":"if(NativeNode)CheckExistingStopped();else Must(StatusId(InspectContainer(ContainerId,DockerId).Obj(\"State\"))==\"offline\",\"Stop the container before updating VxAdmin.\");"}]
 }

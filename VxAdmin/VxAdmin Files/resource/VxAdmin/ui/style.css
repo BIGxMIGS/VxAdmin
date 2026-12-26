@@ -850,3 +850,34 @@ dialog:has(.fileReview){width:min(780px,93vw)}
 .stack.settings>.gitQuota{border:1px solid var(--line);border-radius:6px;background:var(--card)}
 #fleetBuild .gitQuota{padding:6px 0 0;gap:3px 8px;border:0;font-size:11px}
 #fleetStats .gitQuota span:last-child{display:none}
+
+@media(min-width:901px){.cfgGrid{grid-template-columns:minmax(0,1.55fr) minmax(355px,1fr)}}
+.cfgGrid .cfgLine{gap:2px;padding-left:2px}
+.cfgGrid .cfgLine .grip{min-width:20px;width:20px;padding:2px 0}
+.cfgGrid .cfgLine small{text-align:left;width:4ch;padding:0;margin:0;letter-spacing:0}
+#cfgOptions article{grid-template-columns:minmax(0,1fr) minmax(90px,max-content)}
+#cfgOptions article>code{grid-area:1/1}
+#cfgOptions article>button[data-help]{grid-area:1/2;justify-self:end;background:none;border:none;color:var(--dim)}
+#cfgOptions [data-help]:after{content:" ▸"}
+#cfgOptions [aria-expanded=true][data-help]:after{content:" ▾";color:var(--mint)}
+#cfgOptions article>.cfgTip{grid-area:3/1/4/-1;background:#0b131d;border-left:2px solid var(--mint);padding:9px 12px;overflow-wrap:anywhere}
+#cfgOptions .cfgTip p{font:400 13px/1.6 system-ui;color:#cad8e8;margin:0}
+#cfgOptions .cfgTip p+p{margin-top:8px}
+#content[data-page=Resources]{display:flex;flex-direction:column;gap:12px}
+#content[data-page=Resources]>.card:has(#list){flex:1}
+.resourceTabs{align-items:center;flex-wrap:wrap}
+.resourceTabs .folderLink{margin-left:auto;background:#132c32;color:var(--mint);border:1px solid #285354;border-radius:6px}
+.jailPlaces{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;max-height:36%;flex:none;min-height:0}
+.jailPlaces>.card{overflow:auto;margin:0}
+.jailPlaces .bar{position:sticky;top:0;z-index:1}
+#content[data-page=Jail]>.card:has(#list){flex:1;min-height:0}
+#content[data-page=Jail] .item,#content[data-page=Jail] .item>.row{flex-wrap:wrap;gap:6px}
+#expand{margin:6px 0}
+#sentence{position:fixed;inset:3vh auto auto 50%;transform:translateX(-50%);z-index:99;display:grid;gap:4px;justify-items:center;text-align:center;max-width:92vw;background:#0d151fee;border:1px solid #3d5165;border-top:3px solid var(--mint);border-radius:8px;padding:14px 26px;pointer-events:none;color:#e6eef7;overflow-wrap:anywhere}
+#sentence strong{text-transform:uppercase;font-size:18px;letter-spacing:2px}
+#sentence b{font:700 24px var(--mono);color:var(--mint)}
+#sentence em{color:#ff9d92;font-style:normal}
+#app:not([hidden])~#sentence{opacity:.3}
+body:has(#sentence) #notice{top:auto;bottom:6vh}
+.range button,.dismissAttempt{padding:5px 8px}
+@media(max-width:720px){.jailPlaces{grid-template-columns:1fr;overflow:auto}.jailPlaces>.card{overflow:visible}}

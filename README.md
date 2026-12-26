@@ -4,6 +4,12 @@ Run a VI:MP server from a Windows PC or VPS. VxAdmin includes a browser panel, a
 
 **[Download VxAdmin.zip](https://github.com/BIGxMIGS/VxAdmin/releases/latest/download/VxAdmin.zip)** · [Release notes](https://github.com/BIGxMIGS/VxAdmin/releases/latest) · [Setup in nine languages](VxAdmin/README.md)
 
+## Updating
+
+Use **Settings → Software updates → VxAdmin** with all managed games stopped. Restart the launcher after updating.
+
+If an older updater reports local changes on an untouched older resource, back up the installation, stop all games and close VxAdmin. Extract the **contents** of the release's VxAdmin folder beside your existing launcher. Merge the program files and preserve your private and server folders. On startup v0.3.11 recognises stock v0.3.4–v0.3.10 resources, backs them up and synchronises enabled paired copies. Review any custom files separately.
+
 ## Installation
 
 1. Download **VxAdmin.zip** under Assets. GitHub’s source archives are for developers.

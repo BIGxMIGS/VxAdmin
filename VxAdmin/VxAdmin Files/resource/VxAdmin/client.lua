@@ -274,6 +274,22 @@ local function perform(action)
     moving=false
     if not ok then feedback('Action unavailable on this client.') print('VxAdmin staff action: '..tostring(err)) end
 end
+local lastJailWarning=-10000
+RegisterNetEvent('VxAdmin:sentence',function(seconds,who,locale,report,move,escaped,x,y,z)
+    local warn=escaped and GetGameTimer()-lastJailWarning>3500
+    if warn then lastJailWarning=GetGameTimer() end
+    SendNUIMessage({kind='sentence',seconds=seconds,who=who,locale=locale,report=report,warn=warn})
+    if not move then return end
+    if flying then land(true) end
+    local ped=PlayerPedId()
+    if GetVehiclePedIsIn(ped,false)~=0 then ClearPedTasksImmediately(ped,true,true) end
+    place(ped,vector3(x,y,z))
+end)
+RegisterNUICallback('readPosition',function(_,cb)
+    if not active then cb({}) return end
+    local p=GetEntityCoords(PlayerPedId(),false)
+    cb({x=p.x,y=p.y,z=p.z})
+end)
 RegisterNetEvent('VxAdmin:move',function(op,target,x,y,z)
     if op~='coordinates' and op~='teleport' and op~='bring' and op~='passenger' then return end
     perform(function()
@@ -346,6 +362,19 @@ RegisterNetEvent('VxAdmin:utility',function(op)
         elseif op=='refill' then
             local ok=RefillAmmoInCurrentPedWeapon(ped)
             feedback(ok and 'Ammo refilled.' or 'Equip a weapon first.')
+        elseif op=='healthOnly' then
+            SetEntityHealth(ped,GetEntityMaxHealth(ped,false),0,false,false)
+        elseif op=='armour' then
+            local changed=false
+            for i=0,5 do
+                -- VI:MP combat sync uses per-part armour, -1 when no piece is worn.
+                local value=ViGetPedVital(ped,i)
+                if value and value>=0 then
+                    N_0xd4074d363491668f(ped,math.max(100.0,value),i,false)
+                    changed=true
+                end
+            end
+            SendNUIMessage({kind='armourResult',ok=changed})
         elseif op=='heal' then
             SetEntityHealth(ped,GetEntityMaxHealth(ped,false),0,false,false)
             if ViGetPedVitalMax and ViSetPedVital then
