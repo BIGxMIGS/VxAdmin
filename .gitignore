@@ -12,3 +12,8 @@ node_modules/
 /VxAdmin/servers/
 Staff HTTPS.cer
 first-login.txt
+
+/desktop/gen/
+/desktop/*.exe
+/desktop/*.png
+/desktop/__pycache__/

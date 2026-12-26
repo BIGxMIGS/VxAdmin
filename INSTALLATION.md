@@ -1,73 +1,140 @@
-# Install VxAdmin on Windows
+# VxAdmin for Windows
 
-Download [VxAdmin.zip](https://github.com/BIGxMIGS/VxAdmin/releases/latest/download/VxAdmin.zip) under **Assets**. You need permission to run Windows PowerShell and approve firewall changes. The included guide is [available in nine languages](VxAdmin/README.md).
+## Installation
 
-For an existing server, back up its entire folder and stop its launcher before setup. If it already uses VxAdmin, go to [Updating](#updating).
+1. Download **[VxAdmin-Windows.zip](https://github.com/BIGxMIGS/VxAdmin/releases/latest/download/VxAdmin-Windows.zip)**. The separate EXE is for the built-in updater.
+2. Extract the folder to a private, writable location such as **Documents\VxAdmin** or **C:\VxAdmin**. Avoid cloud sync.
+3. Open **Start VxAdmin.exe**, pick your language and choose a setup below.
+4. Copy the owner password from the launcher and sign in on the host PC. Keep the app open while the server runs. Use the same shortcut next time.
 
-## First start
+| Choice | When to use it |
+| --- | --- |
+| Single server | Start with one game and open its panel directly. Add Server Manager later in Settings. |
+| Multiple servers | Manage several games with individual channels, ports and staff roles. |
+| Existing server | Connect a stopped Windows VI:MP installation where it already lives. |
+| Upgrade VxAdmin | Move a supported BAT installation to the desktop launcher. Follow the backup steps below first. |
 
-1. Extract the ZIP directly into Documents, outside cloud sync. Open `Documents\VxAdmin\Start VxAdmin.bat`
-2. Choose your language first, then your server mode.
-   - **1** — One server (press Enter). Name it and choose whether to list it publicly. Unlisted servers still accept direct connections.
-     `Documents\VxAdmin\VI-MP\server\` → `server.cfg` + `resources\`
-   - **2** — Multiple servers. After signing in, click **New server**, choose a name and access, then click **Create and start**.
-     `Documents\VxAdmin\servers\Name - ID\server\` → `server.cfg` + `resources\`
-   - **3** — Existing server. Stop VI:MP. Installs VxAdmin and requests HTTPS firewall access for the panel only (TCP 40120). Paste the folder containing `vimp-server.exe`, or its `server\resources` folder. VxAdmin backs up `server.cfg` in `VxAdmin Files\private`, adds the bridge and keeps your game port. Use **Start VxAdmin.bat** instead of the old launcher. Custom BAT arguments are not imported.
-3. Confirm the server IP or domain staff will use. For a VPS, check the public IP in your hosting dashboard. Type **Y** to install and approve Windows Firewall.
-4. Save the owner login from Notepad in a password manager before signing in. If the file doesn’t open, look here
-   `VxAdmin Files\private\first-login.txt`
-5. Wait for **Online**. In VI:MP, connect to the server IP on port **7788** or the port on its card.
+## Moving from the BAT launcher
 
-### Starting again
-Keep the BAT window open to stay online. After every shutdown, run the same **Start VxAdmin.bat** again. For multiple servers, click **Start** on each one you want online.
+For stock Windows v0.3.10 through v0.3.15, stop all games and close the BAT. Back up the entire installation and any externally linked games. **Extract into a new folder** and choose **Upgrade VxAdmin**. Select the old launcher and review paths before confirming. The upgrade archives the BAT. Keep the original backup. For modified builds, test a copy with isolated game paths before switching.
 
-## Staff access and HTTPS
-Give staff individual accounts. Share the link below or **Staff URL**, never the owner login. `https://IP:40120`
-
-For multiple servers, choose **Server panel → Staff** on the right server and share that server’s **Staff URL**. Link their account to their player and assign a role with menu access to use F11. The manager owner can access every server.
-
-Each staff member can choose their own language in **Settings → Language**.
-
-**Trusted HTTPS for a public IPv4 address**
-
-1. Start **Start VxAdmin.bat**. On a supported 64-bit Windows host using a self-signed public IPv4 address, the launcher asks once. Choose **Y** to accept the Let’s Encrypt terms or press Enter to keep your current certificate. Owners can change this later in **Settings → Trusted HTTPS**.
-2. Approve the Windows Firewall prompt on the server PC. Allow inbound TCP **80** through your hosting firewall or router for validation and renewals. Port 80 must be free. The panel stays on **40120**. Keep the launcher open.
-3. Wait for **Trusted certificate**. Use the exact public IP shown in Settings. Localhost and private addresses are outside the certificate. The IP appears in public certificate logs.
-
-VxAdmin downloads a verified copy of lego on demand and checks for renewal while running. If validation fails, the current certificate stays in place. Fix the IP or firewall and allow an hour for retry. Disabling renewal restores the original certificate at the next launch.
-
-**Optional usage reporting**
-
-Sharing is off by default. **Start VxAdmin.bat** asks once for each new or existing server. On an empty manager the first choice applies only to the first server you create. For later servers, use their Settings or answer on the next launch.
-
-- **Y** shares usage and the detected server name. **N** or **Enter** keeps sharing off. Single servers use the same prompt without needing Server Manager.
-- Every five minutes while online, VxAdmin sends a random per-server ID, VxAdmin version, player count and optional name over HTTPS to BIG MIGS for adoption statistics. The collector sees the connection IP and keeps usage history for 30 days. Reports exclude player identities, credentials and resource lists.
-- In **Settings → Usage reporting**, clear the name to share counts without a name, or stop sharing entirely. Keep VxAdmin open while removal is pending. This requests deletion of that server’s shared history.
-
-**HTTPS warning before login**
-Only for the expected self-signed certificate at the correct address. Open the browser’s certificate details and copy the certificate’s SHA-256 fingerprint. In the server window type **/verify** followed by a space and the fingerprint. Remote staff should confirm the match with the owner separately. Only if it matches and the sole warning is an unknown issuer, choose **Advanced → Proceed to …** if offered. Otherwise stop. A trusted certificate for the exact address prevents this warning.
-
-**Can’t connect? Check the router or hosting firewall. Keep bridge ports private.**
-VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
+The owner panel and Server Manager now stay on the host. Old public owner links no longer work. Staff web access starts off. Enable it separately for each game that needs it. In-game F11 permissions still apply.
 
 ## Updating
 
-1. Back up VxAdmin, including `VxAdmin Files\private`, and any external game folders. Stop all managed games but leave the launcher open.
-2. In **Settings → VxAdmin** or the VxAdmin card in **VxServer Manager**, check for updates, review the release and install it.
-3. When prompted, type `/exit` and reopen **Start VxAdmin.bat**. Confirm that the panel and enabled VxAdmin resources show the new version. Start the games you want online.
+Stop all managed games. Check for updates in Start VxAdmin, Server Manager or the local owner panel. One launcher update covers all paired panels. VI:MP Stable and Beta are selected per game. Keep your backups.
 
-A VxAdmin update covers the launcher, panel and enabled bridge resources. Each server’s VI:MP game package is updated separately. For v0.3.2, follow the [one-time migration guide](VxAdmin/README.md#upgrading-from-v032) before switching to the panel updater.
+## Launcher guide
 
-## Troubleshooting
-
-- **Panel opens, game is offline.** Check the game port, the path to `vimp-server.exe` and `server\server.cfg`, and whether another launcher is running the same server.
-- **Local access works but remote access fails.** Check the hosting firewall or router as well as Windows Firewall. Staff need the advertised HTTPS address. A loopback address only works on the host.
-- **GitHub checks paused.** See the quota bar for the next available time. [Resource checks](RESOURCE_LIBRARY.md#checking-installed-scripts) run automatically. Refresh rescans local resources.
-
-## Verify and repair
-
-In the web panel, open **Settings → VI:MP server → Verify server files**. In the manager, use **VI:MP Server Config** on the selected server. Verification checks the exact installed Windows release and does not stop the game. **Repair server files** restores missing files. Use **Update now** for a newer build.
-
-- Review changes first. **Keep** is the default for local edits. Select **Replace** only for files you want restored. A modified core file can block an upgrade. Automated updates wait for review if there are conflicts.
-- Updates preserve server.cfg, private data, protected paths and files outside the package. Extra files are never cleaned up. Close other editors and back up first.
-- Applying changes can disconnect players. Replaced files are backed up under **server-updates/backup-…**. Failed writes trigger rollback. Check the log and backup before restarting after a failure. Game client files are separate.
+﻿VxAdmin  /  Windows x64  /  .NET Framework 4.8<br>
+Unsigned build. Back up first. Use a spare copy and a standard Windows account.<br>
+<br>
+ENGLISH<br>
+1. Extract the VxAdmin folder to Documents or C:\. Open Start VxAdmin.exe and pick a language.<br>
+2. Single server opens VxAdmin directly. Choose Stable or Beta. Use Multiple servers for Server Manager.<br>
+   Existing server connects a stopped VI:MP installation. Upgrade VxAdmin imports the old BAT setup.<br>
+3. Choose who can join VI:MP. This PC only uses 127.0.0.1 with listing off. Public uses the<br>
+   current network IPv4, requests listing and asks Windows to allow the game port (TCP and UDP).<br>
+   Behind a router, forward that port to the displayed address and give players your public IP.<br>
+   Check your provider firewall too. If the address changes, review both endpoints in server.cfg.<br>
+   Staff access is separate. Keep it local unless staff need a website. F11 still works in game.<br>
+4. Copy the password from the launcher. Open the local panel and sign in as owner.<br>
+5. Keep the app running. Next time use the Start VxAdmin shortcut, then Start server if stopped.<br>
+   Settings > Server setup lets you enable Server Manager, grant staff web access or check folders.<br>
+   New games go in servers beside Start VxAdmin.exe. Settings and backups go in VxAdmin Files.<br>
+   Use a private, writable local folder. Keep both folders and the launcher together.<br>
+   Existing games connected from another location stay there.<br>
+   Each game has its own VI:MP release channel. One VxAdmin update covers all paired panels.<br>
+<br>
+ESPAÑOL<br>
+Extrae VxAdmin en Documentos o C:\. Abre Start VxAdmin.exe y elige tu idioma.<br>
+Elige un servidor (estable o beta), varios, uno existente o la actualización del BAT.<br>
+Usa el acceso local y F11. Copia la contraseña e inicia sesión como owner. Mantén la app abierta.<br>
+Usa el acceso directo cada vez. En Ajustes puedes añadir el gestor y el acceso web del equipo.<br>
+<br>
+DEUTSCH<br>
+VxAdmin nach Dokumente oder C:\ entpacken. Start VxAdmin.exe öffnen und Sprache wählen.<br>
+Einen Server (stabil oder Beta), mehrere, einen vorhandenen oder ein BAT-Upgrade wählen.<br>
+Lokal bleiben, F11 nutzen. Passwort kopieren und als owner anmelden. App geöffnet lassen.<br>
+Beim nächsten Start die Verknüpfung nutzen. Servermanager und Teamzugriff unter Einstellungen aktivieren.<br>
+<br>
+РУССКИЙ<br>
+Распакуйте VxAdmin в Документы или C:\. Откройте Start VxAdmin.exe и выберите язык.<br>
+Выберите один сервер (стабильный или бета), несколько, существующий или переход с BAT.<br>
+Оставьте локальный доступ и F11. Скопируйте пароль и войдите как owner. Не закрывайте приложение.<br>
+Запускайте через ярлык. Менеджер и веб-доступ персонала включаются в настройках.<br>
+<br>
+FRANÇAIS<br>
+Extrayez VxAdmin dans Documents ou C:\. Lancez Start VxAdmin.exe et choisissez la langue.<br>
+Choisissez un serveur (stable ou bêta), plusieurs, un serveur existant ou la migration BAT.<br>
+Gardez l’accès local et F11. Copiez le mot de passe et connectez-vous avec owner. Laissez l’application ouverte.<br>
+Utilisez ensuite le raccourci. Activez le gestionnaire ou le site de l’équipe dans les paramètres.<br>
+<br>
+PORTUGUÊS<br>
+Extraia VxAdmin em Documentos ou C:\. Abra Start VxAdmin.exe e escolha o idioma.<br>
+Escolha um servidor (estável ou beta), vários, um existente ou migre do BAT.<br>
+Mantenha o acesso local e F11. Copie a palavra-passe e entre como owner. Mantenha a aplicação aberta.<br>
+Use o atalho para iniciar. Nas definições, ative o gestor ou o acesso web da equipa.<br>
+<br>
+ITALIANO<br>
+Estrai VxAdmin in Documenti o C:\. Avvia Start VxAdmin.exe e scegli la lingua.<br>
+Scegli un server (stabile o beta), più server, uno esistente o la migrazione dal BAT.<br>
+Usa accesso locale e F11. Copia la password, entra come owner e lascia aperta l’app.<br>
+Usa il collegamento per riaprire. Abilita gestore e accesso web staff nelle impostazioni.<br>
+<br>
+POLSKI<br>
+Wypakuj VxAdmin do Dokumentów lub C:\. Otwórz Start VxAdmin.exe i wybierz język.<br>
+Wybierz jeden serwer (stabilny lub beta), kilka, istniejący serwer lub migrację z BAT.<br>
+Zachowaj dostęp lokalny i F11. Skopiuj hasło i zaloguj się jako owner. Nie zamykaj aplikacji.<br>
+Korzystaj ze skrótu. Menedżer i dostęp WWW zespołu włączysz w ustawieniach.<br>
+<br>
+NEDERLANDS<br>
+Pak VxAdmin uit in Documenten of C:\. Open Start VxAdmin.exe en kies je taal.<br>
+Kies één server (stabiel of bèta), meerdere servers, een bestaande server of de BAT-upgrade.<br>
+Houd toegang lokaal en gebruik F11. Kopieer het wachtwoord en meld je aan als owner. Laat de app open.<br>
+Gebruik daarna de snelkoppeling. Activeer serverbeheer en teamtoegang via Instellingen.<br>
+<br>
+STAFF ACCESS<br>
+Server Manager and full VxAdmin stay at http://127.0.0.1:40125 on the host.<br>
+Never forward or tunnel this port. Keep your Windows account and owner password private.<br>
+Use Staff in each server panel to assign permissions. Staff can use F11 without a website.<br>
+In Server Manager choose Staff web > Set up on a server. Choose HTTPS or Cloudflare<br>
+in the launcher. Reopen the EXE after changing modes. Then click Staff web > Enable<br>
+on each game to share. Staff web starts off per game, including on older preview profiles.<br>
+Disable it on any game to revoke its staff web sessions. F11 remains available.<br>
+The public address is shared. Changing it signs staff out. Re-enable each server as needed.<br>
+The Owner role only works locally on the web. Give remote staff a non-owner role.<br>
+Share the server-specific staff URL with the intended user. Never share your owner password.<br>
+Give each person their own staff login and that game's Staff URL from Server Manager.<br>
+<br>
+Direct HTTPS uses https://YOUR-IP:40124/server/SERVER-ID/ and needs no domain.<br>
+Allow TCP 40124 at your provider or router. Let's Encrypt also needs incoming TCP 80.<br>
+Approve the Windows Firewall prompts and wait for validation. For self-signed HTTPS<br>
+verify the certificate fingerprint with the owner before signing in.<br>
+<br>
+Cloudflare Access needs a domain, usually paid yearly. Require MFA and restrict emails.<br>
+Enable Protect with Access so cloudflared validates tokens. Keep the original Host header.<br>
+Route the staff hostname only to http://127.0.0.1:40124. This does not hide the game IP.<br>
+<br>
+UPDATING<br>
+Earlier AppData preview? Stop games and close the old EXE. Extract to an empty VxAdmin<br>
+folder under Documents or C:\ and run this EXE as the same Windows user. Choose Yes to<br>
+copy the old setup. The original stays in AppData as a backup. Use only the new launcher.<br>
+Check program-specific Windows Firewall rules after a move. Choose No for a fresh install.<br>
+Start VxAdmin checks GitHub at launch. Use Check for updates in the launcher, Server Manager<br>
+or the local owner panel under Settings. Update now appears for a newer desktop release.<br>
+Stop all managed games first. Confirm once. The launcher checks the GitHub SHA-256, backs up<br>
+the EXE, replaces it and reopens. Use the same shortcut. If startup fails it tries to restore<br>
+the previous build. Backups are under VxAdmin Files\private\launcher-updates beside the EXE.<br>
+VI:MP game updates are separate. Review these in the individual server panel.<br>
+<br>
+Moving from the BAT? Use a new, empty folder. Stop all games and close the BAT.<br>
+Back up the whole folder. Select Upgrade VxAdmin and locate Start VxAdmin.bat.<br>
+Check external paths carefully. Copied settings can still point at live games.<br>
+Stock Windows builds v0.3.10 to v0.3.15 with paired resources are supported.<br>
+Review setup compares the old settings with the new ones before upgrading.<br>
+The old IP login stops working. The upgrade archives the old launcher and starts with remote access off.<br>
+In Server Manager open Firewall and ports. Review old rules and compare port numbers with<br>
+your servers. Idle rules may belong to stopped games. Port matches alone cannot confirm<br>
+ownership or external reachability. No rules are deleted from this screen.<br>
+Use the shortcut or the EXE in the new folder. Review your staff and update settings before starting games.<br>

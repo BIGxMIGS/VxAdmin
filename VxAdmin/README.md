@@ -1,3 +1,5 @@
+> **Legacy BAT guide**. For v0.4.0 and later use the [Windows launcher instructions](../INSTALLATION.md).
+
 # VxAdmin | Windows PC & Windows Server
 
 1. [English](#english) · 2. [Español](#español) · 3. [Deutsch](#deutsch) · 4. [Русский](#русский) · 5. [Français](#français) · 6. [Português](#português) · 7. [Italiano](#italiano) · 8. [Polski](#polski) · 9. [Nederlands](#nederlands)

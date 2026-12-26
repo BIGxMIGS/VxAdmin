@@ -1,0 +1,11 @@
+dialog:has(.deskPath){width:min(960px,94vw);max-width:94vw}
+.deskPath{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;margin:5px 0 14px}
+.deskPath input{min-width:0;font:13px Consolas,monospace}
+.deskPath button{height:40px}
+#ownerOptions .item{padding:14px 18px}
+#versions .buildBadge[data-kind=current] span{color:#54e0be}
+#versions .buildBadge[data-kind=update] span{color:#ff707e}
+#desktopBuild .buildUnit{display:flex;flex-direction:column;gap:12px}
+#desktopBuild p{color:#aabdd0;line-height:1.6}
+#desktopBuild .row{margin-top:auto}
+@media(max-width:700px){.deskPath{grid-template-columns:1fr 1fr}.deskPath input{grid-column:1/-1}}
