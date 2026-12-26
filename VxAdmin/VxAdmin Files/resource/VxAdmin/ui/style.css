@@ -881,3 +881,23 @@ dialog:has(.fileReview){width:min(780px,93vw)}
 body:has(#sentence) #notice{top:auto;bottom:6vh}
 .range button,.dismissAttempt{padding:5px 8px}
 @media(max-width:720px){.jailPlaces{grid-template-columns:1fr;overflow:auto}.jailPlaces>.card{overflow:visible}}
+
+/* Whitelist: keep the controls stationary and scroll only the records. */
+#content[data-page=Whitelist] #gatePage>.stack:has(>.gateColumns:only-child){grid-template-rows:minmax(0,1fr)}
+#gatePage .gateColumns{grid-template-rows:minmax(0,1fr)}
+#gatePage .gateColumns>.card:has(>.accessList){display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden}
+#gatePage .gateColumns .accessList{min-height:0;flex:1 1 0;overflow:auto;scrollbar-gutter:stable}
+#gatePage .gateColumns .card:has(>.accessList)>.bar{flex:none;flex-wrap:nowrap}
+#gatePage .gateColumns .bar h2{min-width:0;overflow-wrap:anywhere}
+#gatePage .accessList .item{display:flex;flex-wrap:nowrap;gap:10px}
+#gatePage .accessList .item>div:first-child{flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+#gatePage .gateColumns .range,#gatePage .accessList .item>.row{display:flex;flex-flow:row nowrap;align-items:center;flex:0 0 auto;width:auto;gap:6px;max-width:58%}
+#gatePage .gateColumns .range button,#gatePage .accessList .row button{width:auto;min-width:0;min-height:30px;padding:5px 9px;line-height:18px;white-space:normal;overflow-wrap:anywhere}
+#gatePage .gateColumns .range button{white-space:nowrap;padding:5px 7px}
+#gatePage .accessList .row .dismissAttempt{flex:0 0 30px;padding:5px;font-size:17px}
+@media(max-width:940px){
+ #content[data-page=Whitelist] #gatePage>.stack{display:flex;flex-direction:column;height:auto;max-height:none;overflow:visible}
+ #gatePage .stack>.gateColumns{flex:none;overflow:visible}
+ #gatePage .gateColumns>.card:has(>.accessList){height:clamp(240px,48vh,480px);max-height:none}
+ #gatePage .gateColumns>.card{width:100%}
+}

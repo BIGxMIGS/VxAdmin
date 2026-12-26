@@ -23,7 +23,7 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.3.11", Repo="BIGxMIGS/VxAdmin";
+ const string Version="0.3.12", Repo="BIGxMIGS/VxAdmin";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();
@@ -657,6 +657,8 @@ static void SyncPairedResource(){
   var prior=dest.Select(p=>File.ReadAllBytes(p)).ToArray();
   if(prior[0].SequenceEqual(source[0]))return;
   var history=new[]{
+   "45e053de4dd7eb138e52dd30570094f875c0100a60a89a34fdaba09309afa505,7719799ca224a3a5e525e278c64eecc90b3c4f701c5a70f3d2628fe6f490b2cc,e699bc7cea355db90631d37cd2e439ba8871ded3f099e334aefeb5ada724e06e,e2ee413fb3438510fe7ca721699f8afdc683b7845b3f593022c67a368589c228,392d3ef7b6ac76964ed39ace5220de48717f3bcfb814efdaed03bd3dc10ac55f,e5041ed2aac2f2c17bce7e47c4684bfdd1577d8d0c6c57ee29dece7ae3072a05",
+   "45e053de4dd7eb138e52dd30570094f875c0100a60a89a34fdaba09309afa505,7719799ca224a3a5e525e278c64eecc90b3c4f701c5a70f3d2628fe6f490b2cc,b69545c0f3971eddea504ca40df82ba1e1d2e3fe8e7188e80eb2329d918c668f,e2ee413fb3438510fe7ca721699f8afdc683b7845b3f593022c67a368589c228,392d3ef7b6ac76964ed39ace5220de48717f3bcfb814efdaed03bd3dc10ac55f,e5041ed2aac2f2c17bce7e47c4684bfdd1577d8d0c6c57ee29dece7ae3072a05",
    "a971e83f21b36fea6e473a61f290f03d51bbf9bf5987a8e39febc890f8d41cc9,1ed1dfdffd6aa16100cbb65e96cb9a157098135233b686d443a31c5aacd8f062,00542726ec69acdbfd209ea07dcb70750107ff0d1adcd1059be71f8266f1b771,0f6077029e7f74b16686a13b45600c75effc10161b29cf69681a5c0252002c72,2c78fb18da355e747a2a199b45612083df4c3824308e6b2335a141facd20a07e,ff376dcb4ca83f5ebe4afe4cc09ddb6138a9963bbf4aed35b4b58975717b479e",
    "a971e83f21b36fea6e473a61f290f03d51bbf9bf5987a8e39febc890f8d41cc9,1ed1dfdffd6aa16100cbb65e96cb9a157098135233b686d443a31c5aacd8f062,afb7c61846d7ea3cece03dfde924f29266805629c6621ab30c9a4ad8cda9e544,0f6077029e7f74b16686a13b45600c75effc10161b29cf69681a5c0252002c72,2c78fb18da355e747a2a199b45612083df4c3824308e6b2335a141facd20a07e,ff376dcb4ca83f5ebe4afe4cc09ddb6138a9963bbf4aed35b4b58975717b479e",
    "10c18940d751acc3e1f6273239434b43e49135d06ce252ad6d87e9800037835a,1ed1dfdffd6aa16100cbb65e96cb9a157098135233b686d443a31c5aacd8f062,00542726ec69acdbfd209ea07dcb70750107ff0d1adcd1059be71f8266f1b771,0f6077029e7f74b16686a13b45600c75effc10161b29cf69681a5c0252002c72,46061606d4d449541004b8e65f7bbadbc5b4de00dde7346c93e97a7522ad8383,ff376dcb4ca83f5ebe4afe4cc09ddb6138a9963bbf4aed35b4b58975717b479e",
@@ -692,7 +694,7 @@ static void SyncPairedResource(){
  }
 
  static void Upgrade032(){
-  if(LegacyLayout||Version!="0.3.11")return;
+  if(LegacyLayout||Version!="0.3.12")return;
   var manifest=Safe(P(Target,"fxmanifest.lua"));
   if(!File.Exists(manifest)||!File.ReadAllText(manifest,U).Contains("version '0.3.2'"))return;
   CheckExistingStopped();

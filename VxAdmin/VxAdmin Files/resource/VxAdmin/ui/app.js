@@ -896,6 +896,15 @@ const accessReason={joined:'Joined',blocked:'Manual block',unlinked:'Discord ID 
 const asRows=v=>Array.isArray(v)?v:[]
 const shortKey=k=>k?' · '+k.slice(0,8):''
 const when=n=>new Date(n).toLocaleString(lang)
+function updateGate(markup){
+ const gate=$('#gatePage')
+ if(gate.lastMarkup===markup)return
+ const preserve=page==='Whitelist'&&gate.lastQuery===query
+ const offsets=preserve?Array.from(gate.querySelectorAll('.accessList'),el=>el.scrollTop):[]
+ gate.lastQuery=query
+ setMarkup(gate,markup)
+ if(offsets.length)gate.querySelectorAll('.accessList').forEach((el,i)=>{el.scrollTop=offsets[i]||0})
+}
 function whitelistBoard(c,rules){
  const roster=asRows(c.roster),attempts=asRows(c.attempts)
  const matches=(...parts)=>parts.join(' ').toLowerCase().includes(query)
@@ -1556,7 +1565,7 @@ function update(){
  if($("#deskForm"))return deskRender()
  if($("#timeline"))return timeline(state)
  const s=state,feed=$('#feed'),list=$('#list')
- if($('#gatePage')&&s.community)setMarkup($('#gatePage'),page==='Whitelist'&&!s.community.entries&&!s.community.attempts?empty(tr('Loading…')):accessPages())
+ if($('#gatePage')&&s.community)updateGate(page==='Whitelist'&&!s.community.entries&&!s.community.attempts?empty(tr('Loading…')):accessPages())
  if($('#groups')&&s.staff){
   const {groups,members,web=[]}=s.staff
   const roleName=id=>groups.find(g=>g.id===id)?.name||tr("Unknown")
