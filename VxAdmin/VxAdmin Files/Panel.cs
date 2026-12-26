@@ -955,6 +955,7 @@ public static partial class BM {
     "events",Events.Cast<D>().Where(x=>can("monitor")&&(x.S("kind")!="player"||can("players"))).Where(x=>x.S("kind")!="resource"||can("resourceView")).Take(page!=""&&page!="Monitor"&&page!="Activity"?4:game?30:150).ToArray(),
     "peak",Peak,"bridgeAge",Ping==0?null:(object)(Now()-Ping),"countdown",Due==0?null:(object)Due,
     "samples",!can("monitor")||page!=""&&page!="Monitor"?new D[0]:Samples.Cast<D>().Skip(game?Math.Max(0,Samples.Count-30):0).Select(x=>O("time",x.Get("time"),"players",x.Get("players"),"running",can("resourceView")?x.Get("running"):null,"memory",x.Get("memory"))).ToArray());
+   if(page=="Resources"&&can("resourceView"))IncludeCommands(state);
    if(can("updates")||can("serverBuild")||can("resourceCheck")||can("resourceBrowse"))state["github"]=GitStatus();
    if(can("staffOnline"))state["onlineStaff"]=OnlineStaff(players);
    if(can("jailView")){
@@ -1110,7 +1111,7 @@ static void RecordPlayer(string id,string who,string op,string text){
    }else if(op=="serverVerify"||op=="serverUpdate"){Must(!game,"Web panel only");need("serverBuild");}
    else if(op=="serverChannel"||op=="serverPolicy"||op=="versions"&&a.S("target")=="server")need("serverBuild");
    else if(op=="panelPolicy"){Must(!game);need("updates");need("owner");}
-   else if(op=="check")need("resourceCheck");
+   else if(op=="check"){need("resourceCheck");lock(Gate)NextCommandScan=Math.Min(NextCommandScan,Now());}
    else if("link unlink preview apply rollback protect compare discover".Split(' ').Contains(op)){Must(!game,"Web panel only");need("resourceUpdates");}
    else need("updates");
    return UpdateAction(who,a);

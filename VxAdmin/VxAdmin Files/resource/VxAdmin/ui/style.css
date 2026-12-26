@@ -900,7 +900,7 @@ body.game #app{overflow:hidden;grid-template-rows:minmax(0,1fr)}
 body.game #app main{height:100%;min-width:0;margin-block:0}
 @media(min-width:821px){
  body.game #app>aside{height:100%;min-height:0;position:static}
- body.game #app>aside nav{flex:1;min-height:0;overflow-y:auto}
+ body.game #app>aside nav{flex:0 1 auto;align-content:start;grid-auto-rows:max-content;min-height:0;overflow-y:auto}
 }
 .game #app main>header:has(#serverVitals){grid-template-columns:minmax(0,1fr) auto auto;gap:12px}
 .game main>header h1{overflow-wrap:anywhere}
@@ -958,8 +958,14 @@ body.game #app main{height:100%;min-width:0;margin-block:0}
 #mini .quick:not(.garage)>button,#mini .quick:not(.garage) #staffShortcuts button,#mini #expand,#mini #tpRow{
  background:#152231;color:#e1edf7;border:1px solid #2a3b50;border-radius:5px;font:600 13px "Segoe UI",sans-serif;padding:6px 12px;min-height:34px
 }
-#mini .quick:not(.garage) button:is(:hover,:focus-visible,[aria-pressed=true]),#mini #expand:is(:hover,:focus-visible),#mini #tpRow:is(:hover,:focus-within){
- background:#103832;border-color:#2c7368;color:var(--mint);outline:none;box-shadow:none
+#mini{background:#0d131c;border:1px solid #344456;border-radius:6px}
+#mini .bar{background:#151f2c;border-bottom:1px solid var(--line)}
+#mini .quick #staffShortcuts button[aria-pressed=true] kbd{color:var(--mint)}
+#mini :is(.quick>button,#staffShortcuts button,#expand,#tpRow){transition:background-color .08s,color .08s}
+#mini :is(.quick>button,#staffShortcuts button,#expand,#tpRow):focus-within,
+#mini:not(.padInput) :is(.quick>button,#staffShortcuts button,#expand,#tpRow):hover{
+ background:linear-gradient(90deg,#195149,#113830)!important;border-color:#39998b!important;color:#effffc!important;
+ outline:none!important;box-shadow:inset 4px 0 var(--mint)!important
 }
 #mini #tpRow{display:flex;align-items:stretch;padding:0 3px 0 12px}
 #mini #tpRow button{border:0;background:none;box-shadow:none;outline:none;min-height:0;padding:0 8px;font-size:19px;color:var(--mint)}

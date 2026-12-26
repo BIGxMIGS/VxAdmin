@@ -304,6 +304,11 @@ function setKey(btn,key){
 }
 $('#keysDialog').addEventListener('close',stopCapture)
 document.addEventListener('keydown',e=>{
+ if(game&&active&&!e.isComposing&&(e.key==='Escape'||(!capture&&openKey&&keyName(e)===openKey&&(!e.target.matches('input,textarea,[contenteditable=true]')||/^F\d+$/.test(openKey))))){
+  e.preventDefault();e.stopImmediatePropagation()
+  if(!e.repeat)$('#exit').click()
+  return
+ }
  if(!capture||!$('#keysDialog').open)return
  e.stopImmediatePropagation();e.preventDefault()
  if(e.repeat||e.isComposing)return
@@ -542,7 +547,7 @@ $('#expand').onclick=()=>{compact=false;quick();show()}
 function miniItems(){
  return [$('#expand'),...document.querySelectorAll('#mini .quick button,#mini .quick input'),$('#miniKeys'),$('#dismiss')].filter(el=>!el.disabled&&el.tabIndex!==-1&&el.getClientRects().length)
 }
-function focusMini(){miniItems()[0]?.focus()}
+function focusMini(){(toolPage?$('#staffShortcuts button'):miniItems()[0])?.focus()}
 $('#collapse').onclick=()=>{compact=true;quick();focusMini()}
 $('#dismiss').onclick=()=>$('#exit').click()
 $('#quickAnnounce').onclick=()=>$('#announce').click()
@@ -558,6 +563,7 @@ $('#healSelf').onclick=()=>tool({op:'heal'})
 $('#restore').onclick=()=>tool({op:'reviveSelf'})
 document.addEventListener('keydown',e=>{
  if(!game||!active||e.isComposing)return
+ menuInput(false)
  if($('#languages').open){
   if(e.key==='Backspace'||e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();$('#languages').close()}
   else if(['ArrowDown','ArrowUp'].includes(e.key)){
@@ -585,7 +591,6 @@ document.addEventListener('keydown',e=>{
  }
  if(!dialog&&!e.repeat&&!editing){
   const actual=keyName(e),matches=k=>k&&k===actual
-  if(matches(openKey)){e.preventDefault();$('#exit').click();return}
   if(matches(switchKey)&&!state?.personal){
    if(e.target.matches('select'))return
    e.preventDefault()
@@ -637,15 +642,75 @@ function reset(){
  picker.close()
  frozen=null
  $('#keysDialog').close()
+ document.querySelectorAll('dialog[open]').forEach(d=>d.close())
  $('#mini').hidden=true;destination='waypoint';compact=false
  ticket=0;deskFilter="Active";lastChat=0;lastAlert=null;seenAlert=0
  epoch++;state=null;active=false;cursor=0;lines=[];page='Overview';query=''
  $('#app').hidden=true;$('#content').replaceChildren();$('dialog').close();$('#modal').replaceChildren()
  $('#login').hidden=game
 }
+function menuInput(pad){
+ const menu=$('#mini')
+ if(menu.classList.contains('padInput')===pad)return
+ menu.classList.toggle('padInput',pad)
+ const labels=['↑ ↓ Navigate','↵ Select','⌫ Back']
+ menu.querySelectorAll('.keyHints span').forEach((el,i)=>{
+  const label=tr(labels[i])
+  el.textContent=pad?label.replace(/^(↑ ↓|↵|⌫)/,['✜','A','B'][i]):label
+ })
+}
+function padAction(action){
+ if(!game||!active||!state)return
+ menuInput(true)
+ const dialog=$('#languages').open?$('#languages'):picker.open?picker:$('dialog[open]')
+ const focus=el=>{if(el){el.focus({preventScroll:true});el.scrollIntoView({block:'nearest'})}}
+ const nav=$('aside nav'),current=document.activeElement
+ const goNav=()=>focus(nav.querySelector('.active')||nav.querySelector('button'))
+ if(action==='back'){
+  if(capture)stopCapture()
+  else if(dialog)dialog.close()
+  else if(compact&&toolPage)toolsBack()
+  else if(!compact&&!state.personal&&!nav.contains(current))goNav()
+  else if(!compact&&!state.personal)$('#collapse').click()
+  else $('#exit').click()
+  return
+ }
+ if(!dialog&&!state.personal){
+  if(action==='noclip'){if(state.tools?.noclip)$('#flight').click();return}
+  if(action==='mini'){openTools('');$('#collapse').click();return}
+  if(action==='full'){$('#expand').click();goNav();return}
+ }
+ if(!['enter','up','down','left','right'].includes(action))return
+ const horizontal=action==='left'||action==='right'
+ const step=action==='up'||action==='left'?-1:1
+ const controls=root=>[...root.querySelectorAll('button,input,select,textarea,[tabindex="0"]')].filter(el=>!el.disabled&&el.tabIndex>=0&&el.getClientRects().length)
+ let items
+ if(dialog)items=controls(dialog)
+ else if(compact){
+  if(horizontal&&current.closest('#tpRow'))return updateTeleport(step)
+  items=miniItems()
+ }else{
+  if(action==='left')return goNav()
+  if(action==='right')return focus(controls($('#content'))[0])
+  items=controls(nav.contains(current)||!$('#app').contains(current)?nav:$('#app'))
+ }
+ if(!items.length)return
+ const i=items.indexOf(current)
+ if(action==='enter'){
+  if(i<0)return focus(items[0])
+  current.click()
+  if(nav.contains(current))goNav()
+ }else focus(items[i<0?0:(i+step+items.length)%items.length])
+}
+$('#mini').addEventListener('pointermove',e=>{
+ menuInput(false)
+ const el=e.target.closest('#tpRow')?$('#tpGo'):e.target.closest('button')
+ if(el&&el.tabIndex>=0&&document.activeElement!==el)el.focus({preventScroll:true})
+})
 const nui=(path,data)=>fetch('https://'+GetParentResourceName()+'/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
 if(game)window.addEventListener('message',e=>{
  const a=e.data
+ if(a.kind==='pad')return padAction(a.action)
  if(a.kind==='sentence')return jailHud(a)
  if(a.kind==='armourResult')return toast(tr(a.ok?'Armour restored':'Equip armour first'))
  if(a.kind==='coordinates')return copyPosition(a.text)
@@ -672,7 +737,7 @@ if(game)window.addEventListener('message',e=>{
    status.textContent=mode?'Local playback · '+mode+' · '+Math.round((a.volume??0.45)*100)+'%':'Playback blocked. Check the VI:MP client audio settings.'
   }
  }
- if(a.kind==='open'){if(state)reset();serverLocale(JSON.parse(a.payload).data.locale);useKeys(a.keys||{});compact=a.mini!==false;active=true;render(JSON.parse(a.payload).data,true);if(a.focusPlayer&&!$('#reviveOther').hidden)miniTarget('revivePlayer');else if(compact)focusMini()}
+ if(a.kind==='open'){if(state)reset();serverLocale(JSON.parse(a.payload).data.locale);useKeys(a.keys||{});compact=a.mini!==false;active=true;render(JSON.parse(a.payload).data,true);if(a.focusPlayer&&!$('#reviveOther').hidden)miniTarget('revivePlayer');else if(compact)focusMini();menuInput(!!a.pad);if(a.pad&&!compact)$('aside nav .active')?.focus()}
  if(a.kind==='flight'){if(a.keys)useKeys(a.keys);$('#flightTip').hidden=!a.on;if(state)state.flying=a.on}
  if(a.kind==='close')reset()
  if(a.kind==='reply')pending.get(a.id)?.(JSON.parse(a.payload))
@@ -761,7 +826,6 @@ $('#exit').onclick=async()=>{
  try{if(game)await nui('close',{});else await api({op:'logout'});reset()}
  catch{if(active)toast(tr("Could not sign out. Reconnect and try again."))}
 }
-document.addEventListener('keydown',e=>{if(game&&active&&e.key==='Escape'&&!$('dialog[open]'))$('#exit').click()})
 function duration(n){return Math.floor(n/3600)+'h '+Math.floor(n%3600/60)+'m '+n%60+'s'}
 function render(s,first){
  if(!game&&typeof s.myLanguage==='string'&&preferred!==s.myLanguage){
@@ -2145,6 +2209,8 @@ async function resourceCommands(name){
 }
 
 function resourceRows(s,match){
+ const commandNames=new Set(asRows(s.commandNames))
+ if(s.scanningCommands)nextPoll=Math.min(nextPoll,Date.now()+1000)
  const links=new Map(s.links.map(u=>[u.name,u])),all=new Map(s.resources.map(r=>[r.name,r]))
  for(const u of s.links)if(!all.has(u.name))all.set(u.name,{name:u.name,state:'Unavailable'})
  const groups=new Map(),counts=new Map()
@@ -2165,7 +2231,7 @@ function resourceRows(s,match){
   const control=!system&&s.live
   const update=hasUpdate(u)?(!game&&can('resourceUpdates')?button('preview','Update','primary',key):esc(tr('Update available'))):u?.error?'<span class="bad" title="'+esc(systemMessage(u.error))+'">'+esc(tr('Check failed'))+'</span>':u?.tag&&u.latest?'<span class="rGood">'+esc(tr('Up to date'))+'</span>':''
   const link=button('link',u?'Linked':'Add Link',u?'linkedSource':'',key).replace('<button ',checkingResources||s.busy?'<button disabled ':'<button ')
-  return row(['<strong title="'+esc(key)+'">'+esc(key)+'</strong>','<span class="scriptState '+(running?'rGood':stopped?'rOff':'')+'">'+esc(tr(r.state))+'</span>',version?'<code title="'+esc(version)+'">'+esc(version)+'</code>':'',system?'':update,!system?button('libConfig','Edit','',key):'',r.state==='Unavailable'?'':button('resourceCommands','Commands','',key),system?'':link,
+  return row(['<strong title="'+esc(key)+'">'+esc(key)+'</strong>','<span class="scriptState '+(running?'rGood':stopped?'rOff':'')+'">'+esc(tr(r.state))+'</span>',version?'<code title="'+esc(version)+'">'+esc(version)+'</code>':'',system?'':update,!system?button('libConfig','Edit','',key):'',commandNames.has(key)&&r.state!=='Unavailable'?button('resourceCommands','Commands','',key):'',system?'':link,
    control&&running&&can('resourceRestart')?scriptAction('resRestart','Restart script',key):control&&stopped&&can('resourceStart')?scriptAction('resStart','Start script',key):'',
    control&&running&&can('resourceStop')?scriptAction('resStop','Stop script',key):''],'td')
  }

@@ -33,6 +33,23 @@ Only for the expected self-signed certificate at the correct address. Open the b
 **Can’t connect? Check the router or hosting firewall. Keep bridge ports private.**
 VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
 
+### In-game controls
+
+**F11** opens or closes the menu by default. **Esc** closes the entire panel, including open dialogs. VxAdmin blocks pause while open on clients supporting VI:MP pause controls.
+
+| Xbox control | Action |
+| --- | --- |
+| LB + D-pad Left | Open the mini menu |
+| LB + D-pad Down | Open the full console |
+| LB + D-pad Up | Toggle noclip |
+| D-pad | Navigate. Left and Right cycle teleport destinations on the Teleport row. |
+| A / B | Select / go back |
+| Left stick / right stick | Move / aim during noclip on foot or as the driver |
+
+Staff permissions still apply. Controller support needs a VI:MP client with `GetGamepadButtons` and `GetGamepadAxes`. Older clients can use the keyboard. Text entry still needs a keyboard.
+
+**Resources** shows **Commands** only when the local scan finds a command. Dynamically registered commands may be missed. Refresh to rescan after editing a script.
+
 ### Resources
 
 **Refresh** rescans local files. VxAdmin checks resource releases automatically every five minutes in batches. The GitHub bar shows the shared API allowance and reset time. Large lists may need several rounds.
@@ -87,6 +104,8 @@ Check the panel and the VxAdmin resource both show **0.3.10**. If migration repo
 
 ## Español
 
+F11 abre y cierra el menú. Esc lo cierra. Xbox con VI:MP compatible — LB + ← menú rápido, LB + ↓ consola, LB + ↑ noclip. Cruceta para navegar, A para seleccionar y B para volver. En noclip usa el stick izquierdo para moverte y el derecho para mirar.
+
 **v0.3.2 → v0.3.10** · Detén todos los servidores, escribe **/exit** y haz una copia de seguridad completa. Extrae **VxAdmin.zip** en otra carpeta. Copia el contenido de VxAdmin junto a tu BAT original, combina carpetas y reemplaza los archivos coincidentes. Conserva **VxAdmin Files/private/versions**, **private**, **servers**, **VI-MP** y los recursos. Abre el BAT original. Si aparece la instalación inicial, ciérralo y comprueba la ruta. Inicia cada servidor y verifica la versión 0.3.10.
 
 1. Extrae el ZIP directamente en Documentos, fuera de la nube. Abre `Documents\VxAdmin\Start VxAdmin.bat`
@@ -115,6 +134,8 @@ Solo para el certificado autofirmado previsto y la dirección correcta. Abre los
 VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
 
 ## Deutsch
+
+F11 öffnet und schließt das Menü. Esc schließt es. Xbox mit kompatiblem VI:MP — LB + ← Schnellmenü, LB + ↓ Konsole, LB + ↑ Noclip. Steuerkreuz zum Navigieren, A zum Auswählen und B für Zurück. Im Noclip links bewegen und rechts umsehen.
 
 **v0.3.2 → v0.3.10** · Alle Server stoppen, **/exit** eingeben und alles sichern. **VxAdmin.zip** separat entpacken. Den Inhalt des Ordners VxAdmin neben die bestehende BAT kopieren, Ordner zusammenführen und gleichnamige Dateien ersetzen. **VxAdmin Files/private** samt **versions**, **servers**, **VI-MP** und Ressourcen behalten. Die ursprüngliche BAT öffnen. Bei Ersteinrichtung schließen und Pfad prüfen. Server starten und Version 0.3.10 prüfen.
 
@@ -145,6 +166,8 @@ VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
 
 ## Русский
 
+F11 открывает и закрывает меню. Esc закрывает его. Xbox в совместимом клиенте VI:MP — LB + ← быстрое меню, LB + ↓ консоль, LB + ↑ noclip. Крестовина для навигации, A для выбора, B для возврата. В noclip левый стик отвечает за движение, правый за обзор.
+
 **v0.3.2 → v0.3.10** · Остановите серверы, введите **/exit** и сделайте полную резервную копию. Распакуйте **VxAdmin.zip** отдельно. Скопируйте содержимое папки VxAdmin рядом с исходным BAT, объедините папки и замените совпадающие файлы. Сохраните **VxAdmin Files/private** вместе с **versions**, **servers**, **VI-MP** и ресурсами. Запустите исходный BAT. Если появилась первая настройка, закройте окно и проверьте путь. Запустите серверы и проверьте версию 0.3.10.
 
 1. Распакуйте ZIP прямо в «Документы» без облачной синхронизации. Откройте `Documents\VxAdmin\Start VxAdmin.bat`
@@ -173,6 +196,8 @@ VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
 VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
 
 ## Français
+
+F11 ouvre et ferme le menu. Échap le ferme. Xbox avec VI:MP compatible — LB + ← menu rapide, LB + ↓ console, LB + ↑ noclip. Croix pour naviguer, A pour choisir, B pour revenir. En noclip, stick gauche pour se déplacer et droit pour regarder.
 
 **v0.3.2 → v0.3.10** · Arrêtez tous les serveurs, tapez **/exit** et sauvegardez toute l’installation. Décompressez **VxAdmin.zip** à part. Copiez le contenu de VxAdmin à côté du BAT d’origine, fusionnez les dossiers et remplacez les fichiers correspondants. Gardez **VxAdmin Files/private** avec **versions**, **servers**, **VI-MP** et les ressources. Relancez le BAT d’origine. Si la configuration initiale apparaît, fermez et vérifiez le chemin. Démarrez les serveurs et vérifiez la version 0.3.10.
 
@@ -203,6 +228,8 @@ VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
 
 ## Português
 
+F11 abre e fecha o menu. Esc fecha o painel. Xbox com VI:MP compatível — LB + ← menu rápido, LB + ↓ console, LB + ↑ noclip. Direcional para navegar, A para selecionar e B para voltar. Em noclip, analógico esquerdo para mover e direito para olhar.
+
 **v0.3.2 → v0.3.10** · Pare os servidores, escreva **/exit** e faça uma cópia de segurança completa. Extraia **VxAdmin.zip** à parte. Copie o conteúdo de VxAdmin para junto do BAT original, una as pastas e substitua os ficheiros correspondentes. Mantenha **VxAdmin Files/private** com **versions**, **servers**, **VI-MP** e os recursos. Abra o BAT original. Se aparecer a configuração inicial, feche e verifique o caminho. Inicie os servidores e confirme a versão 0.3.10.
 
 1. Extraia o ZIP diretamente para Documentos, sem sincronização na nuvem. Abra `Documents\VxAdmin\Start VxAdmin.bat`
@@ -231,6 +258,8 @@ Apenas para o certificado autoassinado esperado no endereço correto. Copie a im
 VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
 
 ## Italiano
+
+F11 apre e chiude il menu. Esc lo chiude. Xbox con VI:MP compatibile — LB + ← menu rapido, LB + ↓ console, LB + ↑ noclip. Croce per navigare, A per scegliere, B per tornare. In noclip usa la levetta sinistra per muoverti e la destra per guardarti intorno.
 
 **v0.3.2 → v0.3.10** · Arresta tutti i server, digita **/exit** e fai un backup completo. Estrai **VxAdmin.zip** a parte. Copia il contenuto di VxAdmin accanto al BAT originale, unisci le cartelle e sostituisci i file corrispondenti. Conserva **VxAdmin Files/private** con **versions**, **servers**, **VI-MP** e le risorse. Avvia il BAT originale. Se appare la configurazione iniziale, chiudi e verifica il percorso. Avvia i server e verifica la versione 0.3.10.
 
@@ -261,6 +290,8 @@ VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
 
 ## Polski
 
+F11 otwiera i zamyka menu. Esc je zamyka. Xbox ze zgodnym klientem VI:MP — LB + ← szybkie menu, LB + ↓ konsola, LB + ↑ noclip. Krzyżak do nawigacji, A wybiera, B cofa. W noclip lewy drążek steruje ruchem, a prawy kamerą.
+
 **v0.3.2 → v0.3.10** · Zatrzymaj serwery, wpisz **/exit** i wykonaj pełną kopię zapasową. Rozpakuj **VxAdmin.zip** osobno. Skopiuj zawartość folderu VxAdmin obok oryginalnego BAT, scal foldery i zastąp pasujące pliki. Zachowaj **VxAdmin Files/private** wraz z **versions**, **servers**, **VI-MP** i zasobami. Uruchom oryginalny BAT. Jeśli pojawi się pierwsza konfiguracja, zamknij ją i sprawdź ścieżkę. Uruchom serwery i sprawdź wersję 0.3.10.
 
 1. Rozpakuj ZIP bezpośrednio w Dokumentach poza synchronizacją w chmurze. Otwórz `Documents\VxAdmin\Start VxAdmin.bat`
@@ -289,6 +320,8 @@ Tylko dla oczekiwanego certyfikatu z podpisem własnym pod właściwym adresem. 
 VI:MP · TCP + UDP  |  VxAdmin · TCP 40120
 
 ## Nederlands
+
+F11 opent en sluit het menu. Esc sluit het paneel. Xbox met een geschikte VI:MP-client — LB + ← snelmenu, LB + ↓ console, LB + ↑ noclip. Navigeer met het kruis, kies met A en ga terug met B. Gebruik in noclip de linkerstick om te bewegen en de rechterstick om rond te kijken.
 
 **v0.3.2 → v0.3.10** · Stop alle servers, typ **/exit** en maak een volledige back-up. Pak **VxAdmin.zip** apart uit. Kopieer de inhoud van VxAdmin naast het oorspronkelijke BAT-bestand, voeg mappen samen en vervang overeenkomende bestanden. Bewaar **VxAdmin Files/private** inclusief **versions**, **servers**, **VI-MP** en de resources. Start het oorspronkelijke BAT-bestand. Verschijnt de eerste installatie, sluit dan af en controleer het pad. Start de servers en controleer versie 0.3.10.
 

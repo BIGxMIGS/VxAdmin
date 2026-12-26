@@ -1,6 +1,24 @@
 local VxAdmin = VxAdmin or VxConsole or BMConsole or {}
 local active = false
+local guarding,guardUntil=false,0
+local function blockPause()
+    DisableControlAction(0,199,true)
+    DisableControlAction(0,200,true)
+end
+local function guardMenu()
+    if guarding or type(DisableControlAction)~='function' then return end
+    guarding=true
+    blockPause()
+    CreateThread(function()
+        while active or GetGameTimer()<guardUntil do
+            blockPause()
+            Wait(0)
+        end
+        guarding=false
+    end)
+end
 local function close()
+    if guarding then guardUntil=GetGameTimer()+300 blockPause() end
     active = false
     SetNuiFocus(false, false)
     SendNUIMessage({kind='close'})
@@ -97,14 +115,15 @@ RegisterNetEvent('VxAdmin:reply', function(id, payload)
         SendNUIMessage({kind='notice', title='VxAdmin', text=result.error or result.data})
         return
     end
-    if id == 0 or id == -2 or id == -3 then
+    if id == 0 or id == -2 or id == -3 or id == -4 or id == -5 then
         if result.error then
             SendNUIMessage({kind='notice', title='VxAdmin', text=result.error})
             return
         end
         active = true
+        guardMenu()
         SetNuiFocus(true, true)
-        SendNUIMessage({kind='open',payload=payload,availableKeys=vk,keys=binds,volume=tonumber(VxAdmin.AlertVolume) or 0.45,alertFile=VxAdmin.AlertFile,followPitch=followPitch,focusPlayer=id==-2,mini=id~=-3 and (id==-2 or VxAdmin.MiniFirst~=false)})
+        SendNUIMessage({kind='open',pad=id==-4 or id==-5,payload=payload,availableKeys=vk,keys=binds,volume=tonumber(VxAdmin.AlertVolume) or 0.45,alertFile=VxAdmin.AlertFile,followPitch=followPitch,focusPlayer=id==-2,mini=id==-5 or (id~=-4 and id~=-3 and (id==-2 or VxAdmin.MiniFirst~=false))})
     elseif active then
         SendNUIMessage({kind='reply', id=id, payload=payload})
     end
@@ -224,7 +243,7 @@ RegisterNetEvent('VxAdmin:flight',function(on)
     if not ok then land(true) print('VxAdmin noclip unavailable: '..tostring(err)) end
 end)
 local function axis(a,b) return (held[a] and 1 or 0)-(held[b] and 1 or 0) end
-local function cameraBearing(pos)
+local function cameraBearing(pos,stickLook)
     -- Cross-check rendered yaw against the lens-to-player bearing. Some clients
     -- expose a stale gameplay rotation even as the third-person camera orbits.
     local lens=GetFinalRenderedCamCoord and GetFinalRenderedCamCoord() or GetGameplayCamCoord()
@@ -242,7 +261,7 @@ local function cameraBearing(pos)
     if rot then
         local yaw=rot.z
         local aim=vector3(-math.sin(yaw),math.cos(yaw),0.0)
-        if not bearing or aim.x*bearing.x+aim.y*bearing.y>0.94 then return aim,pitch end
+        if stickLook or not bearing or aim.x*bearing.x+aim.y*bearing.y>0.94 then return aim,pitch end
     end
     return bearing or forward or vector3(0.0,1.0,0.0),pitch
 end
@@ -260,10 +279,24 @@ local function fly()
     SetEntityCollision(p,false,false,false)
     if active then held={} return end
     local f,r,u=axis('forward','back'),axis('right','left'),axis('rise','descend')
+    local stickLook=false
+    if type(GetGamepadAxes)=='function' then
+        local x,y,rx,ry=GetGamepadAxes()
+        if x and y then
+            local mag=math.sqrt(x*x+y*y)
+            if mag>0.18 then
+                local scale=(math.min(1,mag)-0.18)/(0.82*mag)
+                f,r=f+y*scale,r+x*scale
+            end
+            -- GTA already rotates the camera with the right stick. Follow its
+            -- rendered rotation without applying a second camera movement.
+            stickLook=rx and ry and rx*rx+ry*ry>0.04
+        end
+    end
     if f==0 and r==0 and u==0 then return end
     local pos=GetEntityCoords(p,false)
     local pitch
-    forward,pitch=cameraBearing(pos)
+    forward,pitch=cameraBearing(pos,stickLook)
     local right=vector3(forward.y,-forward.x,0.0)
     local direction=forward*(f*math.cos(pitch))+right*r+vector3(0.0,0.0,u+f*math.sin(pitch))
     local speed=held.fast and (tonumber(VxAdmin.NoclipFastSpeed) or 35) or (tonumber(VxAdmin.NoclipSpeed) or 10)
@@ -951,3 +984,39 @@ RegisterNetEvent('VxAdmin:spawnCar',function(name)
     end)
 end)
 
+-- VI:MP XInput masks. Keep the server's normal permission checks on every shortcut.
+if type(GetGamepadButtons)=='function' then
+    CreateThread(function()
+        local previous,repeatAt,blocked=nil,0,false
+        local directions={[1]='up',[2]='down',[4]='left',[8]='right'}
+        local function send(action) SendNUIMessage({kind='pad',action=action}) end
+        while true do
+            local buttons=GetGamepadButtons()
+            if buttons and previous then
+                local pressed=buttons & ~previous
+                local d=buttons & 15
+                if d==0 then blocked=false end
+                if buttons & 256 ~= 0 and d~=0 then
+                    blocked=true
+                    if pressed & 271 ~= 0 and (active or not ((IsNuiFocused and IsNuiFocused()) or (IsPauseMenuActive and IsPauseMenuActive()))) then
+                        if d==1 then
+                            if active then send('noclip') else TriggerServerEvent('VxAdmin:request',{op='noclip'},-1) end
+                        elseif d==2 or d==4 then
+                            if active then send(d==2 and 'full' or 'mini')
+                            else TriggerServerEvent('VxAdmin:request',{op='state'},d==2 and -4 or -5) end
+                        end
+                    end
+                elseif active then
+                    if pressed & 8192 ~= 0 then send('back')
+                    elseif pressed & 4096 ~= 0 then send('enter')
+                    elseif not blocked and directions[d] and (pressed & 15 ~= 0 or GetGameTimer()>=repeatAt) then
+                        send(directions[d])
+                        repeatAt=GetGameTimer()+(pressed & 15 ~= 0 and 360 or 115)
+                    end
+                end
+            else blocked=true end
+            previous=buttons
+            Wait(buttons and 0 or 120)
+        end
+    end)
+end

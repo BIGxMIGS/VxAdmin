@@ -55,8 +55,40 @@ public static partial class BM {
    default:return "VK 0x"+n.ToString("X2");
   }
  }
+ static string[] CommandNames=new string[0];
+ static long NextCommandScan;
+ static bool ScanningCommands;
+ // Status holds Gate. Never scan resource files on the panel request thread.
+ static void IncludeCommands(D state){
+  if(!ScanningCommands&&Now()>=NextCommandScan){
+   ScanningCommands=true;
+   System.Threading.ThreadPool.QueueUserWorkItem(delegate{
+    var names=new List<string>();
+    try{
+     foreach(var group in FindDirs(ResourcesRoot()).GroupBy(Path.GetFileName,StringComparer.OrdinalIgnoreCase)){
+      string name=group.Key;
+      if(group.Count()!=1||!Regex.IsMatch(name,@"^[a-zA-Z0-9_-][\w.-]{0,99}$"))continue;
+      try{
+       var scan=ScanCommands(name,OwnResource(name)?Safe(Target):Safe(group.First()));
+       if(((string[])scan["commands"]).Length>0)names.Add(name);
+      }catch(Exception){/* Unreadable or removed resource. */}
+     }
+    }catch(Exception){/* The server folder may be offline. */}
+    finally{lock(Gate){
+     CommandNames=names.ToArray();
+     NextCommandScan=Now()+300000;
+     ScanningCommands=false;
+    }}
+   });
+  }
+  state["commandNames"]=CommandNames;
+  state["scanningCommands"]=ScanningCommands;
+ }
  static object ResourceCommands(string name){
   var dir=OwnResource(name)?Safe(Target):ResourceDir(name);
+  return ScanCommands(name,dir);
+ }
+ static D ScanCommands(string name,string dir){
   Must(Directory.Exists(dir)&&String.Equals(Path.GetFileName(dir),name,StringComparison.OrdinalIgnoreCase),"Resource unavailable");
   var commands=new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
   var keys=new SortedDictionary<string,string>(StringComparer.OrdinalIgnoreCase);

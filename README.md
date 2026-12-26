@@ -35,6 +35,23 @@ If an older updater reports local changes on an untouched older resource, back u
 | Remote staff | Use a modern browser over HTTPS. The in-game menu needs a connected VI:MP client and staff permissions. |
 | Linux, macOS and third-party hosting panels | No native installer in this Windows release. |
 
+## In-game controls
+
+**F11** opens or closes the menu by default. **Esc** closes the entire panel, including open dialogs. VxAdmin blocks pause while open on clients supporting VI:MP pause controls.
+
+| Xbox control | Action |
+| --- | --- |
+| LB + D-pad Left | Open the mini menu |
+| LB + D-pad Down | Open the full console |
+| LB + D-pad Up | Toggle noclip |
+| D-pad | Navigate. Left and Right cycle teleport destinations on the Teleport row. |
+| A / B | Select / go back |
+| Left stick / right stick | Move / aim during noclip on foot or as the driver |
+
+Staff permissions still apply. Controller support needs a VI:MP client with `GetGamepadButtons` and `GetGamepadAxes`. Older clients can use the keyboard. Text entry still needs a keyboard.
+
+**Resources** shows **Commands** only when the local scan finds a command. Dynamically registered commands may be missed. Refresh to rescan after editing a script.
+
 ## What you can manage
 
 - View the console, schedule restarts, send announcements and control time and weather.
