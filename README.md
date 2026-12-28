@@ -1,20 +1,57 @@
 # VxAdmin for VI:MP
 
-Run a VI:MP server from a Windows PC or VPS. VxAdmin includes a browser panel, an F11 staff menu and an optional manager for multiple servers.
+Manage VI:MP servers on Windows or Debian with a browser panel, an F11 staff menu and optional Server Manager.
 
-## Installation
+## Which file should I download?
 
-1. Download **[VxAdmin-Windows.zip](https://github.com/BIGxMIGS/VxAdmin/releases/latest/download/VxAdmin-Windows.zip)**. The separate EXE is for the built-in updater.
-2. Extract the folder to a private, writable location such as **Documents\VxAdmin** or **C:\VxAdmin**. Avoid cloud sync.
-3. Open **Start VxAdmin.exe**, pick your language and choose a setup below.
-4. Copy the owner password from the launcher and sign in on the host PC. Keep the app open while the server runs. Use the same shortcut next time.
+Download **one installer** for the computer running your server.
+
+| Server computer | Download | Start with |
+| --- | --- | --- |
+| Windows PC or Windows Server | [Windows Installer v0.1.0](https://github.com/BIGxMIGS/VxAdmin/releases/download/v0.4.3/VxAdmin-Windows-Installer-v0.1.0.zip) | `Start VxAdmin.exe` |
+| Debian 12 x64 (Linux preview) | [Debian Installer v0.1.0](https://github.com/BIGxMIGS/VxAdmin/releases/download/v0.4.3/VxAdmin-Debian-Installer-v0.1.0.zip) | `Start VxAdmin.sh` |
+
+Both installers download and verify **VxAdmin v0.4.3** from GitHub on first launch and reuse the installed files afterwards. The installer has its own version. Skip the shared `VxAdmin-v0.4.3.zip` and GitHub's source archives.
+
+## Upgrading from v0.4.2 on Windows
+
+The old updater looks for an EXE. **Replace the launcher manually once.**
+
+1. Stop every game, close VxAdmin and back up your entire VxAdmin folder and any externally linked games.
+2. Download the **Windows Installer** above and extract it to a temporary folder.
+3. Open the extracted `VxAdmin` folder. Copy `Start VxAdmin.exe`, `READ ME.txt` and `LICENSE.md` into your **existing** VxAdmin folder, replacing those files. Keep `servers` and `VxAdmin Files` exactly where they are.
+4. Open the new EXE from that same folder using the same Windows account. It downloads the shared package and updates the paired resources. If setup asks you to create a new server, close it and check that the EXE sits beside your original `VxAdmin Files` folder.
+5. Check that the panel shows **v0.4.3** and your servers are listed, then start your games. The **Upgrade VxAdmin** wizard is for older BAT installations only.
+
+## New Windows installation
+
+1. Extract the installer to a private, writable folder such as `Documents\VxAdmin` or `C:\VxAdmin`.
+2. Open **Start VxAdmin.exe**, pick your language and choose a setup below.
+3. Copy the owner password from the launcher and sign in on the host PC. Keep the app open while the server runs. Use the same shortcut next time.
+
+## New Debian installation
+
+1. Extract the installer into your home folder so the launcher is at `~/VxAdmin/Start VxAdmin.sh`.
+2. Open a terminal as a regular user and run
+
+```sh
+cd ~/VxAdmin
+sh "Start VxAdmin.sh"
+```
+
+3. Approve missing packages and follow the prompts. Public games use an available TCP/UDP port. Check any separate router or VPS firewall.
+4. Open the local address printed in the terminal. Copy the login from the indicated `first-login.txt` before signing in. Keep the terminal open. Type `/exit` to stop.
+
+On a Debian VPS, use SSH forwarding to reach the private owner panel. The [installation guide](https://github.com/BIGxMIGS/VxAdmin/blob/main/INSTALLATION.md#debian-vps-access) shows how. Staff can use F11 in game.
+
+## Setup choices
 
 | Choice | When to use it |
 | --- | --- |
 | Single server | Start with one game and open its panel directly. Add Server Manager later in Settings. |
 | Multiple servers | Manage several games with individual channels, ports and staff roles. |
-| Existing server | Connect a stopped Windows VI:MP installation where it already lives. |
-| Upgrade VxAdmin | Move a supported BAT installation to the desktop launcher. Follow the backup steps below first. |
+| Existing server | Connect a stopped VI:MP installation where it already lives. |
+| Upgrade VxAdmin (Windows only) | Move a supported BAT installation to the desktop launcher. Follow the backup steps below first. |
 
 ## Moving from the BAT launcher
 
@@ -24,7 +61,7 @@ The owner panel and Server Manager now stay on the host. Old public owner links 
 
 ## Updating
 
-Stop all managed games. Check for updates in Start VxAdmin, Server Manager or the local owner panel. One launcher update covers all paired panels. VI:MP Stable and Beta are selected per game. Keep your backups.
+Stop all managed games. Check for updates in Start VxAdmin, Server Manager or the local owner panel. One VxAdmin update covers the shared panel, manager interface and enabled game resources. Keep your installer unless the release notes call for a new one. VI:MP Stable and Beta are selected per game. Keep your backups.
 
 [Setup, ports and recovery](INSTALLATION.md) · [Release notes](https://github.com/BIGxMIGS/VxAdmin/releases/latest)
 
@@ -34,8 +71,9 @@ Stop all managed games. Check for updates in Start VxAdmin, Server Manager or th
 | --- | --- |
 | 64-bit Windows desktop or Windows Server, including a Windows VPS | Desktop launcher with .NET Framework 4.8 and Windows PowerShell. No separate Node.js or Java installation. |
 | New or existing VI:MP Windows servers | Single and multi-server setups. Each server has its own staff access, game build and resource folder. |
-| Remote staff | Use a modern browser over HTTPS. The in-game menu needs a connected VI:MP client and staff permissions. |
-| Linux, macOS and third-party hosting panels | No native installer in this Windows release. |
+| Remote staff on Windows | Use a modern browser over HTTPS. The in-game menu needs a connected VI:MP client and staff permissions. |
+| Debian 12 x64 | Linux preview with a local owner panel and in-game staff access. |
+| macOS and third-party hosting panels | No native installer. |
 
 ## In-game controls
 
@@ -70,7 +108,7 @@ Open **Server.cfg → VI:MP options** to see settings for the installed build. E
 
 ## Building from source
 
-On 64-bit Windows with .NET Framework 4.8 and Python 3.11+, open the **desktop** directory and run **python -X utf8 build.py** then **python package.py**. The build uses shared sources in the VxAdmin directory. Its older BAT scripts are legacy files. Use the release ZIP for normal installation.
+See the [shared build guide](shared/README.md) for the installers and shared VxAdmin package.
 
 ## Contribute
 

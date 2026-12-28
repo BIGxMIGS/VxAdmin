@@ -1,0 +1,57 @@
+VxAdmin | Debian 12 x64 | Preview
+
+1. Extract the Debian installer into your home folder.
+   Start VxAdmin downloads the shared package from BIGxMIGS/VxAdmin on GitHub
+   the first time. Use the same launcher to reuse your installed version.
+2. Open a terminal as a regular user and run
+
+   cd ~/VxAdmin
+   sh "Start VxAdmin.sh"
+
+3. Approve missing packages. Choose a language, then choose your setup.
+   Single opens your normal VxAdmin. You can enable Server Manager in Settings.
+   Multiple opens Server Manager. Create the first server during setup and
+   use New server for the others. Click Server panel to open a game's VxAdmin.
+   Existing connects a backed-up, stopped Linux server. Choose the folder
+   containing vimp-server. Its server.cfg is backed up before pairing.
+
+4. Open the address printed by the launcher on the host. It normally uses
+   http://127.0.0.1:40125/ and picks a free port if that one is busy.
+   Save the owner login shown in VxAdmin Files/private/first-login.txt
+   before signing in. First login removes this file. Each additional panel
+   has a separate login file. The terminal prints its exact path.
+   Keep the private folder secret. Staff can use F11 with their roles.
+
+5. Keep the terminal open. Type /exit to stop everything. Reuse the same
+   launcher each time. Graphical sessions get an application shortcut.
+   Keep your installation in its original location.
+
+On a VPS run this on your own computer, replacing USER and HOST.
+If the launcher shows another panel port, replace both 40125 numbers.
+
+   ssh -N -L 40125:127.0.0.1:40125 USER@HOST
+
+Add another -L PORT:127.0.0.1:PORT before USER@HOST for each other
+panel port you need. Keep all panel and bridge ports private.
+
+New games live under servers. Local play is the default. Public play
+requests listing. VxAdmin chooses free ports, checks active UFW or a standard
+nftables input chain, and opens the public game port for TCP and UDP.
+If Linux asks, enter your password in the terminal. Check access in Settings
+or Server Manager. A VPS provider or router may need the same game port
+allowed separately. Existing servers retain their network settings. Removing a stopped secondary server keeps its files.
+
+Updates
+Each game has its own stable or beta preference and update schedule.
+The VxAdmin update applies to the manager, all panels and game resources.
+Automatic installs start off. Check for updates manually or opt in to
+install immediately or at restart. Immediate updates can disconnect players.
+Use Settings for shared updates and VI:MP Server Config for each game.
+If a local edit blocks an update, review it and retry. Backups are in
+the corresponding private/backups folder. Keep separate server backups.
+
+This preview uses the local owner panel. Public staff web access, trusted
+HTTPS and provider firewall setup are unavailable. Recheck firewall access
+from Settings or Server Manager with the launcher terminal open. Standard
+nftables rules are restored at launch. Custom restrictions stay in place.
+Setup prompts are English. Use a test installation first.

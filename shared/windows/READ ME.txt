@@ -1,0 +1,11 @@
+VxAdmin for Windows
+
+1. Extract the VxAdmin folder to Documents or C:\VxAdmin.
+2. Open Start VxAdmin.exe. The first launch needs internet to download the shared VxAdmin package from BIGxMIGS/VxAdmin on GitHub. Leave the ZIP download to the launcher.
+3. Choose your language and setup. Choose Single for one game, Multiple for Server Manager, Existing for a stopped VI:MP server, or Upgrade for a previous BAT installation.
+4. Keep the app open while playing. Use the same EXE or desktop shortcut next time. The installed package is reused.
+5. Check for VxAdmin updates in the launcher or local owner panel. Stop games before updating. The Windows installer has its own version.
+
+Already using the Windows EXE? Stop your games, close VxAdmin and back up your folder first. Replace the launcher and guide in that same folder. Keep VxAdmin Files and servers.
+
+The owner panel stays local. Enable staff web access only if needed. Public games may also require a router or VPS provider rule.

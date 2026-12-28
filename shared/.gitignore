@@ -1,0 +1,12 @@
+/windows/gen/
+/windows/*.exe
+/windows/*.png
+/windows/*.cjs
+/fleet/VxAdmin Files/manager/
+/fleet/VxAdmin Files/resource/
+/fleet/VxAdmin Files/permissions.cfg
+/fleet/VxAdmin Files/adapter.js
+/fleet/VxAdmin Files/*.dll
+/generated/
+/dist/
+__pycache__/
