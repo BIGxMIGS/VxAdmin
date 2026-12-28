@@ -89,7 +89,7 @@ function readQuota(q){
 function gitClock(){return gitInfo?gitInfo.clock+performance.now()-gitStart:Date.now()}
 function gitButton(el,scope,label,busy=false){
  if(!el)return
- const resume=['resources','catalog'].includes(scope)?0:gitInfo?.retry||0
+ const resume=['resources','catalog','server','node'].includes(scope)?0:gitInfo?.retry||0
  const wait=Math.ceil((Math.max(gitInfo?.[scope]||0,resume)-gitClock())/1000)
  el.dataset.gitScope=scope;el.dataset.gitLabel=label
  el.dataset.gitWait=wait>0&&!busy?'1':''
@@ -2619,7 +2619,7 @@ async function showConfig(){
    if(!list.isConnected||seq!==sequence)return
    options=data.options;recent=null
    source.innerHTML=(data.url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(data.url)+'">'+esc(data.source)+'</a>':esc(data.source))+' · '+options.length+tr(" examples")
-   if(!options.length)source.textContent=tr("No matching example available. Check GitHub access and the installed version.")
+   if(!options.length)source.textContent=tr("No matching example available. Check VI:MP access and the installed version.")
    if(doc)renderOptions()
    if($('#cfgCategory').value==='@recent')readHistory(refresh)
   }catch(e){source.textContent=systemMessage(e.message)}

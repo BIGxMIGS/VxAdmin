@@ -351,15 +351,11 @@ public static partial class BM {
  static string[] NodeFiles(){
   return Directory.GetDirectories(FleetRoot()).Where(x=>HexId(Path.GetFileName(x),32)).Select(x=>Safe(P(x,"node.json"))).Where(File.Exists).ToArray();
  }
- static void LinuxPackage(string root,string arch,out string version){
-  var release=(D)Api("VI-MP/VI-MP","releases/latest");
+ static void LinuxPackage(string root,string arch,out string version,bool beta=false){
+  var release=GameRelease(beta);
   string tag=release.S("tag_name");
-  Must(!release.B("draft")&&!release.B("prerelease")&&Regex.IsMatch(tag,@"\Av\d{1,6}\.\d{1,6}\.\d{1,6}\z"),"Expected a stable VI:MP release");
   string name="VI-MP-server-"+tag+"-linux-"+arch+".tar.gz",prefix=name.Substring(0,name.Length-7);
-  var asset=release.Rows("assets").FirstOrDefault(x=>x.S("name")==name);
-  Must(asset!=null&&Regex.IsMatch(asset.S("digest"),@"\Asha256:[a-fA-F0-9]{64}\z"),"No verified Linux release for "+arch);
-  var data=Download("https://github.com/VI-MP/VI-MP/releases/download/"+tag+"/"+name,140000000);
-  Must(("sha256:"+Hash(data)).Equals(asset.S("digest"),StringComparison.OrdinalIgnoreCase),"Linux release checksum mismatch");
+  var data=GameDownload(Release(release,name));
   string file=P(root,"release.tar.gz");Write(file,data);
   string tar=UnixHost?"/usr/bin/tar":P(Environment.SystemDirectory,"tar.exe");
   var listing=ExecFile(tar,new[]{"-tvzf",file},30000,"Cannot list VI:MP archive");
@@ -384,10 +380,10 @@ public static partial class BM {
   return Docker(15,"Image missing after build.","image","inspect","--format","{{.Id}}",tag);
  }
  static void WindowsPackage(string root,out string version){
-  var release=(D)Api("VI-MP/VI-MP","releases/latest");string tag=release.S("tag_name");
+  var release=GameRelease(false);string tag=release.S("tag_name");
   Must(!release.B("draft")&&!release.B("prerelease")&&Regex.IsMatch(tag,@"\Av\d{1,6}\.\d{1,6}\.\d{1,6}\z"),"Expected stable VI:MP version");
   string prefix="VI-MP-server-"+tag+"-win64/";
-  var bytes=Archive("VI-MP/VI-MP",Release(release,prefix.TrimEnd('/')+".zip"),140000000);
+  var bytes=GameDownload(Release(release,prefix.TrimEnd('/')+".zip"));
   using(var zip=new ZipArchive(new MemoryStream(bytes),ZipArchiveMode.Read)){
    long total=0;
    foreach(var entry in zip.Entries){

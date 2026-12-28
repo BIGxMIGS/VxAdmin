@@ -118,6 +118,7 @@ public static partial class BM{
     var fresh=NewProfile();Network(fresh,0,"",false);Save(Config,fresh);Begin();
     string version;var install=Folder(P(ServerDirectory(),"Downloaded test"));
     WindowsPackage(install,out version,argv[0]=="beta");
+    Must(CachedExample("v"+version)!="","fresh setup CFG cache missing");
     var src=File.ReadAllText(P(install,"server","server.cfg"));
     Must(src.Contains("endpoint_add_udp \"0.0.0.0:7788\"")&&src.Contains("endpoint_add_tcp \"0.0.0.0:7788\""),"different endpoint defaults");
     Console.WriteLine("PASS verified download "+version);return 0;
@@ -148,7 +149,7 @@ public static partial class BM{
     string id=Attach(name,root);Must(File.ReadAllText(P(data,"server.cfg")).StartsWith(before));
     Must(File.Exists(P(data,"resources","VxAdmin","ui","app.js")));
     f.Dashboard();Shot(f,"manager");
-    lock(DesktopLock){var savedRelease=desktopRelease;var priorCheck=desktopChecking;desktopChecking=false;desktopRelease=O("tag","v0.4.2");f.Dashboard();Shot(f,"offered");desktopRelease=savedRelease;desktopChecking=priorCheck;}
+    lock(DesktopLock){var savedRelease=desktopRelease;var priorCheck=desktopChecking;desktopChecking=false;desktopRelease=O("tag","v0.4.3");f.Dashboard();Shot(f,"offered");desktopRelease=savedRelease;desktopChecking=priorCheck;}
     Must(System.Threading.SpinWait.SpinUntil(()=>!CallNode(id,O("action","summary")).B("busy"),90000),"start busy");
     CallNode(id,O("action","power","op","start"));
     Must(CallNode(id,O("action","summary")).B("running"),"start");
@@ -156,8 +157,8 @@ public static partial class BM{
     CallNode(id,O("action","power","op","stop"));
     Must(!CallNode(id,O("action","summary")).B("running"),"stop");
     string pass=Secret(id);
-    Must(ReadDesktopRelease(new System.Collections.Generic.List<object>{O("tag_name","v0.4.2","assets",new System.Collections.Generic.List<object>{O("name","VxAdmin.zip")})})==null,"reject BAT ZIP");
-    Must(ReadDesktopRelease(new System.Collections.Generic.List<object>{O("tag_name","v0.4.2","assets",new System.Collections.Generic.List<object>{O("name","Start-VxAdmin.exe","digest","sha256:"+new string('a',64))})}).S("tag")=="v0.4.2","desktop release");
+    Must(ReadDesktopRelease(new System.Collections.Generic.List<object>{O("tag_name","v0.4.3","assets",new System.Collections.Generic.List<object>{O("name","VxAdmin.zip")})})==null,"reject BAT ZIP");
+    Must(ReadDesktopRelease(new System.Collections.Generic.List<object>{O("tag_name","v0.4.3","assets",new System.Collections.Generic.List<object>{O("name","Start-VxAdmin.exe","digest","sha256:"+new string('a',64))})}).S("tag")=="v0.4.3","desktop release");
     Must(!Multiple()&&Landing()=="/manage/"+id+"/","single");
     Post(true,O("op","fleetList"),400);
     AddShortcut(Application.ExecutablePath,Priv);Must(File.Exists(P(Priv,"Start VxAdmin.lnk")));

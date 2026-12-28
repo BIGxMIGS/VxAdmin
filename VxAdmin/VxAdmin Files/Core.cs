@@ -23,7 +23,7 @@ using L=System.Collections.Generic.List<object>;
 using Map=System.Collections.Generic.Dictionary<string,string>;
 public static partial class BM {
 
- const string Version="0.4.1", Repo="BIGxMIGS/VxAdmin";
+ const string Version="0.4.2", Repo="BIGxMIGS/VxAdmin";
  static readonly Encoding U=new UTF8Encoding(false,true);
  static readonly object Gate=new object();
  static string Home,Priv,Config,StateFile,Root,Data,Target,Exe,Origin,Key,Template,Manager,Instance=Token();
@@ -320,10 +320,10 @@ static readonly string[] Locales={"en","es","de","ru","fr","pt","it","pl","nl"};
  }
  static string Ask(string prompt){Console.Write(T(prompt)+" ");return (Console.ReadLine()??"").Trim().Trim('"');}
  static void WindowsPackage(string root,out string version){
-  var release=(D)Api("VI-MP/VI-MP","releases/latest");string tag=release.S("tag_name");
+  var release=GameRelease(false);string tag=release.S("tag_name");
   Must(!release.B("draft")&&!release.B("prerelease")&&Regex.IsMatch(tag,@"\Av\d{1,6}\.\d{1,6}\.\d{1,6}\z"),"Expected stable VI:MP version");
   string prefix="VI-MP-server-"+tag+"-win64/";
-  var bytes=Archive("VI-MP/VI-MP",Release(release,prefix.TrimEnd('/')+".zip"),140000000);
+  var bytes=GameDownload(Release(release,prefix.TrimEnd('/')+".zip"));
   using(var zip=new ZipArchive(new MemoryStream(bytes),ZipArchiveMode.Read)){
    long total=0;
    foreach(var entry in zip.Entries){
@@ -700,7 +700,7 @@ static void SyncPairedResource(){
  }
 
  static void Upgrade032(){
-  if(LegacyLayout||Version!="0.4.1")return;
+  if(LegacyLayout||Version!="0.4.2")return;
   var manifest=Safe(P(Target,"fxmanifest.lua"));
   if(!File.Exists(manifest)||!File.ReadAllText(manifest,U).Contains("version '0.3.2'"))return;
   CheckExistingStopped();

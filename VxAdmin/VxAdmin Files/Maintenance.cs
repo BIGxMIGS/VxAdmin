@@ -26,7 +26,7 @@ public static partial class BM {
  static D ServerRelease=new D(),PanelRelease=new D();
  static string ServerNote="Checking GitHub…",PanelNote="Checking GitHub…";
  // Fallback snapshot of published tags. Normal version checks refresh this list.
- static volatile string[] GuideTags="v0.3.10-beta.2 v0.3.10-beta.1 v0.3.9 v0.3.9-beta.3 v0.3.9-beta.2 v0.3.9-beta.1 v0.3.8 v0.3.8-beta.2 v0.3.8-beta.1 v0.3.7 v0.3.7-beta.2 v0.3.7-beta.1 v0.3.6 v0.3.6-beta.6 v0.3.6-beta.5 v0.3.6-beta.4 v0.3.6-beta.3 v0.3.6-beta.2 v0.3.6-beta.1 v0.3.5 v0.3.5-beta.9 v0.3.5-beta.8 v0.3.5-beta.7 v0.3.5-beta.6 v0.3.5-beta.4 v0.3.5-beta.3 v0.3.5-beta.2 v0.3.5-beta.1 v0.3.4 v0.3.4-beta.3".Split(' ');
+ static volatile string[] GuideTags="v0.4.0 v0.3.10-beta.2 v0.3.10-beta.1 v0.3.9 v0.3.9-beta.3 v0.3.9-beta.2 v0.3.9-beta.1 v0.3.8 v0.3.8-beta.2 v0.3.8-beta.1 v0.3.7 v0.3.7-beta.2 v0.3.7-beta.1 v0.3.6 v0.3.6-beta.6 v0.3.6-beta.5 v0.3.6-beta.4 v0.3.6-beta.3 v0.3.6-beta.2 v0.3.6-beta.1 v0.3.5 v0.3.5-beta.9 v0.3.5-beta.8 v0.3.5-beta.7 v0.3.5-beta.6 v0.3.5-beta.4 v0.3.5-beta.3 v0.3.5-beta.2 v0.3.5-beta.1 v0.3.4 v0.3.4-beta.3".Split(' ');
  static long CheckedAt;
  static bool CheckingVersions;
  const string TagPattern=@"^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:-beta\.(\d{1,6}))?$";
@@ -479,18 +479,16 @@ public static partial class BM {
   CheckingVersions=true;
   try{
    if(target!="panel")try{ServerRelease=new D();
-    var list=((L)Api("VI-MP/VI-MP","releases?per_page=30")).Cast<D>();
-    foreach(var item in list)RememberGameAsset(item);
-    var known=list.Where(x=>!x.B("draft")&&Regex.IsMatch(x.S("tag_name"),TagPattern)).Select(x=>x.S("tag_name")).ToArray();
-    if(known.Length>0)GuideTags=known;
-    var r=list.Where(x=>!x.B("draft")&&Regex.IsMatch(x.S("tag_name"),TagPattern)&&x.S("tag_name").StartsWith("v")&&(Channel()=="beta"||!x.B("prerelease")&&!x.S("tag_name").Contains("-"))).OrderByDescending(x=>Number(x.S("tag_name"))).FirstOrDefault();
-    Must(r!=null,"No eligible VI:MP version");string v=InstalledVersion(),tag=r.S("tag_name");
+    var r=GameRelease(Channel()=="beta");
+    var tag=r.S("tag_name");
+    var candidate=Release(r,"VI-MP-server-"+tag+"-win64.zip");
+    RememberGameAsset(r);
+    GuideTags=new[]{tag}.Concat(GuideTags).Distinct().Take(30).ToArray();
+    string v=InstalledVersion();
     if(v=="")ServerNote="Start VI:MP to detect its version.";
     else if(Number(tag)<=Number(v))ServerNote="Up to date · "+tag;
     else{
-     string name="VI-MP-server-"+tag+"-win64.zip";
-     if(!r.Rows("assets").Any(x=>x.S("name")==name))name="VI-MP-"+tag+"-windows-x64.zip";
-     ServerRelease=Release(r,name);ServerNote="Update available · "+tag;
+     ServerRelease=candidate;ServerNote="Update available · "+tag;
     }
    }catch(Exception e){ServerNote=e.Message;}
    if(target!="server"&&!WorkerMode())try{
@@ -542,8 +540,56 @@ public static partial class BM {
   if(!File.Exists(path))return "";
   using(var stream=File.OpenRead(path))using(var sha=SHA256.Create())return Hex(sha.ComputeHash(stream));
  }
- // Cache metadata only. Always verify the package bytes against GitHub's digest.
- static readonly Dictionary<string,D> GameAssets=new Dictionary<string,D>();
+ const string GameOrigin="https://updates.vimp.app";
+ static byte[] GameFetch(string path,int max){
+  var uri=new Uri(GameOrigin+path);
+  for(int i=0;i<4;i++){
+   var req=(HttpWebRequest)WebRequest.Create(uri);
+   req.AllowAutoRedirect=false;req.Timeout=25000;req.ReadWriteTimeout=25000;
+   req.UserAgent="VxAdmin/"+Version;
+   req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
+   try{
+    using(var res=(HttpWebResponse)req.GetResponse()){
+     int status=(int)res.StatusCode;
+     if(status==301||status==302||status==303||status==307||status==308){
+      // Historical VI:MP downloads may still point to the original release assets.
+      var next=new Uri(uri,res.Headers["Location"]??"");
+      Must(path.StartsWith("/download/")&&next.Scheme=="https"&&next.IsDefaultPort&&next.UserInfo==""&&
+       (next.Host=="updates.vimp.app"||next.Host=="github.com"&&next.AbsolutePath=="/VI-MP/VI-MP/releases"+path||
+        uri.Host=="github.com"&&next.Host=="release-assets.githubusercontent.com"),"Unexpected VI:MP download redirect");
+      uri=next;continue;
+     }
+     Must(status==200&&res.ContentLength<=max,"Invalid VI:MP response");
+     using(var stream=res.GetResponseStream())return Bounded(stream,max);
+    }
+   }catch(WebException e){
+    using(var res=e.Response as HttpWebResponse)throw new Notice(res==null?"VI:MP update service unavailable":"VI:MP update service HTTP "+(int)res.StatusCode);
+   }
+  }
+  throw new Notice("Too many VI:MP redirects");
+ }
+ static D GameRelease(bool beta){
+  var release=(D)Parse(U.GetString(GameFetch("/v1/latest/"+(beta?"beta":"stable"),2000000)));
+  var tag=release.S("tag_name");
+  Must(!release.B("draft")&&Regex.IsMatch(tag,@"\Av\d{1,6}\.\d{1,6}\.\d{1,6}(-beta\.\d{1,6})?\z")&&
+       (beta||!release.B("prerelease")&&!tag.Contains("-")),"Unexpected VI:MP release");
+  foreach(var a in release.Rows("assets").Where(x=>x.S("name").StartsWith("VI-MP-server-"))){
+   Must(a.S("browser_download_url")==GameOrigin+"/download/"+tag+"/"+a.S("name"),"Unexpected VI:MP server URL");
+   a["digest"]=a.S("digest").ToLowerInvariant();
+  }
+  return release;
+ }
+ static byte[] GameDownload(D asset){
+  var tag=asset.S("tag");var name=asset.S("name");
+  Must(Regex.IsMatch(tag,TagPattern)&&tag.StartsWith("v")&&!tag.Contains("\n")&&
+    new[]{"win64.zip","linux-x64.tar.gz","linux-arm64.tar.gz"}.Any(suffix=>name=="VI-MP-server-"+tag+"-"+suffix),"Unexpected VI:MP server file");
+  var bytes=GameFetch("/download/"+tag+"/"+name,140000000);
+  Must(Hash(bytes)==asset.S("digest"),"VI:MP server checksum mismatch");
+  if(name.EndsWith("-win64.zip"))CacheExample(tag,bytes);
+  return bytes;
+ }
+ // Cache metadata only. Verify every download before reading the archive.
+ static readonly System.Collections.Concurrent.ConcurrentDictionary<string,D> GameAssets=new System.Collections.Concurrent.ConcurrentDictionary<string,D>();
  static void RememberGameAsset(D item){
   var tag=item.S("tag_name");
   if(item.B("draft")||!Regex.IsMatch(tag,TagPattern)||!tag.StartsWith("v"))return;
@@ -556,17 +602,25 @@ public static partial class BM {
   var tag="v"+version.TrimStart('v');
   D cached;
   if(GameAssets.TryGetValue(tag,out cached)&&cached.N("expires")>Now())return cached;
-  var r=(D)Api("VI-MP/VI-MP","releases/tags/"+tag);
-  RememberGameAsset(r);
-  Must(!r.B("draft")&&r.S("tag_name")==tag,"Unexpected server version");
-  return Release(r,"VI-MP-server-"+tag+"-win64.zip");
+  Must(!tag.Contains("\n"),"Invalid VI:MP version");
+  // A verify request can arrive before the background channel check.
+  var current=GameRelease(tag.Contains("-beta."));
+  if(current.S("tag_name")==tag){
+   RememberGameAsset(current);
+   return Release(current,"VI-MP-server-"+tag+"-win64.zip");
+  }
+  var name="VI-MP-server-"+tag+"-win64.zip";
+  var sums=U.GetString(GameFetch("/download/"+tag+"/SHA256SUMS.txt",2000000));
+  var match=Regex.Match(sums,@"(?im)^([a-f0-9]{64})[ \t]+\*?"+Regex.Escape(name)+@"\r?$");
+  Must(match.Success,"No verified checksum for VI:MP "+tag);
+  return GameAssets[tag]=O("tag",tag,"name",name,"digest",match.Groups[1].Value.ToLowerInvariant(),"expires",Now()+21600000);
  }
  static Dictionary<string,byte[]> GameArchive(D asset){
   var name="VI-MP-server-"+asset.S("tag")+"-win64";
   Must(asset.S("name")==name+".zip","Unsupported Windows package");
   var files=new Dictionary<string,byte[]>(StringComparer.OrdinalIgnoreCase);
   long total=0;
-  using(var zip=new ZipArchive(new MemoryStream(Archive("VI-MP/VI-MP",asset,140000000)),ZipArchiveMode.Read)){
+  using(var zip=new ZipArchive(new MemoryStream(GameDownload(asset)),ZipArchiveMode.Read)){
    foreach(var e in zip.Entries){
     if(e.FullName.EndsWith("/"))continue;
     Must(e.FullName.StartsWith(name+"/",StringComparison.Ordinal),"Unexpected archive root");
@@ -586,6 +640,7 @@ public static partial class BM {
   return files;
  }
  static bool GameProtected(string name){
+  if(name.Equals("server.cfg.example",StringComparison.OrdinalIgnoreCase))return true;
   if(Regex.IsMatch(name,@"(?i)^(private|server-updates|servers|VxAdmin Files|VI-MP)(/|$)|(^|/)(VxAdmin|VxConsole|bm_console|jdm_admin|bridge\.json|\.git|\.env[^/]*|data|logs?|cache|storage|database|secrets?|credentials?|backups?)(/|$)|\.(cfg|ini|sqlite\d?|sql|db|pem|pfx|key|toml|ya?ml)$"))return true;
   if(!name.StartsWith("cs/",StringComparison.OrdinalIgnoreCase)&&Regex.IsMatch(name,@"(?i)config|settings|\.env|secret|credential"))return true;
   var path=name.Split('/');
@@ -606,9 +661,13 @@ public static partial class BM {
    if(GameProtected(name)||!server&&!String.Equals(Data,Root,StringComparison.OrdinalIgnoreCase)&&dest.StartsWith(Data.TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase)){
     result.Add(new GameFile{Name=name,Status="protected"});continue;
    }
-   var before=DiskDigest(dest);var after=Hash(pair.Value);byte[] old;
-   bool known=previous.TryGetValue(name,out old);
-   string status=before==after?"same":before==""?(repair||!known?"missing":"removed"):known&&before==Hash(old)?"update":"local";
+   var before=DiskDigest(dest);var after=Hash(pair.Value);byte[] old=null;
+   bool known=previous!=null&&previous.TryGetValue(name,out old);
+   string status;
+   if(before==after)status="same";
+   else if(previous==null)status=before==""?"removed":"local";
+   else if(before=="")status=repair||!known?"missing":"removed";
+   else status=known&&before==Hash(old)?"update":"local";
    result.Add(new GameFile{Name=name,Status=status,Before=before,After=after,Content=pair.Value,Path=dest});
   }
   return result;
@@ -661,7 +720,12 @@ public static partial class BM {
   var tag=asset.S("tag");
   Must(tag!=""&&(repair||tag==a.S("tag")&&Number(tag)>Number(current)),"Check for updates again");
   var target=GameArchive(asset);
-  var previous=repair?target:GameArchive(GameAsset(current));
+  var previous=target;
+  if(!repair)try{previous=GameArchive(GameAsset(current));}
+  catch(Notice){
+   // Unknown baseline: every difference needs explicit review, even an absent file.
+   previous=null;
+  }
   var files=GameDiff(target,previous,repair);
   var changes=files.Where(f=>f.Status!="same"&&f.Status!="protected").ToArray();
   var review=Hash(Json(new object[]{Root,Data,current,tag,metaBefore,started,running,repair,files.Select(f=>new[]{f.Name,f.Before,f.After,f.Status}).ToArray()}));

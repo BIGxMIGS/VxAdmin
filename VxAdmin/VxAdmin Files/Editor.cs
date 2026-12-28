@@ -73,18 +73,53 @@ public static partial class BM {
  }
  static D Guide;
  static long GuideExpires;
+ static string ExampleDir(){return Safe(P(GitPrivate(),"cfg-examples"));}
+ static string ExampleFile(string tag){
+  Must(Regex.IsMatch(tag,TagPattern)&&tag.StartsWith("v")&&!tag.Contains("\n"),"Invalid example version");
+  return Safe(P(ExampleDir(),tag+".json"));
+ }
+ static string CachedExample(string tag){
+  try{
+   string file=ExampleFile(tag);
+   if(!File.Exists(file)||new FileInfo(file).Length>3200000)return "";
+   var entry=Read(file);var text=entry.S("example");
+   if(entry.S("tag")==tag&&Hash(text)==entry.S("hash")&&ParseGuide(text).Count>0)return text;
+  }catch(Exception){}
+  return "";
+ }
+ // The cache only receives the stock example from a verified server archive.
+ static void CacheExample(string tag,byte[] bytes){
+  try{
+   if(CachedExample(tag)!="")return;
+   using(var zip=new ZipArchive(new MemoryStream(bytes),ZipArchiveMode.Read)){
+    var entry=zip.GetEntry("VI-MP-server-"+tag+"-win64/server.cfg.example");
+    if(entry==null||entry.Length>500000)return;
+    string text;
+    using(var stream=entry.Open())text=U.GetString(Bounded(stream,500000)).TrimStart('\ufeff');
+    if(ParseGuide(text).Count==0)return;
+    Folder(ExampleDir());
+    Save(ExampleFile(tag),O("tag",tag,"example",text,"hash",Hash(text)));
+   }
+  }catch(Exception){/* A missing example must not prevent server setup. */}
+ }
+ static string OfficialExample(string tag){
+  var cached=CachedExample(tag);
+  if(cached!="")return cached;
+  try{GameDownload(GameAsset(tag));}catch(Exception){return "";}
+  return CachedExample(tag);
+ }
  static D Options(bool refresh){
   string version=InstalledVersion();
   if(!refresh&&Guide!=null&&Now()<GuideExpires&&Guide.S("version")==version)return Guide;
-  string example="",source="Unavailable",url="";
-  if(version!="")try{
-   string rel="VI-MP/VI-MP/v"+version+"/packaging/server.cfg.example";
-   example=U.GetString(Download("https://raw.githubusercontent.com/"+rel,500000));
-   url="https://github.com/VI-MP/VI-MP/blob/v"+version+"/packaging/server.cfg.example";source="GitHub · v"+version;
-  }catch{}
-  string f=Safe(P(Root,"server.cfg.example"));
-  if(example==""&&File.Exists(f)&&new FileInfo(f).Length<=500000){example=File.ReadAllText(f);source="Local server.cfg.example · version unverified";}
-  GuideExpires=Now()+(url==""?60000:21600000);Guide=O("version",version,"source",source,"url",url,"options",ParseGuide(example));return Guide;
+  string example=version==""?"":OfficialExample("v"+version);
+  bool verified=example!="";
+  string source=verified?"VI:MP · v"+version:"Unavailable";
+  if(!verified){
+   string f=Safe(P(Root,"server.cfg.example"));
+   if(File.Exists(f)&&new FileInfo(f).Length<=500000){example=File.ReadAllText(f);source="Local server.cfg.example · version unverified";}
+  }
+  GuideExpires=Now()+(verified?21600000:60000);
+  Guide=O("version",version,"source",source,"url","","verified",verified,"options",ParseGuide(example));return Guide;
  }
  static L ParseGuide(string example){
   var options=new L();string section="General",notes="",prior="";var seen=new HashSet<string>();
@@ -117,25 +152,28 @@ public static partial class BM {
  static D RecentGuide(bool refresh){
   var current=Options(refresh);
   string tag="v"+current.S("version");
-  Must(current.S("url")!="","Release history unavailable");
+  Must(current.B("verified"),"Release history unavailable");
   if(!refresh&&Recent!=null&&Recent.S("tag")==tag&&Now()<RecentUntil)return Recent;
   // Compare against stable milestones to avoid counting each preview as a release.
-  var tags=GuideTags;
-  Must(tags.Contains(tag),"Release history unavailable");
-  var previous=tags.Where(t=>Number(t)<Number(tag)&&!t.Contains("-")).Distinct().OrderByDescending(t=>Number(t)).Take(3).ToArray();
-  Must(previous.Length==3,"Release history unavailable");
+  var cached=Directory.GetFiles(ExampleDir(),"v*.json").Select(Path.GetFileNameWithoutExtension);
+  var previous=GuideTags.Concat(cached).Where(t=>Regex.IsMatch(t,TagPattern)&&!t.Contains("-")&&Number(t)<Number(tag))
+   .Distinct().OrderByDescending(t=>Number(t)).Take(3).ToArray();
+  int compared=0;
   var result=new D();
   var keys=new HashSet<string>(current.Rows("options").Select(OptionKey),StringComparer.OrdinalIgnoreCase);
   var next=tag;
   foreach(var prior in previous){
-   var text=U.GetString(Download("https://raw.githubusercontent.com/VI-MP/VI-MP/"+prior+"/packaging/server.cfg.example",500000));
+   var text=OfficialExample(prior);
+   if(text=="")break;
+   compared++;
    var priorKeys=new HashSet<string>(ParseGuide(text).Cast<D>().Select(OptionKey),StringComparer.OrdinalIgnoreCase);
    Must(priorKeys.Count>0,"Release history unavailable");
    foreach(var o in current.Rows("options"))if(keys.Contains(OptionKey(o))&&!priorKeys.Contains(OptionKey(o)))result[o.S("cmd")]=next;
    keys.IntersectWith(priorKeys);next=prior;
   }
-  RecentUntil=Now()+21600000;
-  Recent=O("tag",tag,"from",previous[1],"added",result);
+  Must(compared>0,"Release history unavailable");
+  RecentUntil=Now()+(compared==3?21600000:60000);
+  Recent=O("tag",tag,"from",previous[compared-1],"added",result);
   return Recent;
  }
 

@@ -11,11 +11,6 @@ public static partial class BM {
  static string FirstNode(){var a=NodeFiles();return a.Length==1?Read(a[0]).S("id"):"";}
  static string Landing(){var id=FirstNode();return !Multiple()&&HexId(id,32)?"/manage/"+id+"/":"/";}
  static bool ReadyWeb(){return issue==""&&(C.B("direct")||C.B("tunnel"));}
- static D GameRelease(bool beta){
-  if(!beta)return (D)Api("VI-MP/VI-MP","releases/latest");
-  var r=((L)Api("VI-MP/VI-MP","releases?per_page=30")).OfType<D>().Where(x=>!x.B("draft")&&Regex.IsMatch(x.S("tag_name"),@"^v\d{1,6}\.\d{1,6}\.\d{1,6}-beta\.\d{1,6}$")).OrderByDescending(x=>Number(x.S("tag_name"))).FirstOrDefault();
-  Must(r!=null,"No Windows beta found. Choose Stable or try again.");return r;
- }
  static readonly object DesktopLock=new object();
  static D desktopRelease;
  static long desktopChecked;

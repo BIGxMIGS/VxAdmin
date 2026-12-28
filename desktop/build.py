@@ -202,9 +202,8 @@ for worker in (True,False):
   if not worker and n=='Host':
    s=cut(s,"static void WindowsPackage(", '  string prefix="VI-MP-server-"+tag+"-win64/',r"""static void WindowsPackage(string root,out string version,bool beta=false){
   var release=GameRelease(beta);string tag=release.S("tag_name");
-  Must(!release.B("draft")&&(beta||!release.B("prerelease"))&&Regex.IsMatch(tag,beta?@"^v\d{1,6}\.\d{1,6}\.\d{1,6}-beta\.\d{1,6}$":@"^v\d{1,6}\.\d{1,6}\.\d{1,6}$"),"Unexpected VI:MP release");
 """)
-   s=replace(s,'bool publish,bool firewall){','bool publish,bool firewall,bool beta=false){').replace('WindowsPackage(root,out version);','WindowsPackage(root,out version,beta);').replace('ProvisionServer(name,port,cpu,ram,publish,true);','ProvisionServer(name,port,cpu,ram,publish,true,a.S("channel")=="beta");')
+   s=replace(s,'bool publish,bool firewall){','bool publish,bool firewall,bool beta=false){').replace('WindowsPackage(root,out version);','WindowsPackage(root,out version,beta);').replace('LinuxPackage(root,arch,out version);','LinuxPackage(root,arch,out version,beta);').replace('ProvisionServer(name,port,cpu,ram,publish,true);','ProvisionServer(name,port,cpu,ram,publish,true,a.S("channel")=="beta");')
    s=replace(s,'bool firewall,bool beta=false){','bool firewall,bool beta=false,string gameIP=""){')
    s=replace(s,'bool publish=a.S("access")=="public";','bool publish=a.S("access")=="public";var gameIP=GameAddress(publish,a.S("gameIP"));')
    s=replace(s,'publish,true,a.S("channel")=="beta");','publish,true,a.S("channel")=="beta",gameIP);')

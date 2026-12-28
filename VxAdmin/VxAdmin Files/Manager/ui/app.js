@@ -25,7 +25,7 @@ function readQuota(q){
 function gitClock(){return gitInfo?gitInfo.clock+performance.now()-gitStart:Date.now()}
 function gitButton(el,scope,label,busy=false){
  if(!el)return
- const resume=['resources','catalog'].includes(scope)?0:gitInfo?.retry||0
+ const resume=['resources','catalog','server','node'].includes(scope)?0:gitInfo?.retry||0
  const wait=Math.ceil((Math.max(gitInfo?.[scope]||0,resume)-gitClock())/1000)
  el.dataset.gitScope=scope;el.dataset.gitLabel=label
  el.dataset.gitWait=wait>0&&!busy?'1':''
