@@ -2,13 +2,21 @@
 setlocal EnableExtensions DisableDelayedExpansion
 title VxAdmin
 pushd "%~dp0" || exit /b 1
-set "ps=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
-if exist "%SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe" set "ps=%SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+set "app=.\VxAdmin Files\Launcher\VxAdmin.Windows.exe"
+if not exist "%app%" (
+    echo VxAdmin.Windows.exe is missing. Extract the entire official ZIP before running setup.
+    pause
+    popd
+    exit /b 1
+)
 echo VxAdmin - Leave this window open. Close the setup app to shut down.
 :launch
-"%ps%" -NoLogo -NoProfile -STA -File ".\VxAdmin Files\Launcher\Start.ps1"
+"%app%"
 set "rc=%errorlevel%"
 if "%rc%"=="35" goto launch
-if not "%rc%"=="0" pause
+if not "%rc%"=="0" (
+    echo VxAdmin could not start or exited with an error. Code %rc%.
+    pause
+)
 popd
 exit /b %rc%

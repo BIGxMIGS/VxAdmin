@@ -28,14 +28,13 @@ for p in src.glob('*.cs'):
 base=Path('../desktop')
 exec(next(l for l in (base/'build.py').read_text(encoding='utf-8').splitlines() if l.startswith('csc=')))
 args=['/resource:'+str(base/'gen'/f)+','+key for f,key in [('translations.json','translations'),('stock.json','stock')]]
-dll=folder/'VxAdmin.Windows.dll'
-subprocess.run(csc+args+['/target:library','/win32icon:../desktop/vx.ico','/resource:../desktop/vx.ico,icon','/out:'+str(dll)]+files,check=True)
+app=folder/'VxAdmin.Windows.exe'
+subprocess.run(csc+args+['/target:exe','/main:BM','/win32icon:../desktop/vx.ico','/resource:../desktop/vx.ico,icon','/out:'+str(app)]+files,check=True)
 bat=out/'Start VxAdmin.bat'
 bat.write_bytes((d/bat.name).read_text().replace('\n','\r\n').encode())
-shutil.copyfile(d/'Start.ps1',folder/'Start.ps1')
 shutil.copyfile('../LICENSE.md',out/'LICENSE.md')
 shutil.copyfile(d/'READ ME.txt',out/'READ ME.txt')
-dest=Path('dist')/'VxAdmin-Windows-BAT-v0.1.0.zip'
-with zipfile.ZipFile(dest,'x',zipfile.ZIP_DEFLATED) as z:
- for f in [bat,folder/'Start.ps1',dll,out/'LICENSE.md',out/'READ ME.txt']:z.write(f,f.relative_to(d))
+dest=Path('dist')/'VxAdmin-Windows-BAT-v0.1.1.zip'
+with zipfile.ZipFile(dest,'w',zipfile.ZIP_DEFLATED) as z:
+ for f in [bat,app,out/'LICENSE.md',out/'READ ME.txt']:z.write(f,f.relative_to(d))
 print(dest,hashlib.sha256(dest.read_bytes()).hexdigest())

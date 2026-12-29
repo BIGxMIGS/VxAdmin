@@ -9,4 +9,5 @@ Use the same BAT next time. Stop games before applying panel updates.
 Already using the standard v0.4.x Windows installer? Stop all games and close the old launcher first. Back up your folder. Copy Start VxAdmin.bat and VxAdmin Files\Launcher into the same installation. Keep existing servers and private files. Never run both launchers at once.
 For an older v0.3.x BAT installation, extract into a fresh folder and use Upgrade VxAdmin.
 This public build does not include private VPS features.
-Windows policy must allow the included PowerShell script and .NET library to run.
+The BAT starts VxAdmin.Windows.exe directly. Setup does not need Start.ps1.
+If Windows blocks the app, keep security settings enabled and report the exact warning.

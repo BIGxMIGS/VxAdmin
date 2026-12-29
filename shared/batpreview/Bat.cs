@@ -18,7 +18,7 @@ public static partial class BM{
   File.Replace(backup,SharedPath(),Safe(P(dir,"failed.zip")));
   File.Delete(Marker());
  }
- public static int RunWindows(){
+ [STAThread] public static int Main(){
   Application.EnableVisualStyles();
   try{
    if(!OpenStorage(new string[0]))return 0;

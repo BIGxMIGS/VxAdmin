@@ -2,24 +2,24 @@
 
 ## Which file should I download?
 
-Download **one installer** for the computer running your server.
+On Windows, save **Start-VxAdmin.bat** in its own VxAdmin folder and double-click it. The BAT downloads the Windows .NET application once. No Start.ps1 is required. The manual ZIP is for computers without curl or tar.
 
 | Server computer | Download | Start with |
 | --- | --- | --- |
-| Windows PC or Windows Server | [Windows BAT Installer v0.1.0](https://github.com/BIGxMIGS/VxAdmin/releases/download/v0.4.4/VxAdmin-Windows-BAT-v0.1.0.zip) | `Start VxAdmin.bat` |
+| Windows PC or Windows Server | [Start-VxAdmin.bat](https://github.com/BIGxMIGS/VxAdmin/releases/download/v0.4.4/Start-VxAdmin.bat) or [manual ZIP v0.1.1](https://github.com/BIGxMIGS/VxAdmin/releases/download/v0.4.4/VxAdmin-Windows-BAT-v0.1.1.zip) | `Start-VxAdmin.bat` (ZIP users open `Start VxAdmin.bat`) |
 | Debian 12 x64 (Linux preview) | [Debian Installer v0.1.0](https://github.com/BIGxMIGS/VxAdmin/releases/download/v0.4.4/VxAdmin-Debian-Installer-v0.1.0.zip) | `Start VxAdmin.sh` |
 
 Both installers download and verify **VxAdmin v0.4.4** from GitHub on first launch and reuse the installed files afterwards. The installer has its own version. Skip the shared `VxAdmin-v0.4.4.zip` and GitHub's source archives.
 
-## Switching from the Windows EXE (v0.4.2 or v0.4.3)
+## Upgrading an existing Windows v0.4.x installation
 
 1. Stop all games, close VxAdmin and back up your installation and linked servers.
-2. Extract the Windows BAT installer separately. Copy **Start VxAdmin.bat**, **READ ME.txt** and **LICENSE.md** into your existing VxAdmin folder.
+2. Extract the manual Windows ZIP v0.1.1 separately. Copy **Start VxAdmin.bat**, **READ ME.txt** and **LICENSE.md** into your existing VxAdmin folder.
 3. Copy the **Launcher** subfolder from the extracted **VxAdmin Files** into your existing **VxAdmin Files** folder. Keep your servers and private data in place.
 4. Run **Start VxAdmin.bat** with the same Windows account. Retire the old EXE shortcut. If prompted to create a new server, close setup and check the folder location.
 5. Check for panel updates and confirm v0.4.4 before starting games. A panel update alone does not switch launchers.
 
-## New Windows installation
+## Manual Windows ZIP installation
 
 1. Extract the installer to a private, writable folder such as `Documents\VxAdmin` or `C:\VxAdmin`.
 2. Open **Start VxAdmin.bat**, pick your language and choose a setup below.
