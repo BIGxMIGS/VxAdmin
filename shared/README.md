@@ -13,10 +13,11 @@ On Windows use Python 3, Node.js and the .NET Framework compiler. From this fold
 ```
 python ../desktop/build.py
 python buildfleet.py
-python packagefleet.py 0.4.3
+python packagefleet.py 0.4.4
 python winpack.py
+python batpreview/build.py
 ```
 
-The first step generates sources and web assets. Only distribute the three matching ZIPs in shared/dist. Never publish the intermediate desktop EXE or fixture.zip. Check that the version argument matches the tag. The installer version is independent of the package version.
+The first step generates sources and web assets. Distribute only the Windows BAT, Debian and versioned shared ZIPs in shared/dist. Skip the Windows EXE installer ZIP. Never publish the intermediate desktop EXE or fixture.zip. Check that the version argument matches the tag. The installer version is independent of the package version.
 
 For the 0.4.2 to 0.4.3 regression fixture run packagefleet.py 0.4.2, then verifyshared.py and wintrial.py. The full Windows browser suite also requires Playwright, Edge and the historical BAT archive in the external test workspace. Run tests in an isolated folder with no live servers.

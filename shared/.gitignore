@@ -10,3 +10,7 @@
 /generated/
 /dist/
 __pycache__/
+/batpreview/*.cs
+!/batpreview/Bat.cs
+/batpreview/VxAdmin/
+/batpreview/test*.txt

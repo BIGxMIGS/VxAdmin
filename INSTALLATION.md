@@ -6,26 +6,24 @@ Download **one installer** for the computer running your server.
 
 | Server computer | Download | Start with |
 | --- | --- | --- |
-| Windows PC or Windows Server | [Windows Installer v0.1.0](https://github.com/BIGxMIGS/VxAdmin/releases/download/v0.4.3/VxAdmin-Windows-Installer-v0.1.0.zip) | `Start VxAdmin.exe` |
-| Debian 12 x64 (Linux preview) | [Debian Installer v0.1.0](https://github.com/BIGxMIGS/VxAdmin/releases/download/v0.4.3/VxAdmin-Debian-Installer-v0.1.0.zip) | `Start VxAdmin.sh` |
+| Windows PC or Windows Server | [Windows BAT Installer v0.1.0](https://github.com/BIGxMIGS/VxAdmin/releases/download/v0.4.4/VxAdmin-Windows-BAT-v0.1.0.zip) | `Start VxAdmin.bat` |
+| Debian 12 x64 (Linux preview) | [Debian Installer v0.1.0](https://github.com/BIGxMIGS/VxAdmin/releases/download/v0.4.4/VxAdmin-Debian-Installer-v0.1.0.zip) | `Start VxAdmin.sh` |
 
-Both installers download and verify **VxAdmin v0.4.3** from GitHub on first launch and reuse the installed files afterwards. The installer has its own version. Skip the shared `VxAdmin-v0.4.3.zip` and GitHub's source archives.
+Both installers download and verify **VxAdmin v0.4.4** from GitHub on first launch and reuse the installed files afterwards. The installer has its own version. Skip the shared `VxAdmin-v0.4.4.zip` and GitHub's source archives.
 
-## Upgrading from v0.4.2 on Windows
+## Switching from the Windows EXE (v0.4.2 or v0.4.3)
 
-The old updater looks for an EXE. **Replace the launcher manually once.**
-
-1. Stop every game, close VxAdmin and back up your entire VxAdmin folder and any externally linked games.
-2. Download the **Windows Installer** above and extract it to a temporary folder.
-3. Open the extracted `VxAdmin` folder. Copy `Start VxAdmin.exe`, `READ ME.txt` and `LICENSE.md` into your **existing** VxAdmin folder, replacing those files. Keep `servers` and `VxAdmin Files` exactly where they are.
-4. Open the new EXE from that same folder using the same Windows account. It downloads the shared package and updates the paired resources. If setup asks you to create a new server, close it and check that the EXE sits beside your original `VxAdmin Files` folder.
-5. Check that the panel shows **v0.4.3** and your servers are listed, then start your games. The **Upgrade VxAdmin** wizard is for older BAT installations only.
+1. Stop all games, close VxAdmin and back up your installation and linked servers.
+2. Extract the Windows BAT installer separately. Copy **Start VxAdmin.bat**, **READ ME.txt** and **LICENSE.md** into your existing VxAdmin folder.
+3. Copy the **Launcher** subfolder from the extracted **VxAdmin Files** into your existing **VxAdmin Files** folder. Keep your servers and private data in place.
+4. Run **Start VxAdmin.bat** with the same Windows account. Retire the old EXE shortcut. If prompted to create a new server, close setup and check the folder location.
+5. Check for panel updates and confirm v0.4.4 before starting games. A panel update alone does not switch launchers.
 
 ## New Windows installation
 
 1. Extract the installer to a private, writable folder such as `Documents\VxAdmin` or `C:\VxAdmin`.
-2. Open **Start VxAdmin.exe**, pick your language and choose a setup below.
-3. Copy the owner password from the launcher and sign in on the host PC. Keep the app open while the server runs. Use the same shortcut next time.
+2. Open **Start VxAdmin.bat**, pick your language and choose a setup below.
+3. Copy the owner password from the launcher and sign in on the host PC. Keep the BAT window and app open while the server runs. Use the same shortcut next time.
 
 ## New Debian installation
 
@@ -51,7 +49,7 @@ On a Debian VPS, use SSH forwarding to reach the private owner panel. The [insta
 | Existing server | Connect a stopped VI:MP installation where it already lives. |
 | Upgrade VxAdmin (Windows only) | Move a supported BAT installation to the desktop launcher. Follow the backup steps below first. |
 
-## Moving from the BAT launcher
+## Moving from the v0.3.x BAT launcher
 
 For stock Windows v0.3.10 through v0.3.15, stop all games and close the BAT. Back up the entire installation and any externally linked games. **Extract into a new folder** and choose **Upgrade VxAdmin**. Select the old launcher and review paths before confirming. The upgrade archives the BAT. Keep the original backup. For modified builds, test a copy with isolated game paths before switching.
 
@@ -77,7 +75,7 @@ Keep SSH connected and open http://127.0.0.1:40125/ in your browser. Forward add
 Unsigned build. Back up first. Use a spare copy and a standard Windows account.<br>
 <br>
 ENGLISH<br>
-1. Extract the VxAdmin folder to Documents or C:\. Open Start VxAdmin.exe and pick a language.<br>
+1. Extract the VxAdmin folder to Documents or C:\. Open Start VxAdmin.bat and pick a language.<br>
 2. Single server opens VxAdmin directly. Choose Stable or Beta. Use Multiple servers for Server Manager.<br>
    Existing server connects a stopped VI:MP installation. Upgrade VxAdmin imports the old BAT setup.<br>
 3. Choose who can join VI:MP. This PC only uses 127.0.0.1 with listing off. Public uses the<br>
@@ -88,55 +86,55 @@ ENGLISH<br>
 4. Copy the password from the launcher. Open the local panel and sign in as owner.<br>
 5. Keep the app running. Next time use the Start VxAdmin shortcut, then Start server if stopped.<br>
    Settings > Server setup lets you enable Server Manager, grant staff web access or check folders.<br>
-   New games go in servers beside Start VxAdmin.exe. Settings and backups go in VxAdmin Files.<br>
+   New games go in servers beside Start VxAdmin.bat. Settings and backups go in VxAdmin Files.<br>
    Use a private, writable local folder. Keep both folders and the launcher together.<br>
    Existing games connected from another location stay there.<br>
    Each game has its own VI:MP release channel. One VxAdmin update covers all paired panels.<br>
 <br>
 ESPAÑOL<br>
-Extrae VxAdmin en Documentos o C:\. Abre Start VxAdmin.exe y elige tu idioma.<br>
+Extrae VxAdmin en Documentos o C:\. Abre Start VxAdmin.bat y elige tu idioma.<br>
 Elige un servidor (estable o beta), varios, uno existente o la actualización del BAT.<br>
 Usa el acceso local y F11. Copia la contraseña e inicia sesión como owner. Mantén la app abierta.<br>
 Usa el acceso directo cada vez. En Ajustes puedes añadir el gestor y el acceso web del equipo.<br>
 <br>
 DEUTSCH<br>
-VxAdmin nach Dokumente oder C:\ entpacken. Start VxAdmin.exe öffnen und Sprache wählen.<br>
+VxAdmin nach Dokumente oder C:\ entpacken. Start VxAdmin.bat öffnen und Sprache wählen.<br>
 Einen Server (stabil oder Beta), mehrere, einen vorhandenen oder ein BAT-Upgrade wählen.<br>
 Lokal bleiben, F11 nutzen. Passwort kopieren und als owner anmelden. App geöffnet lassen.<br>
 Beim nächsten Start die Verknüpfung nutzen. Servermanager und Teamzugriff unter Einstellungen aktivieren.<br>
 <br>
 РУССКИЙ<br>
-Распакуйте VxAdmin в Документы или C:\. Откройте Start VxAdmin.exe и выберите язык.<br>
+Распакуйте VxAdmin в Документы или C:\. Откройте Start VxAdmin.bat и выберите язык.<br>
 Выберите один сервер (стабильный или бета), несколько, существующий или переход с BAT.<br>
 Оставьте локальный доступ и F11. Скопируйте пароль и войдите как owner. Не закрывайте приложение.<br>
 Запускайте через ярлык. Менеджер и веб-доступ персонала включаются в настройках.<br>
 <br>
 FRANÇAIS<br>
-Extrayez VxAdmin dans Documents ou C:\. Lancez Start VxAdmin.exe et choisissez la langue.<br>
+Extrayez VxAdmin dans Documents ou C:\. Lancez Start VxAdmin.bat et choisissez la langue.<br>
 Choisissez un serveur (stable ou bêta), plusieurs, un serveur existant ou la migration BAT.<br>
 Gardez l’accès local et F11. Copiez le mot de passe et connectez-vous avec owner. Laissez l’application ouverte.<br>
 Utilisez ensuite le raccourci. Activez le gestionnaire ou le site de l’équipe dans les paramètres.<br>
 <br>
 PORTUGUÊS<br>
-Extraia VxAdmin em Documentos ou C:\. Abra Start VxAdmin.exe e escolha o idioma.<br>
+Extraia VxAdmin em Documentos ou C:\. Abra Start VxAdmin.bat e escolha o idioma.<br>
 Escolha um servidor (estável ou beta), vários, um existente ou migre do BAT.<br>
 Mantenha o acesso local e F11. Copie a palavra-passe e entre como owner. Mantenha a aplicação aberta.<br>
 Use o atalho para iniciar. Nas definições, ative o gestor ou o acesso web da equipa.<br>
 <br>
 ITALIANO<br>
-Estrai VxAdmin in Documenti o C:\. Avvia Start VxAdmin.exe e scegli la lingua.<br>
+Estrai VxAdmin in Documenti o C:\. Avvia Start VxAdmin.bat e scegli la lingua.<br>
 Scegli un server (stabile o beta), più server, uno esistente o la migrazione dal BAT.<br>
 Usa accesso locale e F11. Copia la password, entra come owner e lascia aperta l’app.<br>
 Usa il collegamento per riaprire. Abilita gestore e accesso web staff nelle impostazioni.<br>
 <br>
 POLSKI<br>
-Wypakuj VxAdmin do Dokumentów lub C:\. Otwórz Start VxAdmin.exe i wybierz język.<br>
+Wypakuj VxAdmin do Dokumentów lub C:\. Otwórz Start VxAdmin.bat i wybierz język.<br>
 Wybierz jeden serwer (stabilny lub beta), kilka, istniejący serwer lub migrację z BAT.<br>
 Zachowaj dostęp lokalny i F11. Skopiuj hasło i zaloguj się jako owner. Nie zamykaj aplikacji.<br>
 Korzystaj ze skrótu. Menedżer i dostęp WWW zespołu włączysz w ustawieniach.<br>
 <br>
 NEDERLANDS<br>
-Pak VxAdmin uit in Documenten of C:\. Open Start VxAdmin.exe en kies je taal.<br>
+Pak VxAdmin uit in Documenten of C:\. Open Start VxAdmin.bat en kies je taal.<br>
 Kies één server (stabiel of bèta), meerdere servers, een bestaande server of de BAT-upgrade.<br>
 Houd toegang lokaal en gebruik F11. Kopieer het wachtwoord en meld je aan als owner. Laat de app open.<br>
 Gebruik daarna de snelkoppeling. Activeer serverbeheer en teamtoegang via Instellingen.<br>
@@ -146,7 +144,7 @@ Server Manager and full VxAdmin stay at http://127.0.0.1:40125 on the host.<br>
 Never forward or tunnel this port. Keep your Windows account and owner password private.<br>
 Use Staff in each server panel to assign permissions. Staff can use F11 without a website.<br>
 In Server Manager choose Staff web > Set up on a server. Choose HTTPS or Cloudflare<br>
-in the launcher. Reopen the EXE after changing modes. Then click Staff web > Enable<br>
+in the launcher. Reopen the BAT after changing modes. Then click Staff web > Enable<br>
 on each game to share. Staff web starts off per game, including on older preview profiles.<br>
 Disable it on any game to revoke its staff web sessions. F11 remains available.<br>
 The public address is shared. Changing it signs staff out. Re-enable each server as needed.<br>
@@ -165,17 +163,17 @@ Route the staff hostname only to http://127.0.0.1:40124. This does not hide the 
 <br>
 UPDATING<br>
 Earlier AppData preview? Stop games and close the old EXE. Extract to an empty VxAdmin<br>
-folder under Documents or C:\ and run this EXE as the same Windows user. Choose Yes to<br>
+folder under Documents or C:\ and run this BAT as the same Windows user. Choose Yes to<br>
 copy the old setup. The original stays in AppData as a backup. Use only the new launcher.<br>
 Check program-specific Windows Firewall rules after a move. Choose No for a fresh install.<br>
 Start VxAdmin checks GitHub at launch. Use Check for updates in the launcher, Server Manager<br>
-or the local owner panel under Settings. Update now appears for a newer desktop release.<br>
+or the local owner panel under Settings. Update now appears for a newer panel release.<br>
 Stop all managed games first. Confirm once. The launcher checks the GitHub SHA-256, backs up<br>
-the EXE, replaces it and reopens. Use the same shortcut. If startup fails it tries to restore<br>
-the previous build. Backups are under VxAdmin Files\private\launcher-updates beside the EXE.<br>
+the shared ZIP, replaces it and reopens. Use the same shortcut. If startup fails it tries to restore<br>
+the previous build. Backups are under VxAdmin Files\private\launcher-updates in the installation folder.<br>
 VI:MP game updates are separate. Review these in the individual server panel.<br>
 <br>
-Moving from the BAT? Use a new, empty folder. Stop all games and close the BAT.<br>
+Moving from the v0.3.x BAT? Use a new, empty folder. Stop all games and close the BAT.<br>
 Back up the whole folder. Select Upgrade VxAdmin and locate Start VxAdmin.bat.<br>
 Check external paths carefully. Copied settings can still point at live games.<br>
 Stock Windows builds v0.3.10 to v0.3.15 with paired resources are supported.<br>
@@ -184,4 +182,4 @@ The old IP login stops working. The upgrade archives the old launcher and starts
 In Server Manager open Firewall and ports. Review old rules and compare port numbers with<br>
 your servers. Idle rules may belong to stopped games. Port matches alone cannot confirm<br>
 ownership or external reachability. No rules are deleted from this screen.<br>
-Use the shortcut or the EXE in the new folder. Review your staff and update settings before starting games.<br>
+Use the shortcut or the BAT in the new folder. Review your staff and update settings before starting games.<br>
